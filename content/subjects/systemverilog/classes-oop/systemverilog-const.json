@@ -1,0 +1,95 @@
+{
+  "id": "systemverilog-const",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Const",
+  "summary": "Class property-কে read-only করতে `const` ব্যবহার করা হয়। এটি দুই ধরনের: **global constant** (declaration-এ মান দেওয়া হয়, সব object share করে) এবং **instance constant** (constructor-এ একবারই মান দেওয়া হয়, object ভেদে ভিন্ন হতে পারে)।",
+  "difficulty": "basic",
+  "tags": ["const", "global constant", "instance constant", "static", "read-only", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "**Global constant** declaration-এর সময়ই মান পায় এবং সাধারণত `static const` হিসেবে রাখা হয়।",
+    "**Instance constant**-এ declaration-এর সময় কোনো মান থাকে না; এটি কেবল `new()` constructor-এর ভেতরে একবারই assign করা যায়।",
+    "Instance constant কখনো **`static`** হতে পারবে না (কারণ `static` হলে সব object-এর জন্য একটাই মান হতো)।",
+    "অনুমোদিত জায়গার বাইরে যেকোনো `const` modify করার চেষ্টা **compile-time error** (`CLSCON`) দেয়।"
+  ],
+  "usage": "সব transaction-এর জন্য একটাই fixed limit (যেমন max burst length/payload size) হলে **global constant** (`static const`), আর object তৈরির সময় একবার সেট হয়ে তারপর immutable থাকা value (যেমন unique transaction ID) হলে **instance constant** ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "Global Constant Class Properties",
+      "summary": "Declaration-এর সময়ই value assign করা হয় এবং পরে কোথাও পরিবর্তন করা যায় না।",
+      "codeExamples": [
+        {
+          "title": "Global constant clamping dynamic payload size",
+          "language": "systemverilog",
+          "code": "class Jumbo_Packet;\n  // max_size is a global constant, same for all Jumbo_Packet instances\n  const int max_size = 5 * 10;\n\n  byte payload [];\n\n  function new(int size);\n    // payload size is limited by the global constant max_size\n    payload = new[ size > max_size ? max_size : size ];\n  endfunction\nendclass\n\nmodule tb;\n  Jumbo_Packet \tm_pkt;\n  \n  initial begin\n    m_pkt = new(100);\n  \n    $display(\"size=%d\", m_pkt.payload.size());\n  end\nendmodule",
+          "output": "xcelium> run\nsize=         50\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`max_size` declaration-এ `50` হয়ে যায়। `new(100)` দেওয়াতে ternary operator payload size-কে `50`-এ clamp করেছে (`new(30)` দিলে `30`-ই হতো)।"
+        }
+      ]
+    },
+    {
+      "heading": "Instance Constant Class Properties",
+      "summary": "Declaration-এ শুধু `const` লেখা হয়, আর মান কেবল constructor-এর ভেতরে runtime-এ একবার assign হয়।",
+      "codeExamples": [
+        {
+          "title": "Instance constant assigned inside constructor",
+          "language": "systemverilog",
+          "code": "class Big_Packet;\n  // size is an instance constant, determined at object creation\n  const int size;\n\n  byte payload [];\n\n  function new();\n    // The instance constant 'size' is assigned its value once in the constructor\n    size = $urandom % 10;\n    payload = new[ size ];\n  endfunction\nendclass\n\nmodule tb;\n  Big_Packet \tm_pkt;\n  \n  initial begin\n    m_pkt = new();  \n  \n    $display(\"size=%d\", m_pkt.payload.size());\n  \n    // This will result in a compilation error\n    // xmvlog: *E,CLSCON (testbench.sv,23|13): Instance constant class properties cannot be assigned outside of a constructor.\n    // m_pkt.size = 50;\n  end\nendmodule",
+          "output": "xcelium> run\nsize=          4\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রতিটি object-এর `size` constructor-এ একবারই `$urandom % 10` দিয়ে নির্ধারিত হয় (seed অনুযায়ী ভিন্ন হতে পারে) এবং এরপর আর বদলানো যায় না।"
+        },
+        {
+          "title": "Compile error when assigning instance constant outside new()",
+          "language": "systemverilog",
+          "code": "class Big_Packet;\n  const int size;\n  byte payload [];\n\n  function new();\n    size = $urandom % 10;\n    payload = new[ size ];\n  endfunction\nendclass\n\nmodule tb;\n  Big_Packet m_pkt;\n\n  initial begin\n    m_pkt = new();\n    m_pkt.size = 50;    // Attempting to reassign the instance constant from outside its constructor\n  end\nendmodule",
+          "output": "xmvlog: *E,CLSCON (testbench.sv,23|13): Instance constant class properties cannot be assigned outside of a constructor.",
+          "explanation": "এটি **compile-time error** (`xmvlog: *E,CLSCON`)—simulation শুরু হওয়ার আগেই compiler এটি ধরে ফেলে।"
+        },
+        {
+          "title": "Combining global and instance constants in Transaction",
+          "language": "systemverilog",
+          "code": "class Transaction;\n  static const int MAX_ID = 100;\n  const int id;\n\n  function new (int requested_id);\n    id = (requested_id > MAX_ID) ? MAX_ID : requested_id;\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    Transaction t1 = new (50);\n    Transaction t2 = new (150);\n    $display (\"t1.id=%0d, t2.id=%0d\", t1.id, t2.id);\n  end\nendmodule",
+          "explanation": "প্রিন্ট হবে `t1.id=50, t2.id=100`। Shared limit `MAX_ID` হলো global constant (`static const`), আর প্রতিটি object-এর immutable `id` হলো instance constant।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Global vs Instance Constant",
+    "headers": ["Feature", "Global Constant", "Instance Constant"],
+    "rows": [
+      ["Initial value", "Declaration-এ দেওয়া থাকে", "Declaration-এ থাকে না"],
+      ["When assigned", "একবার, declaration-এ", "একবার, constructor (`new()`)-এ"],
+      ["Can be `static`?", "Yes", "No"],
+      ["Value across objects", "সব instance-এর জন্য একই", "Object ভেদে ভিন্ন হতে পারে"]
+    ]
+  },
+  "commonMistakes": [
+    "**Instance constant-কে constructor-এর বাইরে assign করা**: এটি compile-time error (`CLSCON`) দেয়।",
+    "**Instance constant-এ `static` লেখা**: Per-object assignment এবং `static` পরস্পরবিরোধী।",
+    "**`static` থাকলেই global আর না থাকলেই instance ধরে নেওয়া**: মূল পার্থক্য নির্ধারিত হয় declaration-এ মান দেওয়া হয়েছে কি না তার ওপর।"
+  ],
+  "interviewNotes": [
+    "Instance constant বাইরে থেকে বদলালে error কি compile time-এ আসে নাকি runtime-এ? — **Compile time**-এ (`CLSCON`)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A DMA verification team wants a transaction class `DmaReq` that enforces a protocol-wide maximum payload ceiling while assigning every created request its own permanent, immutable identifier (such as `max_payload` and `req_id`) that accidental scoreboard code cannot overwrite.",
+    "tasks": [
+      "Enforce the shared ceiling using a global constant and lock down each object's per-instance identifier using an instance constant, clamping out-of-range requests during construction.",
+      "Prove that two separate requests can hold distinct immutable values while obeying the same shared limit.",
+      "Trigger and explain the two classic compile-time failures: reassigning an instance constant outside the constructor and combining it with `static`.",
+      "Clarify why the presence or absence of `static` alone does not define whether a constant is global or per-instance."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Const",
+      "url": "https://chipverify.com/systemverilog/systemverilog-const",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

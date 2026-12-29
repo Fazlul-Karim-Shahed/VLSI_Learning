@@ -1,0 +1,118 @@
+{
+  "id": "systemverilog-polymorphism",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Polymorphism",
+  "summary": "Polymorphism-এ একটি **base-class handle** দিয়ে যেকোনো child-class object ধরে রাখা ও (method `virtual` হলে) runtime-এ ওই child-এর method কল করা যায়। Child handle → Base handle সরাসরি বৈধ, কিন্তু Base → Child করতে হলে `$cast` বাধ্যতামূলক।",
+  "difficulty": "intermediate",
+  "tags": ["polymorphism", "upcasting", "downcasting", "$cast", "virtual", "notclm", "tycmpat", "bclcst", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 13,
+  "keyRules": [
+    "`base = child;` সরাসরি বৈধ (upcasting)।",
+    "`child = base;` সরাসরি **compile-time error (`TYCMPAT`)** দেয়।",
+    "Base handle দিয়ে child-only **property** access করা compile-time error (`NOTCLM`), method `virtual` হলেও।",
+    "`$cast(child, base)` সফল হবে কেবল যদি runtime-এ `base` প্রকৃতপক্ষে `child`-compatible object-কে point করে।",
+    "`$cast` ব্যর্থ হলে `0` return করে—তাই সবসময় `if (!$cast(...))` বা `assert($cast(...))` দিয়ে চেক করা উচিত।"
+  ],
+  "usage": "UVM factory ও configuration database-এ সব object `uvm_object` / `uvm_component` base handle হিসেবে রাখা হয়, আর দরকার হলে `$cast` দিয়ে নিরাপদে আসল derived type ফিরিয়ে আনা হয়।",
+  "sections": [
+    {
+      "heading": "Assigning Child Object to Base Handle",
+      "summary": "Child object সরাসরি base handle-এ বসানো যায়, কিন্তু `virtual` ছাড়া base handle কেবল base-এর view দেখায়।",
+      "codeExamples": [
+        {
+          "title": "bc = sc without virtual display()",
+          "language": "systemverilog",
+          "code": "module tb;\n\tPacket      bc; \t// bc stands for BaseClass\n\tExtPacket   sc; \t// sc stands for SubClass\n\n\tinitial begin\n\t\tsc = new (32'hfeed_feed, 32'h1234_5678);\n\n\t\t// Assign sub-class to base-class handle\n\t\tbc = sc;\n  \n\t\tbc.display ();\n\t\tsc.display ();\n\tend\nendmodule",
+          "output": "ncsim> run\n[Base] addr=0xfeedfeed\n[Child] addr=0xfeedfeed data=0x12345678\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`bc` প্রকৃতপক্ষে `ExtPacket` point করলেও `display()` `virtual` না হওয়ায় handle type অনুযায়ী `[Base]` কল হয়েছে।"
+        },
+        {
+          "title": "Compile error accessing child-only member via base handle",
+          "language": "systemverilog",
+          "code": "module tb;\n\tPacket      bc; \t// bc stands for BaseClass\n\tExtPacket   sc; \t// sc stands for SubClass\n\n\tinitial begin\n\t\tsc = new (32'hfeed_feed, 32'h1234_5678);\n\t\tbc = sc;\n  \n        // Print variable in sub-class that is pointed to by\n        // base class handle\n\t\t$display (\"data=0x%0h\", bc.data);\n\tend\nendmodule",
+          "output": "      $display (\"data=0x%0h\", bc.data);\n                                    |\nncvlog: *E,NOTCLM (inheritance.sv,49|36): data is not a class item.",
+          "explanation": "`bc`-এর declared type `Packet`-এ `data` নেই বলে compiler `NOTCLM` error দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Assigning Base Handle to Child Handle ($cast)",
+      "summary": "Direct downcast compile error (`TYCMPAT`) দেয়; তাই `$cast` ব্যবহার করতে হয়, যা runtime-এ actual object চেক করে।",
+      "codeExamples": [
+        {
+          "title": "Direct downcast causes TYCMPAT compile error",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tbc = new (32'hface_cafe);\n  \n        // Assign base class object to sub-class handle\n\t\tsc = bc;\n  \n\t\tbc.display ();\n\tend\nendmodule",
+          "output": "      sc = bc;\n            |\nncvlog: *E,TYCMPAT (inheritance.sv,56|12): assignment operator type check failed (expecting datatype compatible with 'class $unit::ExtPacket' but found 'class $unit::Packet' instead).",
+          "explanation": "Base object নিশ্চিতভাবে child type নাও হতে পারে বলে implicit downcast নিষিদ্ধ।"
+        },
+        {
+          "title": "Runtime BCLCST failure when base holds a plain Packet",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tbc = new (32'hface_cafe);\n  \n        // Dynamic cast base class object to sub-class type\n\t\t$cast (sc, bc);\n  \n\t\tbc.display ();\n\tend\nendmodule",
+          "output": "ncsim> run\n      $cast (sc, bc);\n          |\nncsim: *E,BCLCST (./inheritance.sv,57|10): Invalid cast: a value with the class datatype '$unit_0x06d772f8::Packet' cannot be assigned to a class variable with the datatype '$unit_0x06d772f8::ExtPacket'.\n[Base] addr=0xfacecafe\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Compile হয়ে গেলেও `bc` আসলেই একটি plain `Packet` হওয়ায় runtime-এ `BCLCST` error হয়।"
+        },
+        {
+          "title": "Successful $cast when base holds an ExtPacket",
+          "language": "systemverilog",
+          "code": "initial begin\n   ExtPacket sc2;\n   bc = new (32'hface_cafe);\n   sc = new (32'hfeed_feed, 32'h1234_5678);\n   bc = sc;\n  \n   // Dynamic cast sub class object in base class handle to sub-class type\n   $cast (sc2, bc);\n  \n   sc2.display ();\n   $display (\"data=0x%0h\", sc2.data);\nend",
+          "output": "ncsim> run\n[Child] addr=0xfeedfeed data=0x12345678\ndata=0x12345678\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`bc` এখন প্রকৃত `ExtPacket`-কে point করছে বলে `$cast` সফল হয় এবং `sc2.data` পড়া যায়।"
+        },
+        {
+          "title": "Always check $cast return value",
+          "language": "systemverilog",
+          "code": "base \tb = new;\nchild \tc = new;\n  \nif (! $cast(c, b))\n\t$error(\"Cast failed !\");\n  \nassert($cast(c, b)) else\n\t$error(\"Cast failed !\");",
+          "explanation": "`$cast` ব্যর্থ হলে `0` রিটার্ন করে; তাই `if` বা `assert` দিয়ে চেক করলে silent bug ধরা পড়ে।"
+        },
+        {
+          "title": "Predicting successful vs failed $cast",
+          "language": "systemverilog",
+          "code": "module tb;\n  Packet    bc1, bc2;\n  ExtPacket sc, result;\n\n  initial begin\n    bc1 = new (32'hface_cafe);                       // A plain Packet object\n    sc  = new (32'hfeed_feed, 32'h1234_5678);\n    bc2 = sc;                                         // bc2 actually points to an ExtPacket\n\n    if ($cast (result, bc1))\n      $display (\"Cast from bc1 succeeded\");\n    else\n      $display (\"Cast from bc1 failed\");\n\n    if ($cast (result, bc2))\n      $display (\"Cast from bc2 succeeded\");\n    else\n      $display (\"Cast from bc2 failed\");\n  end\nendmodule",
+          "explanation": "`bc1` plain `Packet` বলে cast fail করে, আর `bc2` `ExtPacket` point করে বলে cast succeed করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Virtual Method Prototype Rule",
+      "summary": "Parent-এ `virtual` method override করার সময় child-এর return type ও arguments (prototype) একই থাকতে হবে।",
+      "codeExamples": [
+        {
+          "title": "Virtual display() overridden with matching signature",
+          "language": "systemverilog",
+          "code": "class Base;\n\trand bit [7:0] addr;\n\trand bit [7:0] data;\n\n\t// Parent class has a method called 'display' declared as virtual\n\tvirtual function void display(string tag=\"Thread1\");\n\t\t$display (\"[Base] %s: addr=0x%0h data=0x%0h\", tag, addr, data);\n\tendfunction\nendclass\n\nclass Child extends Base;\n\trand bit en;\n\n\t// Child class redefines the method to also print 'en' variable\n\tfunction void display(string tag=\"Thread1\");\n\t\t$display (\"[Child] %s: addr=0x%0h data=0x%0h en=%0d\", tag, addr, data, en);\n\tendfunction\nendclass",
+          "explanation": "Return type ও argument list এক রেখে `Child` নিজের `en` সহ `display()` override করেছে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Base handle দিয়ে child-only property access করা**: Compile-time error (`NOTCLM`)।",
+    "**Direct `sc = bc;` লেখা**: Compile-time error (`TYCMPAT`)।",
+    "**`$cast` return value check না করা**: ব্যর্থ হলে simulation না থেমে `0` রিটার্ন করে।",
+    "**সম্পর্কহীন দুটি class-এ `$cast` কাজ করবে ভাবা**: একই inheritance hierarchy থাকা আবশ্যক।"
+  ],
+  "interviewNotes": [
+    "`$cast(sc, bc)` সফল হবে কি না তা কী দেখে ঠিক হয়? — `bc`-এর declared type নয়, runtime-এ `bc` যে **actual object** point করছে তার type দেখে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A verification config database stores both plain `BaseTxn` items (`addr`, `data`) and specialized `CtrlTxn` items (`en`) inside base-typed handles, and downstream checkers need to dispatch printing polymorphically and safely recover specialized fields only when appropriate.",
+    "tasks": [
+      "Show the three distinct failure modes side by side: reading a derived-only property via a base handle, performing an implicit downcast, and calling an unchecked runtime cast on a plain base object.",
+      "Demonstrate both a failing and succeeding runtime cast using base handles holding different actual object types, guarding both cleanly using return-value checking.",
+      "Enable polymorphic reporting with matching method prototypes so base handles automatically invoke derived behavior when appropriate, and clarify why unrelated classes cannot be cast."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Polymorphism",
+      "url": "https://chipverify.com/systemverilog/systemverilog-polymorphism",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

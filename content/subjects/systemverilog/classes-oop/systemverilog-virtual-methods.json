@@ -1,0 +1,87 @@
+{
+  "id": "systemverilog-virtual-methods",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Virtual Methods",
+  "summary": "Base class method-এ `virtual` না থাকলে base handle দিয়ে কল করলে handle-এর declared type অনুযায়ী base method-ই চলে। `virtual` দিলে dispatch নির্ভর করে **actual object type**-এর ওপর—ফলে base handle দিয়েই child-এর override চলে।",
+  "difficulty": "intermediate",
+  "tags": ["virtual", "virtual method", "dynamic dispatch", "override", "polymorphism", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 12,
+  "keyRules": [
+    "Non-virtual method call resolve হয় **handle-এর declared type** অনুযায়ী।",
+    "`virtual` method call resolve হয় **object-এর actual runtime type** অনুযায়ী (most-derived override)।",
+    "শুধুমাত্র base class-এ `virtual` দিলেই যথেষ্ট; child class-এ পুনরায় `virtual` লেখা optional (তবে readability-র জন্য ভালো)।",
+    "`virtual` কেবল **method dispatch** পরিবর্তন করে—base handle দিয়ে child-only **property** access করতে সাহায্য করে না।"
+  ],
+  "usage": "UVM-এর প্রায় সব overrideable method—যেমন `build_phase()`, `run_phase()`, `write()`—`virtual` হিসেবে declare করা হয়, যাতে framework base handle দিয়েই user-এর custom subclass method চালাতে পারে।",
+  "sections": [
+    {
+      "heading": "Without virtual",
+      "summary": "`bc` প্রকৃতপক্ষে `ExtPacket` object point করলেও `display()` virtual না হওয়ায় `Packet`-এর version-ই চলে।",
+      "codeExamples": [
+        {
+          "title": "Non-virtual method called via base handle",
+          "language": "systemverilog",
+          "code": "// Without declaring display() as virtual\nclass Packet;\n   int addr;\n\n   function new (int addr);\n      this.addr = addr;\n   endfunction\n\n   // This is a normal function definition which\n   // starts with the keyword \"function\"\n   function void display ();\n\t\t$display (\"[Base] addr=0x%0h\", addr);\n   endfunction\nendclass\n\n// ExtPacket from the Inheritance article, repeated here since this\n// article's examples build on it directly\nclass ExtPacket extends Packet;\n   int data;\n\n   function new (int addr, data);\n      super.new (addr);\n      this.data = data;\n   endfunction\n\n   function void display ();\n\t\t$display (\"[Child] addr=0x%0h data=0x%0h\", addr, data);\n   endfunction\nendclass\n\nmodule tb;\n   Packet bc;\n   ExtPacket sc;\n\n\tinitial begin\n        sc = new (32'hfeed_feed, 32'h1234_5678);\n\n        bc = sc;\n\t\tbc.display ();\n\tend\nendmodule",
+          "output": "ncsim> run\n[Base] addr=0xfeedfeed\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "কোনো error ছাড়াই চুপচাপ `[Base]` প্রিন্ট হয়—কারণ dispatch হয়েছে `bc`-এর declared type (`Packet`) দেখে।"
+        }
+      ]
+    },
+    {
+      "heading": "With virtual",
+      "summary": "শুধু base class-এ `virtual` যোগ করলেই একই `bc.display()` কল runtime-এ `ExtPacket`-এর override চালায়।",
+      "codeExamples": [
+        {
+          "title": "Virtual method dispatch via base handle",
+          "language": "systemverilog",
+          "code": "class Packet;\n   int addr;\n\n   function new (int addr);\n      this.addr = addr;\n   endfunction\n\n   // Here the function is declared as \"virtual\"\n   // so that a different definition can be given\n   // in any child class\n   virtual function void display ();\n\t\t$display (\"[Base] addr=0x%0h\", addr);\n\tendfunction\nendclass\n\n// ExtPacket from the Inheritance article, repeated here since this\n// article's examples build on it directly\nclass ExtPacket extends Packet;\n   int data;\n\n   function new (int addr, data);\n      super.new (addr);\n      this.data = data;\n   endfunction\n\n   virtual function void display ();\n\t\t$display (\"[Child] addr=0x%0h data=0x%0h\", addr, data);\n\tendfunction\nendclass\n\nmodule tb;\n   Packet bc;\n   ExtPacket sc;\n\n\tinitial begin\n        sc = new (32'hfeed_feed, 32'h1234_5678);\n\n        bc = sc;\n\t\tbc.display ();\n\tend\nendmodule",
+          "output": "ncsim> run\n[Child] addr=0xfeedfeed data=0x12345678\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`virtual` থাকায় `bc.display()` runtime-এ actual object (`ExtPacket`) দেখে child version প্রিন্ট করেছে। Child class-এ `virtual` পুনরায় লেখা optional হলেও readability-র জন্য ভালো।"
+        },
+        {
+          "title": "Three-level virtual dispatch with ExtPacket2",
+          "language": "systemverilog",
+          "code": "class ExtPacket2 extends ExtPacket;\n  int crc;\n\n  function new (int addr, data, crc);\n    super.new (addr, data);\n    this.crc = crc;\n  endfunction\n\n  virtual function void display ();\n    $display (\"[Grandchild] addr=0x%0h data=0x%0h crc=0x%0h\", addr, data, crc);\n  endfunction\nendclass\n\nmodule tb;\n  Packet bc;\n  ExtPacket2 gc;\n\n  initial begin\n    gc = new (32'hfeed_feed, 32'h1234_5678, 32'habab_cdcd);\n    bc = gc;          // bc is Packet-typed, but points to an ExtPacket2 object\n    bc.display ();\n  end\nendmodule",
+          "explanation": "`bc` plain `Packet` handle হলেও ৩ লেভেল নিচের `ExtPacket2::display()` (`[Grandchild] ...`) কল হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Non-Virtual vs Virtual Method",
+    "headers": ["Aspect", "Non-Virtual", "Virtual"],
+    "rows": [
+      ["Dispatch decided by", "Handle's declared type", "Object's actual runtime type"],
+      ["Base handle → child override", "No (calls base version)", "Yes (calls most-derived override)"],
+      ["Where keyword required", "—", "Base declaration (optional on child)"],
+      ["Affects property access?", "No", "No (child-only property still illegal via base handle)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Base method-এ `virtual` ভুলে যাওয়া**: কোড compile ও run হয় ঠিকই, কিন্তু চুপচাপ base behavior চলে।",
+    "**প্রতিটি override-এ `virtual` বাধ্যতামূলক ভাবা**: Base-এ থাকলেই সব override virtual হিসেবে কাজ করে।",
+    "**`virtual` দিলে property-ও base handle দিয়ে দেখা যাবে ধরে নেওয়া**: Child-only property access সবসময় compile error থাকে।"
+  ],
+  "interviewNotes": [
+    "একটি base class method কখন `virtual` হওয়া উচিত? — যখনই ভবিষ্যতে কোনো child class সেটি override করতে পারে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A generic verification driver holds a queue of base `Packet` handles (`addr`), yet specialized `DataPacket` (`data`) and `ErrPacket` (`crc`) transactions passed into the driver print only base-level diagnostics during regression with zero compiler warnings.",
+    "tasks": [
+      "Isolate the exact difference in runtime output between non-virtual and virtual dispatch using the same three-level hierarchy accessed through a base handle.",
+      "Verify whether repeating the qualifier on derived overrides changes behavior or only readability, and confirm dispatch reaches the most-derived object three levels down.",
+      "Prove why virtual dispatch still does not grant a base handle access to child-only properties."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Virtual Methods",
+      "url": "https://chipverify.com/systemverilog/systemverilog-virtual-methods",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

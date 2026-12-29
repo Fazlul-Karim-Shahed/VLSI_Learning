@@ -1,0 +1,98 @@
+{
+  "id": "systemverilog-static-variables-functions",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Static Variables & Functions",
+  "summary": "Default-এ প্রতিটি class instance নিজের আলাদা copy রাখে, কিন্তু `static` variable সব instance মিলে **একটাই shared copy** রাখে। `static` method কোনো object তৈরি না করেই `ClassName::method()` দিয়ে কল করা যায়, তবে এটি কখনো non-static member access করতে বা `virtual` হতে পারে না।",
+  "difficulty": "intermediate",
+  "tags": ["static", "static variable", "static function", "scope resolution", "clsn su", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [
+    "`static` property সব instance-এর মাঝে **একটিই copy** share করে (যেমন মোট কতটি packet তৈরি হয়েছে তার global counter)।",
+    "`static` method object ছাড়াই `ClassName::method()` দিয়ে কল করা যায়; instance দিয়ে কল করলেও (`pkt[5].method()`) একই shared state-এ কাজ করে।",
+    "`static` method কেবল `static` properties ও অন্য `static` methods access করতে পারে—non-static member access করলে **compile error (`CLSNSU`)** দেয়।",
+    "`static` method কখনো **`virtual`** হতে পারে না (কারণ object ছাড়াই কল করা সম্ভব)।"
+  ],
+  "usage": "পুরো testbench জুড়ে একাধিক generator/agent মিলে মোট কতগুলো transaction বা byte তৈরি হয়েছে তার running total রাখতে `static` counter ও `static` reporter method ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Default: Per-Instance Copies",
+      "summary": "`static` ছাড়া প্রতিটি object নিজের আলাদা variable copy রাখে—একটিতে পরিবর্তন করলে অন্যটিতে প্রভাব পড়ে না।",
+      "codeExamples": [
+        {
+          "title": "Independent non-static properties per instance",
+          "language": "systemverilog",
+          "code": "class Packet;\n\tbit [15:0] \taddr;\n\tbit [7:0] \tdata;\n\n\tfunction new (bit [15:0] ad, bit [7:0] d);\n\t\taddr = ad;\n\t\tdata = d;\n\t\t$display (\"addr=0x%0h data=0x%0h\", addr, data);\n\tendfunction\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tPacket \tp1, p2, p3;\n\t\tp1 = new (16'hdead, 8'h12);\n\t\tp2 = new (16'hface, 8'hab);\n\t\tp3 = new (16'hcafe, 8'hfc);\n\tend\nendmodule",
+          "output": "ncsim> run\naddr=0xdead data=0x12\naddr=0xface data=0xab\naddr=0xcafe data=0xfc\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`p1`, `p2`, `p3` প্রত্যেকের নিজের আলাদা `addr` ও `data` আছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Static Variables",
+      "summary": "`static` property সব instance-এ shared থাকে, ফলে constructor-এ increment করলে মোট তৈরি হওয়া object সংখ্যা গোনা যায়।",
+      "codeExamples": [
+        {
+          "title": "Comparing static_ctr vs normal ctr",
+          "language": "systemverilog",
+          "code": "class Packet;\n\tbit [15:0] \taddr;\n\tbit [7:0] \tdata;\n\tstatic int \tstatic_ctr = 0;\n\tint \tctr = 0;\n\n\tfunction new (bit [15:0] ad, bit [7:0] d);\n\t\taddr = ad;\n\t\tdata = d;\n\t\tstatic_ctr++;\n\t\tctr++;\n\t\t$display (\"static_ctr=%0d ctr=%0d addr=0x%0h data=0x%0h\", static_ctr, ctr, addr, data);\n\tendfunction\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tPacket \tp1, p2, p3;\n\t\tp1 = new (16'hdead, 8'h12);\n\t\tp2 = new (16'hface, 8'hab);\n\t\tp3 = new (16'hcafe, 8'hfc);\n\tend\nendmodule",
+          "output": "ncsim> run\nstatic_ctr=1 ctr=1 addr=0xdead data=0x12\nstatic_ctr=2 ctr=1 addr=0xface data=0xab\nstatic_ctr=3 ctr=1 addr=0xcafe data=0xfc\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`static_ctr` শেয়ার্ড বলে `1 → 2 → 3` বাড়ে (৪র্থ object-এ `4` হবে)। কিন্তু `ctr` প্রতিটি object-এর জন্য নতুন করে `0` থেকে শুরু হয়ে `1`-ই থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Static Functions & Restrictions",
+      "summary": "`ClassName::method()` দিয়ে object ছাড়াই static method কল করা যায়, তবে এতে non-static member ব্যবহার করা নিষিদ্ধ।",
+      "codeExamples": [
+        {
+          "title": "Calling static function via :: and via instance",
+          "language": "systemverilog",
+          "code": "class Packet;\n\tstatic int ctr=0;\n\n   function new ();\n      ctr++;\n   endfunction\n\n\tstatic function get_pkt_ctr ();\n\t\t$display (\"ctr=%0d\", ctr);\n\tendfunction\n\nendclass\n\nmodule tb;\n\tPacket pkt [6];\n\tinitial begin\n\t\tfor (int i = 0; i < $size(pkt); i++) begin\n\t\t\tpkt[i] = new;\n\t\tend\n\t\tPacket::get_pkt_ctr(); \t// Static call using :: operator\n\t\tpkt[5].get_pkt_ctr(); \t// Normal call using instance\n\tend\nendmodule",
+          "output": "ncsim> run\nctr=6\nctr=6\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`Packet::get_pkt_ctr()` এবং `pkt[5].get_pkt_ctr()`—দুটিই একই shared `ctr` (`6`) প্রিন্ট করে; instance দিয়ে কল করলেও আলাদা কোনো instance access পাওয়া যায় না।"
+        },
+        {
+          "title": "Compile error accessing non-static member inside static method",
+          "language": "systemverilog",
+          "code": "class Packet;\n\tstatic int ctr=0;\n   bit [1:0] mode;\n\n   function new ();\n      ctr++;\n   endfunction\n\n\tstatic function get_pkt_ctr ();\n\t\t$display (\"ctr=%0d mode=%0d\", ctr, mode);\n\tendfunction\nendclass",
+          "output": "                $display (\"ctr=%0d mode=%0d\", ctr, mode);\n                                                      |\nncvlog: *E,CLSNSU (static-function.sv,10|40): A static class method cannot access non static class members.",
+          "explanation": "Static method object ছাড়াই কল হতে পারে বলে কোন instance-এর `mode` পড়া হবে তা ঠিক করা সম্ভব নয়—তাই `CLSNSU` compile error হয়।"
+        },
+        {
+          "title": "Tracking total packets and total bytes with static report()",
+          "language": "systemverilog",
+          "code": "class Packet;\n\tbit [15:0] \taddr;\n\tbit [7:0] \tdata;\n\tstatic int \tstatic_ctr = 0;\n\tstatic int \ttotal_bytes = 0;\n\n\tfunction new (bit [15:0] ad, bit [7:0] d);\n\t\taddr = ad;\n\t\tdata = d;\n\t\tstatic_ctr++;\n\t\ttotal_bytes++;    // 1 byte per packet, for simplicity\n\tendfunction\n\n\tstatic function report ();\n\t\t$display (\"Packets created: %0d, Total bytes: %0d\", static_ctr, total_bytes);\n\tendfunction\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tPacket \tp1, p2, p3;\n\t\tp1 = new (16'hdead, 8'h12);\n\t\tp2 = new (16'hface, 8'hab);\n\t\tp3 = new (16'hcafe, 8'hfc);\n\n\t\tPacket::report ();\n\tend\nendmodule",
+          "explanation": "প্রিন্ট হবে `Packets created: 3, Total bytes: 3`। কোনো নির্দিষ্ট `Packet` object reference ছাড়াই পুরো run-এর সারসংক্ষেপ পাওয়া যায়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Property default-এ shared ধরে নেওয়া**: কেবল `static` লিখলেই shared হয়, নাহলে প্রতি object-এর আলাদা copy থাকে।",
+    "**Static method-এর ভেতর non-static member access করা**: এটি compile-time error (`CLSNSU`)।",
+    "**Instance দিয়ে call করলে আলাদা আচরণ আশা করা**: `Packet::fn()` এবং `p.fn()` পুরোপুরি একই shared state-এ কাজ করে।",
+    "**Static method-কে `virtual` করা**: Virtual dispatch object-এর runtime type চায়, যা static method-এ প্রযোজ্য নয়।"
+  ],
+  "interviewNotes": [
+    "একটি `static` method কি একই class-এর অন্য `static` method কল করতে পারে? — হ্যাঁ, বাধা কেবল non-static (per-instance) member-এর ক্ষেত্রে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Multiple traffic generators in a SoC verification bench instantiate `BusPkt` transactions (with fields like `addr`, `data`, and `mode`), and the test end-of-run summary needs global totals for packet count and bytes sent without holding references to individual transactions.",
+    "tasks": [
+      "Contrast per-instance tracking against class-wide shared tracking inside the constructor across multiple created objects.",
+      "Provide a class-level reporting method callable both with zero objects constructed (via scope resolution) and through an existing instance, proving both behave identically.",
+      "Verify that one static helper can call another static helper, while attempting to read a per-instance field or mark the static method `virtual` fails at compile time—and explain why."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Static Variables & Functions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-static-variables-functions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

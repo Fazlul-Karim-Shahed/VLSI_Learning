@@ -1,0 +1,95 @@
+{
+  "id": "systemverilog-typedef-class",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Typedef Class",
+  "summary": "দুটি class একে অপরের handle রাখলে প্রথম class-এ দ্বিতীয় class declare হওয়ার আগেই ব্যবহৃত হয়, যা compile error (`NOIPRT`) তৈরি করে। `typedef class ClassName;` forward declaration compiler-কে আগে জানিয়ে দেয় যে ওই class-টি ফাইলের পরে define করা হবে।",
+  "difficulty": "basic",
+  "tags": ["typedef", "forward declaration", "mutual reference", "parameterized class", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "Compiler ফাইল ওপর থেকে নিচে পড়ে, তাই forward declaration অবশ্যই class-টির **প্রথম ব্যবহারের আগে** থাকতে হবে।",
+    "`typedef class DEF;` এবং সংক্ষিপ্ত `typedef DEF;`—দুটোই বৈধ।",
+    "`typedef` কোনো পূর্ণ class definition নয়; একই compilation scope-এ আসল `class DEF; ... endclass` অবশ্যই থাকতে হবে।",
+    "একই forward declaration parameterized class-এর ক্ষেত্রেও (parameter override সহ) কাজ করে।"
+  ],
+  "usage": "Verification environment-এ `Driver` ও `Monitor` অথবা `Sequencer` ও `Scoreboard`-কে পারস্পরিক সমন্বয়ের জন্য একে অপরের handle রাখতে হলে `typedef class` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "The Problem: Chicken-and-Egg Reference",
+      "summary": "Class reordering করে এই সমস্যা সমাধান করা যায় না—যেটিই আগে লেখা হোক, অন্যটি তখনো undeclared থাকে।",
+      "codeExamples": [
+        {
+          "title": "Compile error without forward declaration",
+          "language": "systemverilog",
+          "code": "class ABC;\n\tDEF \tdef; \t// Error: DEF has not been declared yet\nendclass\n\nclass DEF;\n\tABC \tabc;\nendclass",
+          "output": "file: typdef-class.sv\n   DEF def;\n     |\nncvlog: *E,NOIPRT (typedef-class.sv,2|5): Unrecognized declaration 'DEF' could be an unsupported keyword, a spelling mistake or missing instance port list '()' [SystemVerilog].",
+          "explanation": "`ABC` পড়ার সময় compiler `DEF`-কে চেনে না, তাই `NOIPRT` compile error দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "The Fix: Forward Declaration with typedef",
+      "summary": "প্রথম ব্যবহারের আগে `typedef class DEF;` লিখলে compiler পরে পূর্ণ definition আসার অপেক্ষা করে।",
+      "codeExamples": [
+        {
+          "title": "Forward declaration using typedef class",
+          "language": "systemverilog",
+          "code": "typedef class DEF;  // Inform compiler that DEF might be\n                    // used before actual class definition\n\nclass ABC;\n\tDEF \tdef;      // Okay: Compiler knows that DEF\n\t                // declaration will come later\nendclass\n\nclass DEF;\n\tABC \tabc;\nendclass",
+          "explanation": "`typedef class DEF;` compiler-কে জানায় যে `DEF` একটি class যা পরে define হবে। সংক্ষিপ্তভাবে শুধু `typedef DEF;`-ও লেখা যায়।"
+        },
+        {
+          "title": "Short form without the class keyword",
+          "language": "systemverilog",
+          "code": "typedef DEF; \t\t// Legal\n\nclass ABC;\n\tDEF def;\nendclass",
+          "explanation": "`typedef`-এ `class` keyword লেখা optional।"
+        },
+        {
+          "title": "Working Driver–Monitor mutual reference example",
+          "language": "systemverilog",
+          "code": "typedef class Driver;\n\nclass Monitor;\n  Driver drv;\n  int rx_count = 5;\n\n  function new (Driver d);\n    drv = d;\n  endfunction\n\n  function void report ();\n    $display (\"rx_count=%0d, tx_count=%0d\", rx_count, drv.tx_count);\n  endfunction\nendclass\n\nclass Driver;\n  Monitor mon;\n  int tx_count = 7;\nendclass\n\nmodule tb;\n  initial begin\n    Driver d = new ();\n    Monitor m = new (d);\n    m.report ();\n  end\nendmodule",
+          "explanation": "প্রিন্ট হবে `rx_count=5, tx_count=7`। তবে `new(d)`-এর বদলে `new(null)` পাঠালে compile হবে ঠিকই, কিন্তু `drv.tx_count` পড়তে গিয়ে runtime-এ null pointer dereference error হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Forward-Declaring a Parameterized Class",
+      "summary": "Parameterized class definition-এর আগেও positional বা named override সহ ব্যবহার করতে `typedef` কাজ করে।",
+      "codeExamples": [
+        {
+          "title": "Forward-declared parameterized class XYZ",
+          "language": "systemverilog",
+          "code": "typedef XYZ;\n\nmodule top;\n\tXYZ #(8'h3f, real)              xyz0;   // positional parameter override\n\tXYZ #(.ADDR(8'h60), .T(real))   xyz1;  \t// named parameter override\nendmodule\n\nclass XYZ #(parameter ADDR = 8'h00, type T = int);\nendclass",
+          "explanation": "`XYZ` পরে define হলেও `typedef XYZ;` থাকায় `module top`-এ positional ও named—দুই ধরনের parameter override সহ handle declare করা গেছে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Forward declaration একদম না দেওয়া বা প্রথম ব্যবহারের পরে লেখা**: দুটোই compile-time error তৈরি করে।",
+    "**`typedef` কেই পূর্ণ definition ধরে নেওয়া**: পরে আসল `class ... endclass` না থাকলে compile error হবে।",
+    "**`null` handle পাস করে নিরাপদ ধরে নেওয়া**: Forward-declared class-ও সাধারণ handle rule মানে—`null` dereference করলে runtime error হবে।"
+  ],
+  "interviewNotes": [
+    "দুটি mutually-referencing class-কে কি শুধু ওপর-নিচ করে লিখলে `NOIPRT` error যাবে? — না, যেকোনো একটি আগে পড়ার সময় অন্যটি undeclared থাকবে; তাই `typedef class` আবশ্যক।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "In a tightly coupled verification bench, a `Driver` and a `Monitor` (with counters like `tx_count` and `rx_count`) need mutual handles to coordinate, alongside a parameterized utility class declared later in the same file.",
+    "tasks": [
+      "Reproduce why reordering the two classes alone cannot fix the compilation error, then resolve it cleanly using a forward declaration (showing both explicit and shorthand forms).",
+      "Wire both components together so one reads state through the other's handle, and contrast passing a valid constructed object versus passing an uninitialized handle.",
+      "Demonstrate forward-declaring a parameterized class and referencing it before its definition using both positional and named overrides.",
+      "Identify what breaks if the forward declaration appears too late or if the real class body is omitted entirely."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Typedef Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-typedef-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

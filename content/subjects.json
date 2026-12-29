@@ -1,0 +1,37 @@
+[
+  {
+    "id": "systemverilog",
+    "name": "SystemVerilog",
+    "description": "Data types, arrays, OOP classes, constraints, interfaces, assertions, and language semantics for design and verification.",
+    "icon": "code-2",
+    "order": 1
+  },
+  {
+    "id": "rtl-design",
+    "name": "RTL Design",
+    "description": "Synthesizable combinational and sequential coding, FSMs, pipelining, CDC, and timing-aware hardware design.",
+    "icon": "cpu",
+    "order": 2
+  },
+  {
+    "id": "design-verification",
+    "name": "Design Verification",
+    "description": "Testbench architecture, constrained-random verification, functional coverage, scoreboards, and UVM fundamentals.",
+    "icon": "shield-check",
+    "order": 3
+  },
+  {
+    "id": "fpga",
+    "name": "FPGA",
+    "description": "LUTs, flip-flops, block RAM, DSP slices, synthesis flow, implementation, and static timing constraints.",
+    "icon": "circuit-board",
+    "order": 4
+  },
+  {
+    "id": "digital-electronics",
+    "name": "Digital Electronics",
+    "description": "Boolean algebra, combinational and sequential circuits, flip-flops, counters, setup/hold timing, and CMOS basics.",
+    "icon": "binary",
+    "order": 5
+  }
+]

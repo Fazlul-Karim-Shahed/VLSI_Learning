@@ -1,0 +1,111 @@
+{
+  "id": "systemverilog-dynamic-cast",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Cast Dynamic",
+  "summary": "`$cast` হলো runtime type-checked casting, যা দুটি ভিন্ন data type-এর (যেমন `enum` বা class handle hierarchy) মাঝে নিরাপদ assignment করে। Task হিসেবে কল করলে ব্যর্থতায় runtime error দেয়, আর function হিসেবে কল করলে কোনো error না দিয়ে `0` রিটার্ন করে।",
+  "difficulty": "advanced",
+  "tags": ["dynamic cast", "$cast", "enum", "task vs function", "invcst", "downcasting", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 15,
+  "keyRules": [
+    "Task form (`$cast(targ, src);`): ব্যর্থ হলে runtime error (`INVCST` / `BCLCST`) দেয় এবং target অপরিবর্তিত থাকে।",
+    "Function form (`if ($cast(targ, src))`): সফল হলে `1` দেয়, ব্যর্থ হলে error ছাড়াই `0` রিটার্ন করে এবং target অপরিবর্তিত থাকে।",
+    "ব্যর্থ `$cast` কখনো target variable-কে corrupted বা special \"invalid\" মান দেয় না—আগের মানেই রেখে দেয়।",
+    "Plain `enum = int` assignment simulator ভেদে ভিন্ন আচরণ করে (Aldec-এ hard compile error, Cadence-এ warning); `$cast` সব simulator-এ consistent।"
+  ],
+  "usage": "Strong typing-যুক্ত `enum` conversion এবং UVM-এ generic base handle (`uvm_object` / `uvm_component`) থেকে নিরাপদে নির্দিষ্ট child class handle recover করতে `$cast` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Syntax: Task vs Function Form",
+      "summary": "একই `$cast` return value ব্যবহার করলে function হিসেবে, আর ignore করলে task হিসেবে কাজ করে।",
+      "codeExamples": [
+        {
+          "title": "$cast prototypes",
+          "language": "systemverilog",
+          "code": "function int $cast (targ_var, source_exp);\n\ntask $cast (targ_var, source_exp);",
+          "explanation": "সফল হলে উভয় ক্ষেত্রেই মান assign হয়; ব্যর্থ হলে target অপরিবর্তিত থাকে।"
+        }
+      ],
+      "table": {
+        "headers": ["Called as", "On success", "On failure"],
+        "rows": [
+          ["`task`", "Assigns value", "Runtime error; target left unchanged"],
+          ["`function`", "Assigns value, returns `1`", "Returns `0`, no error; target left unchanged"]
+        ]
+      }
+    },
+    {
+      "heading": "Valid $cast vs Plain Assignment on Enums",
+      "summary": "Plain integer → enum assignment simulator ভেদে compile error বা warning দিতে পারে; `$cast` সবখানে নিরাপদ ও portable।",
+      "codeExamples": [
+        {
+          "title": "Valid $cast into enum Cents",
+          "language": "systemverilog",
+          "code": "typedef enum { PENNY=1, FIVECENTS=5, DIME=10, QUARTER=25, DOLLAR=100 } Cents;\n\nmodule tb;\n\tCents \tmyCent;\n\n\tinitial begin\n\t\t$cast (myCent, 10 + 5 + 10);\n\t\t$display (\"Money=%s\", myCent.name());\n\tend\nendmodule",
+          "output": "ncsim> run\nMoney=QUARTER\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`10 + 5 + 10 = 25` সরাসরি `QUARTER`-এর সাথে মেলে, তাই `myCent.name()` `QUARTER` প্রিন্ট করে।"
+        },
+        {
+          "title": "Without $cast — simulator-dependent behavior",
+          "language": "systemverilog",
+          "code": "initial begin\n\tmyCent = 10 + 5 + 10;\n\t...\nend",
+          "output": "Aldec Riviera Pro:\nERROR VCP2694 \"Assignment to enum variable from expression of different type.\" \"testbench.sv\" 7  1\n\nCadence ncsim:\nncelab: *W,ENUMERR (./testbench.sv,7|18): This assignment is a violation of SystemVerilog strong typing rules for enumeration datatypes.",
+          "explanation": "একই কোড Aldec-এ compile fail করে আর Cadence-এ warning দিয়ে চলে—তাই `$cast` ব্যবহার করা জরুরি।"
+        }
+      ]
+    },
+    {
+      "heading": "Invalid Value: Task Form vs Function Form",
+      "summary": "অবৈধ মান cast করলে task form runtime error দেয়, আর function form error ছাড়াই `0` দিয়ে graceful handling করতে দেয়।",
+      "codeExamples": [
+        {
+          "title": "Task form runtime error on invalid value 75",
+          "language": "systemverilog",
+          "code": "initial begin\n\t$cast (myCent, 75);\n\t...\nend",
+          "output": "ncsim> run\n\t\t$cast (myCent, 75);\n\t\t    |\nncsim: *E,INVCST (./testbench.sv,7|6): Invalid cast: the source expression can not be cast to the type of the destination variable.\nMoney=\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`75` enum-এ নেই বলে `INVCST` error দেয়। `myCent` তার default `0`-তেই থাকে (যা `Cents`-এ নামহীন, তাই `name()` খালি string প্রিন্ট করে)।"
+        },
+        {
+          "title": "Function form handles failure cleanly",
+          "language": "systemverilog",
+          "code": "initial begin\n\tif ($cast (myCent, 75))\n\t\t$display (\"Cast passed\");\n\telse\n\t\t$display (\"Cast failed\");\n\t...\nend",
+          "output": "ncsim> run\nCast failed\nMoney=\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "কোনো runtime error ছাড়াই `Cast failed` প্রিন্ট হয় এবং `myCent` অপরিবর্তিত থাকে।"
+        },
+        {
+          "title": "Valid cast followed by failed cast preserves prior value",
+          "language": "systemverilog",
+          "code": "typedef enum { PENNY=1, FIVECENTS=5, DIME=10, QUARTER=25, DOLLAR=100 } Cents;\n\nmodule tb;\n  Cents myCent;\n\n  initial begin\n    if ($cast (myCent, 50 + 50))\n      $display (\"Cast passed: %s\", myCent.name());\n    else\n      $display (\"Cast failed\");\n\n    if ($cast (myCent, 50))\n      $display (\"Cast passed: %s\", myCent.name());\n    else\n      $display (\"Cast failed\");\n  end\nendmodule",
+          "explanation": "প্রথম cast-এ `myCent` `DOLLAR` হয়; দ্বিতীয় cast (`50`) ব্যর্থ হয়, কিন্তু `myCent` তখনো `DOLLAR`-ই থেকে যায়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Task-style `$cast` নিরাপদে fail করবে ভাবা**: ব্যর্থ হলে এটি unconditional runtime error লগে দেয়।",
+    "**Plain assignment-কে `$cast`-এর সমতুল্য ভাবা**: এটি simulator-ভেদে ভিন্ন আচরণ তৈরি করে।",
+    "**ব্যর্থ `$cast` কোনো special invalid value বসাবে মনে করা**: Target সবসময় আগের মানেই অপরিবর্তিত থাকে।",
+    "**`$cast` কেবল enum-এর জন্য ভাবা**: Class object downcasting-এও (Polymorphism) ঠিক একইভাবে ব্যবহৃত হয়।"
+  ],
+  "interviewNotes": [
+    "একটি enum variable আগে `DOLLAR` ধরে রাখলে invalid `$cast(myCent, 50)`-এর পর তার মান কী হবে? — `DOLLAR`-ই থাকবে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A multi-simulator verification environment decodes raw register integers into a strongly typed command `enum` (`CmdOp`) while also downcasting generic base transaction handles received from an analysis port.",
+    "tasks": [
+      "Show why plain assignment from an integer to the enum creates simulator portability risk, and replace it safely with dynamic casting.",
+      "Compare task-style versus function-style dynamic casts on an out-of-range value, documenting exact log/error behavior and proving that a failed cast preserves the target's previous valid value (including why an unset enum displays an empty name).",
+      "Connect the same runtime-checking rule to safely recovering derived class objects from base handles."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Cast Dynamic",
+      "url": "https://chipverify.com/systemverilog/systemverilog-dynamic-cast",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

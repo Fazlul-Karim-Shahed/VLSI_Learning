@@ -1,0 +1,438 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  ExternalLink,
+  Info,
+  Lightbulb,
+  Menu,
+  PenLine,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { formatDisplayDate, getTopic, slugifyHeading } from '../lib/content';
+import { CodeBlock } from '../components/CodeBlock';
+import { RichText } from '../components/RichText';
+import { SubjectIcon } from '../components/SubjectIcon';
+import type { Callout, PracticeQuestion } from '../types/knowledge';
+
+function PracticeQuestionSection({ practice }: { practice: PracticeQuestion }) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <section id="practice-question" className="article-block">
+      <div className="practice-box">
+        <button
+          type="button"
+          className="practice-toggle"
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-expanded={isOpen}
+        >
+          <ChevronRight
+            size={15}
+            className={`code-chevron ${isOpen ? 'rotated' : ''}`}
+          />
+          <PenLine size={14} className="practice-icon" />
+          <span className="practice-title">{practice.title || 'Practice Question'}</span>
+          {isOpen && <span className="practice-toggle-hint">Hide</span>}
+        </button>
+
+        <div
+          className={`collapsible-panel ${isOpen ? 'open' : ''}`}
+          aria-hidden={!isOpen}
+        >
+          <div className="collapsible-inner">
+            <div className="practice-body">
+              <p className="practice-text">
+                <RichText text={practice.question} />
+              </p>
+              {practice.tasks && practice.tasks.length > 0 && (
+                <ul className="practice-tasks">
+                  {practice.tasks.map((task, idx) => (
+                    <li key={idx}>
+                      <RichText text={task} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function getSidebarLabel(topicTitle: string, subjectName: string): string {
+  const prefix = `${subjectName} `;
+  if (topicTitle.toLowerCase().startsWith(prefix.toLowerCase())) {
+    return topicTitle.slice(prefix.length);
+  }
+  return topicTitle;
+}
+
+function CalloutIcon({ type }: { type: Callout['type'] }) {
+  switch (type) {
+    case 'interview':
+      return <Sparkles size={14} />;
+    case 'warning':
+      return <AlertTriangle size={14} />;
+    case 'tip':
+      return <Lightbulb size={14} />;
+    default:
+      return <Info size={14} />;
+  }
+}
+
+export function TopicPage() {
+  const { subjectId, categoryId, topicId } = useParams<{
+    subjectId: string;
+    categoryId: string;
+    topicId: string;
+  }>();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const ctx =
+    subjectId && categoryId && topicId
+      ? getTopic(subjectId, categoryId, topicId)
+      : undefined;
+
+  if (!ctx) {
+    return (
+      <div className="container not-found">
+        <h1 className="not-found-title">Topic not found</h1>
+        <p className="page-description" style={{ margin: '0 auto' }}>
+          This topic does not exist or may have been moved.
+        </p>
+        <Link to="/" className="not-found-link">
+          <ArrowLeft size={16} /> Back to Library
+        </Link>
+      </div>
+    );
+  }
+
+  const { subject, category, topic, prevTopic, nextTopic } = ctx;
+
+  return (
+    <div className="reader-layout">
+      <aside className={`reader-sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Subject navigation">
+        <Link to={`/subjects/${subject.id}`} className="sidebar-subject-link">
+          <SubjectIcon name={subject.icon} size={16} />
+          <span>{subject.name}</span>
+        </Link>
+
+        {subject.categories.map((cat) => (
+          <div key={cat.id} className="sidebar-group">
+            <Link
+              to={`/subjects/${subject.id}/${cat.id}`}
+              className={`sidebar-category-link ${cat.id === category.id ? 'active' : ''}`}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <span>{cat.name}</span>
+              <span>{cat.topics.length}</span>
+            </Link>
+            {cat.topics.length === 0 ? (
+              <div className="sidebar-empty">Empty</div>
+            ) : (
+              <ul className="sidebar-topic-list">
+                {cat.topics.map((t, idx) => {
+                  const isActive = cat.id === category.id && t.id === topic.id;
+                  const shortLabel = getSidebarLabel(t.title, subject.name);
+                  const num = String(idx + 1).padStart(2, '0');
+                  return (
+                    <li key={t.id}>
+                      <Link
+                        to={`/subjects/${subject.id}/${cat.id}/${t.id}`}
+                        className={`sidebar-topic-link ${isActive ? 'active' : ''}`}
+                        title={t.title}
+                        onClick={() => setSidebarOpen(false)}
+                      >
+                        <span className="sidebar-topic-num">{num}</span>
+                        <span className="sidebar-topic-text">{shortLabel}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ))}
+      </aside>
+
+      <article className="reader-article">
+        <button
+          type="button"
+          className="mobile-sidebar-toggle"
+          onClick={() => setSidebarOpen((open) => !open)}
+          aria-expanded={sidebarOpen}
+        >
+          {sidebarOpen ? <X size={15} /> : <Menu size={15} />}
+          <span>{sidebarOpen ? 'Hide topics' : `Browse ${subject.name}`}</span>
+        </button>
+
+        <nav className="breadcrumb" aria-label="Breadcrumb">
+          <Link to="/">Library</Link>
+          <ChevronRight size={13} className="breadcrumb-sep" />
+          <Link to={`/subjects/${subject.id}`}>{subject.name}</Link>
+          <ChevronRight size={13} className="breadcrumb-sep" />
+          <Link to={`/subjects/${subject.id}/${category.id}`}>{category.name}</Link>
+          <ChevronRight size={13} className="breadcrumb-sep" />
+          <span className="breadcrumb-current">{topic.title}</span>
+        </nav>
+
+        <header className="article-header">
+          <h1 className="article-title">{topic.title}</h1>
+          <div className="article-meta-row">
+            {topic.isSample && <span className="badge badge-sample">Sample Topic</span>}
+            {topic.difficulty && <span className="badge badge-difficulty">{topic.difficulty}</span>}
+            <span>
+              {topic.updatedDate
+                ? `Updated ${formatDisplayDate(topic.updatedDate)}`
+                : `Added ${formatDisplayDate(topic.addedDate)}`}
+            </span>
+          </div>
+        </header>
+
+        <p className="article-lead">
+          <RichText text={topic.summary} />
+        </p>
+
+        {topic.keyRules.length > 0 && (
+          <section id="key-rules" className="article-block">
+            <h2 className="article-h2">Essential Rules &amp; Characteristics</h2>
+            <ul className="article-list">
+              {topic.keyRules.map((rule, idx) => (
+                <li key={idx}>
+                  <RichText text={rule} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {topic.usage && (
+          <div className="usage-box">
+            <span className="usage-label">Use when:</span>
+            <span>
+              <RichText text={topic.usage} />
+            </span>
+          </div>
+        )}
+
+        {topic.sections.map((section, idx) => {
+          const secId = section.id || slugifyHeading(section.heading) || `section-${idx}`;
+          return (
+            <section key={secId} id={secId} className="article-block">
+              <h2 className="article-h2">{section.heading}</h2>
+
+              {section.summary && (
+                <p className="article-text">
+                  <RichText text={section.summary} />
+                </p>
+              )}
+
+              {section.bullets && section.bullets.length > 0 && (
+                <ul className="article-list">
+                  {section.bullets.map((item, bIdx) => (
+                    <li key={bIdx}>
+                      <RichText text={item} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {section.table && (
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        {section.table.headers.map((h, hIdx) => (
+                          <th key={hIdx}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {section.table.rows.map((row, rIdx) => (
+                        <tr key={rIdx}>
+                          {row.map((cell, cIdx) => (
+                            <td key={cIdx}>
+                              <RichText text={cell} />
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {section.codeExamples &&
+                section.codeExamples.map((example, cIdx) => (
+                  <CodeBlock key={cIdx} example={example} />
+                ))}
+
+              {section.callout && (
+                <div className={`callout callout-${section.callout.type}`}>
+                  <div className="callout-title">
+                    <CalloutIcon type={section.callout.type} />
+                    <span>{section.callout.title || section.callout.type}</span>
+                  </div>
+                  <div>
+                    <RichText text={section.callout.content} />
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })}
+
+        {topic.differences && (
+          <section id="differences" className="article-block">
+            <h2 className="article-h2">{topic.differences.title || 'Key Differences'}</h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    {topic.differences.headers.map((h, hIdx) => (
+                      <th key={hIdx}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {topic.differences.rows.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx}>
+                          <RichText text={cell} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {topic.commonMistakes && topic.commonMistakes.length > 0 && (
+          <section id="common-mistakes" className="article-block">
+            <div className="callout callout-warning">
+              <div className="callout-title">
+                <AlertTriangle size={14} />
+                <span>Common Mistakes</span>
+              </div>
+              <ul className="callout-list">
+                {topic.commonMistakes.map((mistake, idx) => (
+                  <li key={idx}>
+                    <RichText text={mistake} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {topic.interviewNotes && topic.interviewNotes.length > 0 && (
+          <section id="interview-notes" className="article-block">
+            <div className="callout callout-interview">
+              <div className="callout-title">
+                <Sparkles size={14} />
+                <span>Interview Notes</span>
+              </div>
+              <ul className="callout-list">
+                {topic.interviewNotes.map((note, idx) => (
+                  <li key={idx}>
+                    <RichText text={note} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {topic.practiceQuestion && (
+          <PracticeQuestionSection
+            key={`${subject.id}/${category.id}/${topic.id}`}
+            practice={topic.practiceQuestion}
+          />
+        )}
+
+        <section id="sources" className="article-block">
+          <div className="sources-box">
+            <h3 className="sources-heading">Original Source</h3>
+            {topic.sources.length > 0 ? (
+              topic.sources.map((src, idx) => (
+                <div key={idx} className="source-item">
+                  <a
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="source-link"
+                  >
+                    <span>{src.title}</span>
+                    <ExternalLink size={13} />
+                  </a>
+                  <span className="source-meta">
+                    {[src.site, src.accessedAt ? `Accessed ${formatDisplayDate(src.accessedAt)}` : null]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="source-meta">
+                {topic.isSample
+                  ? 'Sample demonstration topic created to preview structure and formatting. Replace or extend by providing a real source URL.'
+                  : 'No external source link recorded.'}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {topic.tags.length > 0 && (
+          <div className="tag-row" aria-label="Topic tags">
+            {topic.tags.map((tag) => (
+              <span key={tag} className="tag-chip">
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {(prevTopic || nextTopic) && (
+          <nav className="pager-nav" aria-label="Adjacent topics">
+            {prevTopic ? (
+              <Link
+                to={`/subjects/${prevTopic.subjectId}/${prevTopic.categoryId}/${prevTopic.id}`}
+                className="pager-link"
+              >
+                <span className="pager-label">
+                  <ArrowLeft size={12} /> Previous
+                </span>
+                <span className="pager-title">{prevTopic.title}</span>
+              </Link>
+            ) : (
+              <div />
+            )}
+            {nextTopic ? (
+              <Link
+                to={`/subjects/${nextTopic.subjectId}/${nextTopic.categoryId}/${nextTopic.id}`}
+                className="pager-link next"
+              >
+                <span className="pager-label">
+                  Next <ArrowRight size={12} />
+                </span>
+                <span className="pager-title">{nextTopic.title}</span>
+              </Link>
+            ) : (
+              <div />
+            )}
+          </nav>
+        )}
+      </article>
+    </div>
+  );
+}

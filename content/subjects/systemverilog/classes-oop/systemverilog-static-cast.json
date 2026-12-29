@@ -1,0 +1,122 @@
+{
+  "id": "systemverilog-static-cast",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Cast Static",
+  "summary": "Static cast (`type'(expr)`) single-quote (`'`) operator দিয়ে compile time-এ type compatibility চেক করে expression-কে অন্য data type-এ রূপান্তর করে। এতে কোনো runtime validity check নেই—তাই lossy বা narrowing conversion নীরবেই ঘটে যায়।",
+  "difficulty": "advanced",
+  "tags": ["static cast", "type casting", "rounding", "truncation", "$rtoi", "string to int", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 14,
+  "keyRules": [
+    "Syntax: `type'(value or variable or expression)` — parentheses বাধ্যতামূলক।",
+    "Type check হয় **compile time**-এ (runtime cost নেই), তবে operand non-constant হলে conversion নিজে simulation time-এ চলে।",
+    "`int'(real_expr)` fractional অংশ **round** করে (`.5` rounds away from zero); truncate চাইলে `$rtoi()` ব্যবহার করুন।",
+    "Wide integer-কে narrow width-এ cast করলে উপরের MSB নীরবেই **truncate** হয় (warning/error ছাড়াই)।",
+    "String-কে `int`-এ cast করলে কেবল শেষ ৪টি character-এর ASCII byte pack হয়।"
+  ],
+  "usage": "DPI call-এর নির্দিষ্ট width প্রস্তুত করা, বা জানা-শোনা wide computed expression থেকে নির্দিষ্ট byte/field বের করার সময়—যেখানে runtime failure check দরকার নেই—static cast ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Static Cast vs $cast",
+      "summary": "Static cast-এ কোনো runtime failure reporting নেই—তাই সন্দেহজনক downcast-এর বদলে সেখানে `$cast` ব্যবহার করা উচিত।",
+      "codeExamples": [
+        {
+          "title": "Static cast syntax",
+          "language": "systemverilog",
+          "code": "type'(value or variable or expression)",
+          "explanation": "যে type-এ convert করতে চান তা single-quote (`'`)-এর ঠিক আগে থাকে, আর expression-টি parentheses-এ থাকে।"
+        }
+      ],
+      "table": {
+        "headers": ["Aspect", "Static Cast (`type'(expr)`)", "`$cast`"],
+        "rows": [
+          ["When checked", "Compile time", "Run time"],
+          ["On invalid conversion", "Silently reinterprets bits — no error", "Runtime error (task) or returns `0` (function)"],
+          ["Performance impact", "Zero runtime cost for type check (conversion runs if non-constant)", "Runtime overhead for validity check + conversion"]
+        ]
+      }
+    },
+    {
+      "heading": "Casting a String to an Integer",
+      "summary": "`int` ৪ byte চওড়া হওয়ায় বড় string-এর কেবল শেষ ৪টি character ASCII byte আকারে pack হয়।",
+      "codeExamples": [
+        {
+          "title": "int'(\"Hello World\") packs trailing 'orld'",
+          "language": "systemverilog",
+          "code": "module tb;\n  \n\tinitial begin  \n    $display(\"data=%0d\", int'(\"Hello World\"));\nend\nendmodule",
+          "output": "xcelium> run\ndata=1869769828\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "শেষ ৪টি character `\"orld\"`: `o`=0x6F, `r`=0x72, `l`=0x6C, `d`=0x64 → `0x6F726C64` = `1869769828`। একই কারণে `int'(\"World\")`-ও একই মান দেবে; আর `int'(\"Verilog\")` শেষ ৪ অক্ষর `\"ilog\"` (`0x696C6F67` = `1768714087`) দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Real-to-Integer Rounding",
+      "summary": "IEEE 1800 অনুযায়ী `real` → `int` static cast fractional অংশ কেটে না ফেলে nearest integer-এ **round** করে।",
+      "codeExamples": [
+        {
+          "title": "Rounding real expression 3.4 + 2 * 1.5",
+          "language": "systemverilog",
+          "code": "  module tb;\n  \n\tinitial begin\n    $display(\"data=%0.3f\", int'(3.4 + 2 * 1.5));\nend\nendmodule",
+          "output": " \txcelium> run\ndata=6.000\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`3.4 + 2 * 1.5 = 6.4` round হয়ে `6` হয়। ঠিক `.5` হলে away from zero round হয় (যেমন `int'(2.5)` → `3`, `int'(6.57)` → `7`)।"
+        },
+        {
+          "title": "Rounding 3.145 to 3",
+          "language": "systemverilog",
+          "code": "module tb;\n\tint \tdata;\n  \n\tinitial begin\n\t\tdata = int'(3.145);\n\t\t$display(\"data=%0.3f\", data);\nend\nendmodule",
+          "output": " \txcelium> run\ndata=3.000\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`3.145` round হয়ে `3` হয়। Truncate চাইলে `$rtoi(6.57)` ব্যবহার করুন (ফলাফল `6`)।"
+        }
+      ]
+    },
+    {
+      "heading": "Bit-Width Truncation (Narrowing a Vector)",
+      "summary": "বড় vector-কে ছোট width-এ cast করলে শুধু নিচের LSB-গুলো টিকে থাকে—উপরের বিটগুলো কোনো warning ছাড়াই বাদ পড়ে।",
+      "codeExamples": [
+        {
+          "title": "Narrowing 32-bit vector to 16 bits",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [31:0] wide = 32'hDEAD_BEEF;\n  bit [15:0] narrow;\n\n  initial begin\n    narrow = 16'(wide);\n    $display (\"narrow = 0x%0h\", narrow);\n  end\nendmodule",
+          "explanation": "প্রিন্ট হবে `narrow = 0xbeef`—উপরের `DEAD` নীরবেই বাদ পড়ে যায় (`8'(wide)` দিলে `0xEF` হবে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Other Properties",
+      "summary": "Static cast compile time-এ কিছু গুরুত্বপূর্ণ type-safety নিয়ম মানে।",
+      "bullets": [
+        "সম্পূর্ণ **incompatible type**-এর (যেমন দুটি unrelated class handle) মাঝে static cast compile time-এ reject হয়।",
+        "শুধু literal নয়—**variables** এবং **full expressions** দুটোতেই static cast ব্যবহার করা যায়।",
+        "সাধারণত source value-এর **signedness** preserve করে বলে ধরা হয়, তবে এটি নির্দিষ্ট source ও target type-এর ওপর নির্ভর করে—সন্দেহ থাকলে নির্দিষ্ট কেসটি simulate করে নিশ্চিত হওয়া ভালো।"
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Static cast-কে `$cast` মনে করা**: Static cast runtime-এ error রিপোর্ট করতে পারে না; invalid/lossy conversion নীরবেই ঘটে।",
+    "**`int'(real)` truncate করবে ধরে নেওয়া**: আসলে এটি round করে; truncate করতে `$rtoi()` দরকার।",
+    "**Non-real integer-এ `%f` format specifier ব্যবহার করা**: সব simulator-এ portable নয়—প্রকৃত type অনুযায়ী specifier মিলিয়ে নিন।",
+    "**Lossy narrowing cast-এ warning আশা করা**: MSB হারিয়ে গেলেও কোনো warning আসে না।"
+  ],
+  "interviewNotes": [
+    "`int'(6.57)` ও `$rtoi(6.57)`-এর পার্থক্য কী? — `int'(6.57)` round হয়ে `7` দেয়; `$rtoi(6.57)` truncate হয়ে `6` দেয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are preparing a DPI packing helper in a testbench that converts floating-point latency metrics, wide hardware words, and ASCII tag strings into fixed-width integer fields without runtime cast overhead.",
+    "tasks": [
+      "Demonstrate the difference between rounding and truncation on fractional real values, including exact half-integer behavior.",
+      "Pack a long ASCII string into a fixed integer width and verify which exact bytes survive.",
+      "Narrow a wide vector down to smaller widths and explain why no compiler or runtime warning fires even when significant upper bits vanish.",
+      "Contrast when static casting is safe versus when a runtime-checked cast must be used, and point out the format-specifier portability pitfall."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Cast Static",
+      "url": "https://chipverify.com/systemverilog/systemverilog-static-cast",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

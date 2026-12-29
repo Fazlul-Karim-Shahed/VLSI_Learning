@@ -1,0 +1,125 @@
+{
+  "id": "systemverilog-class-constructor",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Class Constructor",
+  "summary": "Constructor (`new()`) হলো class-এর একটি special non-blocking function যা object তৈরি ও properties initialize করে। SystemVerilog-এ automatic garbage collection থাকায় C/C++-এর মতো manually memory free করতে হয় না।",
+  "difficulty": "basic",
+  "tags": ["constructor", "new", "implicit constructor", "super.new", "typed constructor", "virtual", "static", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "`new()`-এর কোনো return type লেখা যায় না এবং এতে কোনো time-consuming statement (`#`, `@`, `wait`) রাখা যাবে না।",
+    "User `new()` না লিখলে tool নিজে একটি **implicit constructor** দেয়, যা সব property-কে তার type-এর default value-তে (যেমন `bit`-এ `0`) সেট করে।",
+    "Child class-এ `super.new()` সবার আগে চলে; base constructor শেষ হওয়ার পর child-এর নিজের property default ও constructor body execute হয়।",
+    "Constructor `local` বা `protected` হতে পারে, কিন্তু কখনো **`virtual` বা `static`** হতে পারে না।",
+    "Typed constructor (`C c = D::new;`) এক লাইনে subclass object তৈরি করে base-class handle-এ assign করে।"
+  ],
+  "usage": "Factory-style কোড এবং UVM factory pattern-এ একটি specific derived object তৈরি করে common base-class handle-এর মাধ্যমে ব্যবহার করতে typed constructor (`Base b = Derived::new;`) খুব কাজের।",
+  "sections": [
+    {
+      "heading": "Explicitly Defining a Constructor",
+      "summary": "Object তৈরির সময় custom initial value দিতে `function new()` নিজে define করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Explicit constructor initializing addr",
+          "language": "systemverilog",
+          "code": "// Define a class called \"Packet\" with a 32-bit variable to store address\n// Initialize \"addr\" to 32'hfade_cafe in the new function, also called constructor\nclass Packet;\n  bit [31:0] addr;\n\n  function new ();\n    addr = 32'hfade_cafe;\n  endfunction\nendclass\n\nmodule tb;\n  \n  // Create a class handle called \"pkt\" and instantiate the class object\n  initial begin\n    // The class's constructor new() fn is called when the object is instantiated\n    Packet pkt = new;  \n  \n    // Display the class variable - Because constructor was called during\n    // instantiation, this variable is expected to have 32'hfade_cafe;\n    $display (\"addr=0x%0h\", pkt.addr);\n  end\nendmodule",
+          "output": "ncsim> run\naddr=0xfadecafe\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`Packet pkt = new;` কল হলেই `new()` স্বয়ংক্রিয়ভাবে execute হয়ে `addr`-কে `32'hfade_cafe` বানায়। Default ছাড়া required argument দিলে তা না পাঠালে compile error হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "The Implicit Constructor",
+      "summary": "`new()` না লিখলে simulator নিজেই একটি default constructor তৈরি করে, ফলে properties কখনো garbage থাকে না।",
+      "codeExamples": [
+        {
+          "title": "Class without an explicit new()",
+          "language": "systemverilog",
+          "code": "// Define a simple class with a variable called \"addr\"\n// Note that the new() function is not defined here\nclass Packet;\n\tbit [31:0] addr;\nendclass\n\nmodule tb;\n  \n  \t// When the class object is instantiated, then the constructor is\n  \t// implicitly defined by the tool and called\n\tinitial begin\n\t\tPacket pkt = new;  \n\t\t$display (\"addr=0x%0h\", pkt.addr);\n\tend\nendmodule",
+          "output": "ncsim> run\naddr=0x0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`new()` define করা হয়নি, তবুও implicit constructor কল হয়ে `addr`-কে `bit`-এর default মান `0x0`-তে initialize করেছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Constructor Chaining in Inherited Classes",
+      "summary": "Order of execution: `subClass::new()` শুরু হয় → `super.new()` দিয়ে `baseClass::new()` পুরো শেষ হয় → `subClass`-এর property defaults বসে → `subClass::new()`-এর বাকি body চলে।",
+      "codeExamples": [
+        {
+          "title": "baseClass and subClass constructor chaining",
+          "language": "systemverilog",
+          "code": "// Define a simple class and initialize the class member \"data\" in new() function\nclass baseClass;\n  bit [15:0] data;\n\n  function new ();\n    data = 16'hface;\n  endfunction\nendclass\n\n// Define a child class extended from the above class with more members\n// The constructor new() function accepts a value as argument, and by default is 2\nclass subClass extends baseClass;\n  bit [3:0] id;\n  bit [2:0] mode = 3;\n\n  function new (int val = 2);\n    // The new() function in child class calls the new function in\n    // the base class using the \"super\" keyword\n    super.new ();\n  \n    // Assign the value obtained through the argument to the class member\n    id = val;\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    // Create two handles for the child class\n    subClass  sc1, sc2;\n  \n    // Instantiate the child class and display member variable values\n    sc1 = new ();\n    $display (\"data=0x%0h id=%0d mode=%0d\", sc1.data, sc1.id, sc1.mode);\n  \n    // Pass a value as argument to the new function in this case and print\n    sc2 = new (4);\n    $display (\"data=0x%0h id=%0d mode=%0d\", sc2.data, sc2.id, sc2.mode);\n  end\nendmodule",
+          "output": "ncsim> run\ndata=0xface id=2 mode=3\ndata=0xface id=4 mode=3\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রথমে `baseClass::new()` `data = 16'hface` সেট করে, তারপর `mode = 3` default বসে, এবং শেষে `id = val` রান হয়। Base constructor-এ required argument না থাকলে `super.new()` না লিখলেও implicitly কল হয়।"
+        },
+        {
+          "title": "Three levels of chaining with grandchildClass",
+          "language": "systemverilog",
+          "code": "class grandchildClass extends subClass;\n  bit [3:0] tag = 7;\n\n  function new (int val = 2);\n    super.new (val);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    grandchildClass gc;\n    gc = new ();\n    $display (\"data=0x%0h id=%0d mode=%0d tag=%0d\", gc.data, gc.id, gc.mode, gc.tag);\n  end\nendmodule",
+          "explanation": "আউটপুট হয় `data=0xface id=2 mode=3 tag=7`। ৩ লেভেলেও একই base-first ক্রমে প্রতিটির constructor ও property default চলে।"
+        }
+      ]
+    },
+    {
+      "heading": "Why a Constructor Can't Be virtual or static",
+      "summary": "`function new()`-এ `local` বা `protected` বৈধ, কিন্তু `virtual` বা `static` দিলে compile error হয়।",
+      "codeExamples": [
+        {
+          "title": "Illegal virtual qualifier on constructor",
+          "language": "systemverilog",
+          "code": "class ABC;\n  string fruit;\n  \n  // Note that the constructor is defined as \"virtual\" which is not allowed\n  // in SystemVerilog. Class constructor cannot be \"static\" either\n  virtual function new ();\n    fruit = \"Apple\";\n  endfunction\n  \nendclass\n\n// Instantiate the class object and print its contents\nmodule tb;\n  \tinitial begin\n      ABC abc = new();\n      $display (\"fruit = %s\", abc.fruit);\n    end\nendmodule",
+          "output": "  virtual function new ();\n                     |\nncvlog: *E,BADQAL (testbench.sv,6|21): Lifetime or qualifier(s) 'virtual' not allowed before function new declaration.",
+          "explanation": "Constructor একটি নির্দিষ্ট object তৈরি করে, তাই `virtual` বা `static` qualifier ভাষাগতভাবেই নিষিদ্ধ এবং compile time-এ `BADQAL` error দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Typed Constructors",
+      "summary": "Scope resolution operator (`::`) দিয়ে এক লাইনে subclass object তৈরি করে base-class handle-এ assign করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Single-step typed constructor C c = D::new",
+          "language": "systemverilog",
+          "code": "class C;\nendclass\n\nclass D extends C;\nendclass\n\nmodule tb;\n   initial begin\n      C c = D::new;\n   end\nendmodule",
+          "explanation": "`c` হলো base class `C`-এর handle, কিন্তু এর ভেতরে আসল object-টি `D` টাইপের—যা নিচের দুই-ধাপের কোডের সমান।"
+        },
+        {
+          "title": "Equivalent two-step form",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tD d = new;\n\t\tC c = d;\n\tend\nendmodule",
+          "explanation": "আলাদা `D d = new;` বানিয়ে তারপর `C c = d;` করার বদলে `C c = D::new;` এক লাইনেই একই কাজ করে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`new()` না লিখলে garbage value থাকবে মনে করা**: Implicit constructor সবসময় type-এর default value (`0`) সেট করে।",
+    "**`virtual function new()` বা `static function new()` লেখা**: এটি compile-time error (`BADQAL`)।",
+    "**Base constructor-এর আগে child-এর properties initialize হয় ধরে নেওয়া**: আসলে `super.new()` পুরো শেষ হওয়ার পর child-এর declared defaults ও body চলে।",
+    "**`C c = D::new;` কে পরে handle reassignment মনে করা**: এটি এক ধাপেই `D` টাইপের object তৈরি করে।"
+  ],
+  "interviewNotes": [
+    "Derived class-এ `super.new()` না লিখলে কি compile error হবে? — শুধু তখনই হবে যখন base constructor-এ default-বিহীন required argument থাকে; নাহলে implicitly কল হয়।",
+    "`C c = D::new;` এর পর `c` কোন টাইপের object point করে? — `D` (handle-টি `C`, কিন্তু আসল object `D`)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a three-layer UVM-like transaction hierarchy (`BaseItem` → `BusItem` → `BurstItem`) with fields like `addr`, `mode`, and `tag` for a factory-driven verification environment where callers often hold base handles.",
+    "tasks": [
+      "Demonstrate the exact initialization sequence across all three hierarchy levels, proving when base constructors, derived property defaults, and constructor bodies execute.",
+      "Compare a class with an explicit constructor (including required vs default arguments) against one relying on the implicit constructor, verifying there is no garbage state.",
+      "Show how to construct the most derived object directly into a base-class handle in one step and contrast it with the two-step approach, explaining the underlying object type.",
+      "Confirm which access/lifetime qualifiers are illegal on constructors and under what condition omitting an explicit parent constructor call breaks compilation."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Class Constructor",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class-constructor",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "systemverilog-inheritance",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Inheritance",
+  "summary": "Inheritance (`extends`) ব্যবহার করে একটি child (derived) class তার parent (base) class-কে পরিবর্তন না করেই তার সব properties ও methods পায়। Child class নতুন member যোগ করতে পারে অথবা parent-এর method override করতে পারে।",
+  "difficulty": "intermediate",
+  "tags": ["inheritance", "extends", "override", "super", "base class", "child class", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [
+    "Child class parent-এর সব properties ও methods স্বয়ংক্রিয়ভাবে পায়—সেগুলো পুনরায় declare করতে হয় না।",
+    "Parent constructor-এ default-বিহীন required argument থাকলে child constructor-এ `super.new(...)` কল করা বাধ্যতামূলক।",
+    "`virtual` ছাড়া base-class handle দিয়ে method কল করলে handle-এর declared type অনুযায়ী base method-ই চলে (actual child object-এর নয়)।",
+    "Method override পুরোপুরি parent-এর behavior replace করে—parent-এর কাজও চালাতে চাইলে `super.method_name()` কল করতে হয়।"
+  ],
+  "usage": "UVM-এর পুরো architecture inheritance-এর ওপর দাঁড়িয়ে—যেমন project-specific driver ও monitor তৈরি করা হয় `uvm_driver` ও `uvm_monitor` extend করে, শুধু দরকারি অংশটুকু override করে।",
+  "sections": [
+    {
+      "heading": "Basic Example with extends",
+      "summary": "`ExtPacket` `Packet`-কে extend করে নতুন `data` property যোগ করেছে এবং `display()` override করেছে।",
+      "codeExamples": [
+        {
+          "title": "Packet base class and ExtPacket child class",
+          "language": "systemverilog",
+          "code": "class Packet;\n   int addr;\n\n   function new (int addr);\n      this.addr = addr;\n   endfunction\n\n\tfunction display ();\n\t\t$display (\"[Base] addr=0x%0h\", addr);\n\tendfunction\nendclass\n\n// A subclass called 'ExtPacket' is derived from the base class 'Packet' using\n// 'extends' keyword which makes 'ExtPacket' a child of the parent class 'Packet'\n// The child class inherits all variables and methods from the parent class\nclass ExtPacket extends Packet;\n\n\t// This is a new variable only available in child class\n\tint data;\n\n   function new (int addr, data);\n      super.new (addr); \t// Calls 'new' method of parent class\n      this.data = data;\n   endfunction\n\n\tfunction display ();\n\t\t$display (\"[Child] addr=0x%0h data=0x%0h\", addr, data);\n\tendfunction\nendclass\n\nmodule tb;\n\tPacket      bc; \t// bc stands for BaseClass\n\tExtPacket   sc; \t// sc stands for SubClass\n\n\tinitial begin\n\t\tbc = new (32'hface_cafe);\n\t\tbc.display ();\n\n        sc = new (32'hfeed_feed, 32'h1234_5678);\n\t\tsc.display ();\n\tend\nendmodule",
+          "output": "ncsim> run\n[Base] addr=0xfacecafe\n[Child] addr=0xfeedfeed data=0x12345678\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`ExtPacket` `super.new(addr)` দিয়ে `Packet`-এর `addr` সেট করে, তারপর নিজের `data` সেট করে। যদি `ExtPacket` নিজের `display()` না লিখত, তবে `sc.display()` parent-এর `[Base] addr=0xfeedfeed` প্রিন্ট করত।"
+        }
+      ]
+    },
+    {
+      "heading": "Why Handle Type Matters (Without virtual)",
+      "summary": "Base-class handle child object-কে point করলেও `virtual` না থাকলে base-এর method-ই কল হয়।",
+      "codeExamples": [
+        {
+          "title": "Base handle pointing to ExtPacket without virtual",
+          "language": "systemverilog",
+          "code": "module tb;\n\tPacket      p;\n\tExtPacket   sc;\n\n\tinitial begin\n        sc = new (32'hfeed_feed, 32'h1234_5678);\n\n        // p is declared as type Packet, but now points to the SAME\n        // ExtPacket object that sc points to\n        p = sc;\n\n        p.display ();\n\tend\nendmodule",
+          "output": "[Base] addr=0xfeedfeed",
+          "explanation": "`p` প্রকৃতপক্ষে `ExtPacket` object-কে point করছে, তবুও `display()` `virtual` না হওয়ায় `p`-এর declared type (`Packet`) অনুযায়ী `[Base] addr=0xfeedfeed` প্রিন্ট হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Extending Parent Behavior With super",
+      "summary": "Parent method-কে পুরোপুরি বাদ না দিয়ে তার কাজের সাথে নতুন কিছু যোগ করতে `super.method_name()` ব্যবহার করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Calling super.display() inside child override",
+          "language": "systemverilog",
+          "code": "class ExtPacket extends Packet;\n  int data;\n\n  function new (int addr, data);\n    super.new (addr);\n    this.data = data;\n  endfunction\n\n  function display ();\n    // Run the parent's own display() first, then add the child's own line\n    super.display ();\n    $display (\"        data=0x%0h\", data);\n  endfunction\nendclass",
+          "explanation": "`super.display()` প্রথমে base-এর line প্রিন্ট করে, তারপর child নিজের `data` line যোগ করে—কোড ডুপ্লিকেট করতে হয় না।"
+        },
+        {
+          "title": "Three-level chaining with ExtPacket2",
+          "language": "systemverilog",
+          "code": "class ExtPacket2 extends ExtPacket;\n  int crc;\n\n  function new (int addr, data, crc);\n    super.new (addr, data);\n    this.crc = crc;\n  endfunction\n\n  function display ();\n    super.display ();\n    $display (\"        crc=0x%0h\", crc);\n  endfunction\nendclass",
+          "explanation": "`ExtPacket2`-এ `display()` কল করলে ৩টি লাইন প্রিন্ট হয়: `Packet`-এর `addr`, `ExtPacket`-এর `data`, এবং `ExtPacket2`-এর `crc`।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Base handle সবসময় child method ডাকবে মনে করা**: `virtual` ছাড়া handle-এর declared type অনুযায়ী base method-ই চলে।",
+    "**Parent-এর required constructor argument থাকলে `super.new(...)` বাদ দেওয়া**: এতে compile-time error হয়।",
+    "**Inherited property child-এ আবার redeclare করা**: Parent-এর member স্বয়ংক্রিয়ভাবে accessible—শুধু নতুন member declare করতে হয়।"
+  ],
+  "interviewNotes": [
+    "Method override করলে parent-এর behavior কি নিজে থেকেই চলে? — না, child-এর ভেতর থেকে স্পষ্টভাবে `super.method_name()` কল না করলে parent-এর version চলে না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your protocol verification suite starts with a base transaction `BaseFrame` (`addr`) and must support extended variants `DataFrame` (`data`) and `CrcFrame` (`crc`) without ever editing `BaseFrame` itself.",
+    "tasks": [
+      "Build the three-level hierarchy reusing inherited members cleanly without redeclaring them, and chain constructor initialization properly from child to base.",
+      "Compare three reporting behaviors: inheriting the base method directly, completely replacing it, and extending it across all three levels.",
+      "Assign a derived object to a base-class handle without virtual dispatch and explain why the output surprises beginners—plus what breaks if a required parent constructor argument is omitted."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Inheritance",
+      "url": "https://chipverify.com/systemverilog/systemverilog-inheritance",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

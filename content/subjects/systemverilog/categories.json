@@ -1,0 +1,8 @@
+[
+  {
+    "id": "classes-oop",
+    "name": "Classes & OOP",
+    "description": "Classes, objects, handles, constructors, inheritance, polymorphism, virtual methods, and OOP concepts in SystemVerilog.",
+    "order": 1
+  }
+]

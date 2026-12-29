@@ -1,0 +1,97 @@
+{
+  "id": "systemverilog-class-vs-struct",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Class vs Struct",
+  "summary": "`struct` হলো synthesizable **value type**, যা কেবল data group করে—assign করলে পুরো field copy হয় এবং `==` দিয়ে value compare হয়। `class` হলো simulation-only **reference type (handle)**, যা data-এর সাথে methods, constructor ও inheritance দেয়—assign করলে handle share হয় এবং `==` দিয়ে object identity compare হয়।",
+  "difficulty": "basic",
+  "tags": ["class", "struct", "value type", "reference type", "synthesizable", "equality", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "`struct` assignment (`s2 = s1`) প্রতিটি field স্বাধীনভাবে copy করে; `class` assignment (`c2 = c1`) কেবল handle copy করে (একই object share হয়)।",
+    "`struct` equality (`s1 == s2`) field-গুলোর মান compare করে; `class` equality (`c1 == c2`) শুধু দেখে দুটি handle একই memory object-কে point করছে কি না।",
+    "`struct`-এ `function`/`task`, `new()` constructor, `extends` inheritance বা `local`/`protected` সাপোর্ট নেই।",
+    "`packed struct` RTL-এ সম্পূর্ণ synthesizable; `class` কখনোই synthesizable নয়—কেবল simulation ও testbench-এর জন্য।"
+  ],
+  "usage": "RTL ও testbench দুই জায়গায় একই fixed bit-field layout (যেমন bus header/register fields) শেয়ার করতে `packed struct` ব্যবহার করুন। Randomization, methods ও inheritance দরকার হলে `class` ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "Assignment: Copy vs Share",
+      "summary": "`struct` ও `class`-এর সবচেয়ে বড় ব্যবহারিক পার্থক্য হলো assignment-এ একটি মান copy করে আর অন্যটি reference share করে।",
+      "codeExamples": [
+        {
+          "title": "struct copies fields while class shares the handle",
+          "language": "systemverilog",
+          "code": "typedef struct {\n  int addr;\n} packet_t;\n\nclass Packet;\n  int addr;\nendclass\n\nmodule tb;\n  packet_t s1, s2;\n  Packet   c1, c2;\n\n  initial begin\n    s1.addr = 10;\n    s2 = s1;          // struct assignment COPIES every field\n    s2.addr = 99;\n    $display (\"s1.addr=%0d, s2.addr=%0d\", s1.addr, s2.addr);\n\n    c1 = new (); c1.addr = 10;\n    c2 = c1;          // class assignment copies only the HANDLE\n    c2.addr = 99;\n    $display (\"c1.addr=%0d, c2.addr=%0d\", c1.addr, c2.addr);\n  end\nendmodule",
+          "explanation": "প্রিন্ট হবে `s1.addr=10, s2.addr=99` (কারণ `s2 = s1;` স্বাধীন copy করেছে) এবং `c1.addr=99, c2.addr=99` (কারণ `c2 = c1;` একই object-এর handle copy করেছে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Equality: Comparing Values vs Identity",
+      "summary": "একই data থাকলেও দুটি আলাদা `class` object-কে `==` দিলে false আসে, কিন্তু দুটি `struct` equal দেখায়।",
+      "codeExamples": [
+        {
+          "title": "Value comparison on struct vs handle identity on class",
+          "language": "systemverilog",
+          "code": "typedef struct {\n  int addr;\n  int data;\n} packet_t;\n\nclass Packet;\n  int addr;\n  int data;\nendclass\n\nmodule tb;\n  packet_t s1, s2;\n  Packet   c1, c2;\n\n  initial begin\n    // Two SEPARATE structs, with identical field values\n    s1.addr = 10; s1.data = 20;\n    s2.addr = 10; s2.data = 20;\n\n    // Two SEPARATE class objects, also with identical property values\n    c1 = new (); c1.addr = 10; c1.data = 20;\n    c2 = new (); c2.addr = 10; c2.data = 20;\n\n    if (s1 == s2)\n      $display (\"Structs are equal\");\n    else\n      $display (\"Structs are NOT equal\");\n\n    if (c1 == c2)\n      $display (\"Classes are equal\");\n    else\n      $display (\"Classes are NOT equal\");\n  end\nendmodule",
+          "explanation": "প্রিন্ট হবে `Structs are equal` এবং `Classes are NOT equal`। `==` struct-এ field-গুলোর value মিলিয়ে দেখে, কিন্তু class-এ কেবল handle identity চেক করে। যদি `c2 = c1;` হতো তবে `c1 == c2` true হতো।"
+        }
+      ]
+    },
+    {
+      "heading": "Methods, Constructors, Inheritance & Synthesizability",
+      "summary": "`struct` শুধুমাত্র data container—এতে কোনো method, constructor বা inheritance দেওয়া যায় না।",
+      "codeExamples": [
+        {
+          "title": "Methods are illegal inside a struct",
+          "language": "systemverilog",
+          "code": "// Not legal - a struct cannot contain a method\ntypedef struct {\n  int addr;\n  // function void display(); ... endfunction   <- not allowed\n} packet_t;",
+          "explanation": "Data-র সাথে behavior, constructor (`new()`), বা `extends` inheritance দরকার হলে `struct`-এর বদলে `class` ব্যবহার করতে হবে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "struct vs class At a Glance",
+    "headers": ["Aspect", "struct", "class"],
+    "rows": [
+      ["Type category", "Value type", "Reference type (handle)"],
+      ["Assignment (`a = b`)", "Copies every field", "Copies handle; shares same object"],
+      ["Equality (`a == b`)", "Compares field values", "Compares handle identity"],
+      ["Methods (function/task)", "Not supported", "Supported"],
+      ["Constructor", "None (direct init)", "`new()`"],
+      ["Inheritance (`extends`)", "Not supported", "Supported"],
+      ["Access control (`local`/`protected`)", "Not supported", "Supported"],
+      ["Synthesizable", "Yes (especially `packed`)", "No (simulation/testbench only)"],
+      ["Memory", "Exists where declared", "Dynamic (`new()`), garbage collected"]
+    ]
+  },
+  "commonMistakes": [
+    "**`struct` assignment-কে handle sharing মনে করা**: আসলে `struct` value type হওয়ায় সব field স্বাধীনভাবে copy হয়।",
+    "**`class` equality (`==`) content compare করবে ধরে নেওয়া**: দুটি আলাদা object-এ একই মান থাকলেও `c1 == c2` false হয়; field-by-field তুলনা করতে হলে আলাদা comparison logic লিখতে হয়।",
+    "**`struct`-এর ভেতর method লেখা বা `class`-কে RTL-এ synthesize করার চেষ্টা করা**।"
+  ],
+  "interviewNotes": [
+    "একই data-যুক্ত দুটি `class` object (`c1`, `c2`) আলাদাভাবে `new()` করে `c1 == c2` দিলে কী রিটার্ন করবে? — `false`, কারণ `==` object identity চেক করে।",
+    "`c3 = c1;` করলে `c1 == c3` কী হবে? — `true`, কারণ দুটি handle একই memory object-কে point করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your team is building a shared bus protocol layer where RTL engineers describe the raw frame layout and DV engineers model full transactions with checking behavior. You need to decide between a `packed struct` (`bus_hdr_t`) and a `class` (`BusTxn`) with fields like `addr` and `data`.",
+    "tasks": [
+      "Demonstrate how assigning one instance to another behaves differently across value and reference types when the copy is later mutated.",
+      "Construct a comparison scenario using two separate instances with identical field values plus one aliased handle, and prove why equality checks give opposite results between the two constructs.",
+      "Show clearly why attaching behavior, construction, inheritance, or access control fails on the data-only construct, and justify which one belongs in synthesizable RTL versus verification environments."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Class vs Struct",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class-vs-struct",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

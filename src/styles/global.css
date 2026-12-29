@@ -1,0 +1,232 @@
+/* ==========================================================================
+   GLOBAL CSS SETTINGS — Single Source of Truth for the Entire Website
+   --------------------------------------------------------------------------
+   Change ANY variable below to update colors, gradients, fonts, sizing,
+   spacing, widths, border-radii, shadows, or syntax colors everywhere.
+   Component styles in `index.css` strictly consume these variables.
+   ========================================================================== */
+
+:root {
+  /* ------------------------------------------------------------------------
+     1. Typography & Fonts
+     ------------------------------------------------------------------------ */
+  --font-display: 'Newsreader', 'Noto Sans Bengali', Georgia, serif;
+  --font-body: 'Inter', 'Noto Sans Bengali', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --font-size-base: 16px;
+  --font-size-code: 0.85rem;
+  --line-height-body: 1.85;
+  --line-height-code: 1.72;
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* ------------------------------------------------------------------------
+     2. Layout Dimensions & Spacing Rhythm
+     ------------------------------------------------------------------------ */
+  --page-max-width: clamp(1240px, 80vw, 1800px);
+  --header-height: 60px;
+  --sidebar-width: 280px;
+  --page-pad-x: 28px;
+  --prose-max-width: 860px;
+
+  --section-gap: 44px;
+  --block-gap: 18px;
+  --list-item-gap: 11px;
+
+  /* ------------------------------------------------------------------------
+     3. Border Radius
+     ------------------------------------------------------------------------ */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+
+  /* ------------------------------------------------------------------------
+     4. Transitions
+     ------------------------------------------------------------------------ */
+  --transition-fast: 0.14s ease;
+  --transition-base: 0.2s ease;
+  --transition-collapse: 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --------------------------------------------------------------------------
+   5. Light Theme — Colors, Gradients, Shadows & Syntax Highlighting
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme='light'] {
+  /* Backgrounds & Optional Global Gradient */
+  --bg: #faf9f6;
+  --bg-gradient: none; /* e.g. linear-gradient(180deg, #faf9f6 0%, #f1efe9 100%) */
+  --surface: #ffffff;
+  --surface-subtle: #f3f1ec;
+  --surface-hover: #eeebe4;
+  --code-bg: #f6f4ef;
+  --code-header: #eeebe4;
+
+  /* Chrome & Overlays */
+  --header-bg: rgba(250, 249, 246, 0.88);
+  --backdrop: rgba(24, 23, 20, 0.28);
+
+  /* Borders */
+  --border: #e7e3da;
+  --border-strong: #d6d0c4;
+
+  /* Text Hierarchy */
+  --text: #1f1e1b;
+  --text-secondary: #58554d;
+  --text-muted: #848076;
+
+  /* Brand / Primary Accent (Calm, Restrained) */
+  --accent: #2c5e6e;
+  --accent-hover: #1f4754;
+  --accent-soft: #f0f4f5;
+  --accent-border: #d4e1e5;
+
+  /* Semantic Callouts (Whisper-soft editorial tints) */
+  --interview-bg: #fcfaf4;
+  --interview-border: #d9be83;
+  --interview-text: #7a5a1e;
+
+  --warning-bg: #fcf7f6;
+  --warning-border: #d8a7a0;
+  --warning-text: #8c453c;
+
+  --tip-bg: #f5f9f7;
+  --tip-border: #9ec4b4;
+  --tip-text: #2e614d;
+
+  --note-bg: #f7f6f2;
+  --note-border: #d5d0c5;
+  --note-text: #55524a;
+
+  /* Inline code inside prose (borderless, calm) */
+  --inline-code-bg: #f1efe9;
+  --inline-code-text: #2c2a26;
+
+  /* Badges & Difficulty Pills */
+  --sample-bg: #efece5;
+  --sample-text: #656157;
+
+  --diff-simple-bg: var(--tip-bg);
+  --diff-simple-text: var(--tip-text);
+  --diff-simple-border: var(--tip-border);
+
+  --diff-medium-bg: var(--interview-bg);
+  --diff-medium-text: var(--interview-text);
+  --diff-medium-border: var(--interview-border);
+
+  --diff-hard-bg: var(--warning-bg);
+  --diff-hard-text: var(--warning-text);
+  --diff-hard-border: var(--warning-border);
+
+  /* Syntax Highlighting */
+  --syn-plain: #2c2a26;
+  --syn-comment: #8a867c;
+  --syn-string: #2c6b4f;
+  --syn-number: #a14d28;
+  --syn-keyword: #225368;
+  --syn-type: #7a4c82;
+  --syn-system: #8f5b12;
+  --syn-directive: #8a4337;
+  --syn-operator: #58554d;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(28, 25, 20, 0.04);
+  --shadow-hover: 0 4px 14px rgba(28, 25, 20, 0.05);
+  --shadow-md: 0 8px 28px rgba(28, 25, 20, 0.08), 0 1px 3px rgba(28, 25, 20, 0.05);
+
+  color-scheme: light;
+}
+
+/* --------------------------------------------------------------------------
+   6. Dark Theme — Colors, Gradients, Shadows & Syntax Highlighting
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] {
+  /* Backgrounds & Optional Global Gradient */
+  --bg: #141517;
+  --bg-gradient: none; /* e.g. linear-gradient(180deg, #16181c 0%, #111214 100%) */
+  --surface: #1b1d20;
+  --surface-subtle: #22252a;
+  --surface-hover: #282c32;
+  --code-bg: #17191c;
+  --code-header: #1e2126;
+
+  /* Chrome & Overlays */
+  --header-bg: rgba(20, 21, 23, 0.88);
+  --backdrop: rgba(8, 9, 10, 0.62);
+
+  /* Borders */
+  --border: #272b32;
+  --border-strong: #373c46;
+
+  /* Text Hierarchy */
+  --text: #ece9e2;
+  --text-secondary: #a8a49b;
+  --text-muted: #76736b;
+
+  /* Brand / Primary Accent (Soft, Calm) */
+  --accent: #82b5c4;
+  --accent-hover: #a0cad6;
+  --accent-soft: #1b2428;
+  --accent-border: #2c3e45;
+
+  /* Semantic Callouts (Whisper-soft editorial tints) */
+  --interview-bg: #1d1b16;
+  --interview-border: #a5884f;
+  --interview-text: #d6b672;
+
+  --warning-bg: #1f1918;
+  --warning-border: #9e655d;
+  --warning-text: #d9958c;
+
+  --tip-bg: #171e1b;
+  --tip-border: #5c8a76;
+  --tip-text: #89bda6;
+
+  --note-bg: #1a1c1f;
+  --note-border: #4b5058;
+  --note-text: #b8b4ab;
+
+  /* Inline code inside prose (borderless, calm) */
+  --inline-code-bg: #22252b;
+  --inline-code-text: #e2dfd7;
+
+  /* Badges & Difficulty Pills */
+  --sample-bg: #24272c;
+  --sample-text: #a29e95;
+
+  --diff-simple-bg: var(--tip-bg);
+  --diff-simple-text: var(--tip-text);
+  --diff-simple-border: var(--tip-border);
+
+  --diff-medium-bg: var(--interview-bg);
+  --diff-medium-text: var(--interview-text);
+  --diff-medium-border: var(--interview-border);
+
+  --diff-hard-bg: var(--warning-bg);
+  --diff-hard-text: var(--warning-text);
+  --diff-hard-border: var(--warning-border);
+
+  /* Syntax Highlighting */
+  --syn-plain: #ddd9d0;
+  --syn-comment: #6e7278;
+  --syn-string: #88c09f;
+  --syn-number: #e09e75;
+  --syn-keyword: #7dbcd0;
+  --syn-type: #c59cd4;
+  --syn-system: #e1be74;
+  --syn-directive: #dd8b82;
+  --syn-operator: #9aa0a8;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 16px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+
+  color-scheme: dark;
+}

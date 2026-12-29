@@ -1,0 +1,85 @@
+{
+  "id": "systemverilog-parameterized-classes",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Parameterized Classes",
+  "summary": "Parameterized class (`class Name #(...)`) একই class blueprint দিয়ে ভিন্ন ভিন্ন bit-width/size বা সম্পূর্ণ ভিন্ন data type (`type T`) তৈরি করতে দেয়—ফলে প্রায় এক রকম কোড বারবার লিখতে হয় না।",
+  "difficulty": "advanced",
+  "tags": ["parameterized class", "type parameter", "value parameter", "typedef", "truncation", "uvm_sequencer", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 17,
+  "keyRules": [
+    "Parameter-গুলো default মান রাখতে পারে; instantiation-এ `#(...)` না দিলে default মানই ব্যবহৃত হয়।",
+    "Override দুইভাবে করা যায়: **positional** (`#(16)`) অথবা **named** (`#(.size(8))`)।",
+    "`typedef` দিয়ে একটি নির্দিষ্ট specialization-এর সহজ alias তৈরি করা যায় (যেমন `typedef something #(4) td_nibble;`)।",
+    "`type T = int` দিয়ে যেকোনো built-in বা user-defined data type (`class`, `struct`) parameterize করা যায়।",
+    "Narrower parameterized width-এ বড় value assign করলে কোনো error/warning ছাড়াই নীরবে **truncate** হয়।"
+  ],
+  "usage": "UVM-এর `uvm_sequencer#(REQ, RSP)`-এর মতো generic verification infrastructure তৈরি করতে parameterized class অপরিহার্য, যাতে একই কোড যেকোনো transaction type-এ কাজ করে।",
+  "sections": [
+    {
+      "heading": "Syntax & Parameterizing a Value (Size)",
+      "summary": "Value parameter দিয়ে bit-vector width বা array depth নিয়ন্ত্রণ করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Declaration and override syntax",
+          "language": "systemverilog",
+          "code": "// Declare parameterized class\nclass <name_of_class> #(<parameters>);\nclass Trans #(addr = 32);\n\n// Override class parameter\n<name_of_class>  #(<parameters>) <name_of_inst>;\nTrans #(.addr(16)) obj;",
+          "explanation": "Parameterized module-এর মতোই `#(...)` দিয়ে class parameter declare ও override করা হয়।"
+        },
+        {
+          "title": "Value parameter with positional, named, and typedef aliases",
+          "language": "systemverilog",
+          "code": "// A class is parameterized by #()\n// Here, we define a parameter called \"size\" and gives it\n// a default value of 8. The \"size\" parameter is used to\n// define the size of the \"out\" variable\nclass something #(int size = 8);\n\tbit [size-1:0] out;\nendclass\n\nmodule tb;\n  \n  // Override default value of 8 with the given values in #()\n  something  #(16) sth1;                 // pass 16 as \"size\" to this class object\n  something  #(.size (8)) sth2;          // pass 8 as \"size\" to this class object\n  typedef something #(4) td_nibble;      // create an alias for a class with \"size\" = 4 as \"nibble\"\n  td_nibble nibble;\n  \n  initial begin\n    // 1. Instantiate class objects\n    sth1 = new;\n    sth2 = new;\n  \tnibble = new;  \n  \n    // 2. Print size of \"out\" variable. $bits() system task will return\n    // the number of bits in a given variable\n    $display (\"sth1.out   = %0d bits\", $bits(sth1.out));\n    $display (\"sth2.out   = %0d bits\", $bits(sth2.out));\n    $display (\"nibble.out = %0d bits\", $bits(nibble.out));\n  end\nendmodule",
+          "output": "ncsim> run\nsth1.out   = 16 bits\nsth2.out   = 8 bits\nnibble.out = 4 bits\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`#(16)` positional override, `#(.size(8))` named override, আর `typedef something #(4) td_nibble;` reusable alias তৈরি করে। কোনো `#()` না দিলে default `8` bits পায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Parameterizing a Data Type & Combining Parameters",
+      "summary": "`type` keyword দিয়ে পুরো data type-ই parameterize করা যায়, এবং value ও type parameter একসাথে কমা দিয়ে লেখা যায়।",
+      "codeExamples": [
+        {
+          "title": "Type-parameterized stack class with silent truncation trap",
+          "language": "systemverilog",
+          "code": "// \"T\" is a parameter that is set to have a default value of \"int\"\n// Hence \"items\" will be \"int\" by default\nclass stack #(type T = int);\n  T item;  \n\n  function T add_a (T a);\n    return item + a;\n  endfunction\nendclass\n\nmodule tb;\n\tstack \t\t\t \tst; \t// st.item is by default of int type\n\tstack #(bit[3:0]) \tbs; \t// bs.item will become a 4-bit vector\n\tstack #(real) \t\trs; \t// rs.item will become a real number\n  \n  \tinitial begin\n      st = new;\n      bs = new;\n      rs = new;\n  \n      // Assign different values, and add 10 to these values\n      // Then print the result - Note the different values printed\n      // that are affected by change in data type\n      st.item = -456;\n      $display (\"st.item = %0d\", st.add_a (10));\n  \n      bs.item = 8'hA1;\n      $display (\"bs.item = %0d\", bs.add_a (10));\n  \n      rs.item = 3.14;\n      $display (\"rs.item = %0.2f\", rs.add_a (10));\n    end\nendmodule",
+          "output": "ncsim> run\nst.item = -446\nbs.item = 11\nrs.item = 13.14\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`bs` হলো `bit[3:0]`—তাই `8'hA1` truncate হয়ে `0x1` হয় এবং `1 + 10 = 11` রিটার্ন করে। একইভাবে `8'hAF` দিলে `15 + 10 = 25` (`11001`) ও 4-bit return type-এ truncate হয়ে `9` (`1001`) হয়!"
+        },
+        {
+          "title": "Combining type and value parameters in Buffer",
+          "language": "systemverilog",
+          "code": "class Buffer #(type T = int, int depth = 4);\n  T data [depth];\nendclass\n\nmodule tb;\n  Buffer            b1;   // defaults: int, depth=4\n  Buffer #(byte, 2) b2;   // byte, depth=2\n\n  initial begin\n    b1 = new;\n    b2 = new;\n\n    $display (\"b1 data = %0d bits\", $bits(b1.data));\n    $display (\"b2 data = %0d bits\", $bits(b2.data));\n  end\nendmodule",
+          "explanation": "`b1` default হিসেবে `4 × 32 = 128 bits` আর `b2` override হয়ে `2 × 8 = 16 bits` হয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Narrow parameterized type-এ overflow/truncation error আশা করা**: SystemVerilog কোনো warning ছাড়াই নীরবে truncate করে (যেমন `8'hA1` → `4'h1`)।",
+    "**Value parameter ও type parameter গুলিয়ে ফেলা**: Type-এর জায়গায় numeric মান বা উল্টোটা দিলে compile error হয়।",
+    "**`$display` label দেখে আসল expression না দেখা**: উপরের উদাহরণে `st.item` লেখা থাকলেও আসলে `st.add_a(10)`-এর return মান প্রিন্ট হয়েছে।"
+  ],
+  "interviewNotes": [
+    "`stack #(bit[3:0])` দিয়ে `item = 8'hAF` সেট করে `add_a(10)` কল করলে কী রিটার্ন করবে? — `9` (`8'hAF` → `15`, `15+10=25` → 4-bit truncation-এ `9`)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your verification team needs a single generic packet buffer utility `FifoEntry` (parameterized by both element type and width/depth) that can serve narrow control channels, wide data buses, and floating-point modeling without copy-pasting class definitions.",
+    "tasks": [
+      "Instantiate the generic class using defaults, positional overrides, named overrides, and a reusable `typedef` specialization alias, verifying total storage widths.",
+      "Combine both value and type parameters in one class and run operations across signed integers, narrow vectors, and real numbers.",
+      "Demonstrate a subtle double-truncation trap—both when storing an oversized value and when returning an overflowing arithmetic result—and explain why no error is raised.",
+      "Clarify the compile-time distinction between supplying a type parameter versus a value parameter."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Parameterized Classes",
+      "url": "https://chipverify.com/systemverilog/systemverilog-parameterized-classes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

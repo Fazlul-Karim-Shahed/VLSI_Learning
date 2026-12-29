@@ -1,0 +1,84 @@
+{
+  "id": "systemverilog-super",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog super Keyword",
+  "summary": "`super` keyword sub-class-এর ভেতর থেকে base class-এর overridden property বা method access করতে ব্যবহৃত হয়। এটি কেবল তখনই বৈধ যখন class-টি প্রকৃতপক্ষে `extends` দিয়ে অন্য একটি class-কে derive করে।",
+  "difficulty": "intermediate",
+  "tags": ["super", "inheritance", "extends", "override", "clsspx", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 11,
+  "keyRules": [
+    "`extends` ছাড়া কোনো class-এ `super` ব্যবহার করলে **compile-time error (`CLSSPX`)** হয়।",
+    "Child class যে method override করেছে, তার parent version ডাকতে `super.method_name()` বাধ্যতামূলক।",
+    "যে method override করা হয়নি, তার জন্য `super` লেখা অপ্রয়োজনীয়—সরাসরি নামেই parent version কল হয়।",
+    "`super.method()` স্বয়ংক্রিয়ভাবে সব ancestor চালায় না; প্রতিটি লেভেলকে নিজে `super.method()` কল করে চেইন বজায় রাখতে হয়।"
+  ],
+  "usage": "UVM component-এর `build_phase(phase)` বা `run_phase(phase)` override করার সময় শুরুতে `super.build_phase(phase)` / `super.run_phase(phase)` কল করা হয়, যাতে base class-এর setup বাদ না পড়ে।",
+  "sections": [
+    {
+      "heading": "super Requires an Actual Inheritance Relationship",
+      "summary": "নাম যা-ই হোক, `extends` না থাকলে `super` ব্যবহার করা compile-time error।",
+      "codeExamples": [
+        {
+          "title": "CLSSPX compile error when extends is missing",
+          "language": "systemverilog",
+          "code": "class Packet;\n\tint addr;\n\tfunction display ();\n\t\t$display (\"[Base] addr=0x%0h\", addr);\n\tendfunction\nendclass\n\nclass extPacket;                       // \"extends\" keyword missing -> not a child class\n\tfunction new ();\n\t\tsuper.new ();\n\tendfunction\nendclass\n\nmodule tb;\n\tPacket p;\n  \textPacket ep;\n  \n  \tinitial begin\n      ep = new();\n      p = new();\n      p.display();\n    end\nendmodule",
+          "output": "super.new ();\n        |\nncvlog: *E,CLSSPX (testbench.sv,12|8): 'super' can only be used within a class scope that derives from a base class.",
+          "explanation": "`extPacket` কোনো class extend করেনি, তাই compiler `super.new()`-এ `CLSSPX` error দেয়।"
+        },
+        {
+          "title": "Fixed with extends Packet",
+          "language": "systemverilog",
+          "code": "class extPacket extends Packet;                       // extPacket is a child class of Packet\n\tfunction new ();\n\t\tsuper.new ();\n\tendfunction\nendclass",
+          "output": "ncsim> run\n[Base] addr=0x0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`extends Packet` যোগ করলেই compile error চলে যায় (এখানে output-টি `p.display()` থেকে এসেছে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Accessing an Overridden Base Method",
+      "summary": "Child override-এর ভেতর থেকে `super.display()` কল করলে base-এর logic আগে চলে, তারপর child-এর নিজস্ব লাইন চলে।",
+      "codeExamples": [
+        {
+          "title": "Two-level super.display() example",
+          "language": "systemverilog",
+          "code": "class Packet;\n  int addr;\n  \n  function display ();\n    $display (\"[Base] addr=0x%0h\", addr);\n  endfunction\nendclass\n\nclass extPacket extends Packet;\n  function display();\n    super.display();                          // Call base class display method\n    $display (\"[Child] addr=0x%0h\", addr);\n  endfunction\n  \n  function new ();\n    super.new ();\n  endfunction\nendclass\n\nmodule tb;\n \tPacket p;\n  \textPacket ep;\n  \n  \tinitial begin\n      ep = new();\n      p = new();\n      ep.display();\n    end\nendmodule",
+          "output": "ncsim> run\n[Base] addr=0x0\n[Child] addr=0x0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`super.display()` না লিখলে কেবল `[Child] addr=0x0` প্রিন্ট হতো। লেখার ফলে দুটো লাইনই ক্রম অনুযায়ী প্রিন্ট হয়েছে।"
+        },
+        {
+          "title": "Three-level chain with extPacket2",
+          "language": "systemverilog",
+          "code": "class extPacket2 extends extPacket;\n  function new ();\n    super.new ();\n  endfunction\n\n  function display ();\n    super.display ();\n    $display (\"[Grandchild] addr=0x%0h\", addr);\n  endfunction\nendclass\n\nmodule tb;\n  extPacket2 gc;\n\n  initial begin\n    gc = new ();\n    gc.display ();\n  end\nendmodule",
+          "explanation": "প্রিন্ট হবে `[Base] addr=0x0`, `[Child] addr=0x0`, `[Grandchild] addr=0x0`—প্রতিটি লেভেল তার ঠিক ওপরের লেভেলকে ডেকে চেইনটি চালিয়ে নেয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`extends` না দিয়েই `super` লেখা**: এটি compile-time error (`CLSSPX`)।",
+    "**Override না করা method-এ অযথা `super` লেখা**: ক্ষতিকর নয়, তবে অপ্রয়োজনীয়।",
+    "**`super` নিজে থেকেই সব ancestor কল করবে মনে করা**: মাঝখানের একটি class `super.method()` বাদ দিলে চেইন সেখানেই থেমে যায়।"
+  ],
+  "interviewNotes": [
+    "৩ লেভেল inheritance-এ মাঝের class যদি `super.display()` কল না করে, তবে কি grandparent-এর `display()` চলবে? — না, `super` শুধু ঠিক এক লেভেল ওপরেই কল করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "In a three-tier UVM-style component setup (`BaseAgent` → `BusAgent` → `AxiAgent`), the base configuration logs stop appearing during simulation even though derived components override the reporting hook and call the parent helper in the bottom class.",
+    "tasks": [
+      "Reproduce the compile-time error caused by referencing the parent scope without a real inheritance relationship, then fix it.",
+      "Demonstrate how omitting the parent call at the middle level silently breaks the ancestor chain even when the leaf class invokes it.",
+      "Restore full three-level execution order and clarify when calling the parent scope is unnecessary."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog super Keyword",
+      "url": "https://chipverify.com/systemverilog/systemverilog-super",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

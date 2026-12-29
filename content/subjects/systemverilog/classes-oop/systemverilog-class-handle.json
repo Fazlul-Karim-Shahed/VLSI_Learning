@@ -1,0 +1,173 @@
+{
+  "id": "systemverilog-class-handle",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Class Handle",
+  "summary": "Class variable (যেমন `pkt`) নিজে কোনো object নয়—এটি কেবল একটি **handle** বা reference, যা `new()` দিয়ে object assign না করা পর্যন্ত `null` থাকে। একটি handle-কে আরেকটিতে assign করলে নতুন object তৈরি হয় না, বরং দুটি handle একই memory object-কে point করে।",
+  "difficulty": "basic",
+  "tags": ["handle", "object", "null", "aliasing", "fixed array", "dynamic array", "associative array", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "শুধু `Packet pkt;` declare করলে object তৈরি হয় না—এটি কেবল একটি `null` handle।",
+    "`null` একটি keyword, string নয়; তাই সবসময় `pkt == null` লিখতে হবে (`\"null\"` লিখলে type mismatch compile error হবে)।",
+    "Object তৈরি হওয়ার সময় integer-type class properties default `0` দিয়ে initialize হয়।",
+    "`pkt2 = pkt;` করলে শুধু handle copy হয়, object নয়—দুটো handle একই object-কে point করে।",
+    "Fixed, dynamic, বা associative—যেকোনো array of class objects-এ প্রতিটি element আলাদা `null` handle; ব্যবহারের আগে প্রতিটির জন্য `new()` কল করতে হয়।"
+  ],
+  "usage": "Verification scoreboard ও transaction tracker-এ transaction ID বা address-কে key করে **associative array of class objects** ব্যবহার করা হয়, যাতে response এলেই দ্রুত expected transaction খুঁজে পাওয়া যায়।",
+  "sections": [
+    {
+      "heading": "What Is a Class Handle? (Null Dereference Error)",
+      "summary": "`null` handle দিয়ে কোনো property বা method access করলে simulator **null pointer dereference** (বা null object access) runtime error দেয়।",
+      "codeExamples": [
+        {
+          "title": "Accessing member through a null handle",
+          "language": "systemverilog",
+          "code": "// Create a new class with a single member called\n// count that stores integer values\nclass Packet;\n\tint count;\nendclass\n\nmodule tb;\n  \t// Create a \"handle\" for the class Packet that can point to an\n  \t// object of the class type Packet\n  \t// Note: This \"handle\" now points to NULL\n\tPacket pkt;\n  \n  \tinitial begin\n      if (pkt == null)\n        $display (\"Packet handle 'pkt' is null\");\n  \n      // Display the class member using the \"handle\"\n      // Expect a run-time error because pkt is not an object\n      // yet, and is still pointing to NULL. So pkt is not\n      // aware that it should hold a member\n      $display (\"count = %0d\", pkt.count);\n  \tend\nendmodule",
+          "output": "ncsim> run\nPacket handle 'pkt' is null\ncount = ncsim: *E,TRNULLID: NULL pointer dereference.\n          File: ./testbench.sv, line = 18, pos = 33\n         Scope: tb\n          Time: 0 FS + 0\n\n./testbench.sv:18       $display (\"count = %0d\", pkt.count);\nncsim> exit",
+          "explanation": "`if (pkt == null)` শুধু handle compare করছে, তাই এটি নিরাপদ। কিন্তু `pkt.count` পড়ার সময় `pkt` এখনো `null` থাকায় simulation runtime-এ `TRNULLID: NULL pointer dereference` error দেয়।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Keyword Note",
+        "content": "`null` হলো keyword, string literal নয়। `pkt == \"null\"` লিখলে compile error হবে—সবসময় `pkt == null` ব্যবহার করুন।"
+      }
+    },
+    {
+      "heading": "What Is a Class Object?",
+      "summary": "`new()` কল করলেই কেবল memory-তে class-এর একটি প্রকৃত instance (object) তৈরি হয় এবং handle-টি সেটিকে point করে।",
+      "codeExamples": [
+        {
+          "title": "Constructing an object with new()",
+          "language": "systemverilog",
+          "code": "// Create a new class with a single member called\n// count that stores integer values\nclass Packet;\n\tint count;\nendclass\n\nmodule tb;\n  \t// Create a \"handle\" for the class Packet that can point to an\n  \t// object of the class type Packet\n  \t// Note: This \"handle\" now points to NULL\n\tPacket pkt;\n  \n  \tinitial begin\n      if (pkt == null)\n        $display (\"Packet handle 'pkt' is null\");\n  \n      // Call the new() function of this class\n      pkt = new();\n  \n      if (pkt == null)\n        $display (\"What's wrong, pkt is still null ?\");\n      else\n        $display (\"Packet handle 'pkt' is now pointing to an object, and not NULL\");\n  \n      // Display the class member using the \"handle\"\n      $display (\"count = %0d\", pkt.count);\n  \tend\nendmodule",
+          "output": "ncsim> run\nPacket handle 'pkt' is null\nPacket handle 'pkt' is now pointing to an object, and not NULL\ncount = 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`pkt = new();` কল হওয়ার পর `pkt` আর `null` থাকে না এবং `pkt.count` নিরাপদে access করা যায়। মান assign না করলেও `int count` default `0` হয়ে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Two Handles Pointing to the Same Object (Aliasing)",
+      "summary": "একটি handle-কে অন্যটিতে assign (`pkt2 = pkt`) করলে দ্বিতীয় handle কোনো আলাদা copy পায় না—দুটি নামই একই memory object-কে point করে।",
+      "codeExamples": [
+        {
+          "title": "Handle assignment copies reference only",
+          "language": "systemverilog",
+          "code": "// Create a new class with a single member called\n// count that stores integer values\nclass Packet;\n\tint count;\nendclass\n\nmodule tb;\n  \t// Create two \"handles\" for the class Packet\n  \t// Note: These \"handles\" now point to NULL\n\tPacket pkt, pkt2;\n  \n  \tinitial begin\n\n  \n      // Call the new() function of this class and\n      // assign the member some value\n      pkt = new();\n      pkt.count = 16'habcd;\n  \n      // Display the class member using the \"pkt\" handle\n      $display (\"[pkt] count = 0x%0h\", pkt.count);\n  \n      // Make pkt2 handle to point to pkt and print member variable\n      pkt2 = pkt;\n      $display (\"[pkt2] count = 0x%0h\", pkt2.count);\n  \tend\nendmodule",
+          "output": "ncsim> run\n[pkt] count = 0xabcd\n[pkt2] count = 0xabcd\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`pkt2 = pkt;` কেবল handle-টি copy করেছে। এরপর `pkt2.count` বদলালে `pkt.count`-ও বদলে যাবে। আলাদা স্বাধীন copy চাইলে custom `copy()` method বা built-in shallow copy ব্যবহার করতে হয়।"
+        },
+        {
+          "title": "Independent object vs aliased handle",
+          "language": "systemverilog",
+          "code": "class Packet;\n    int count;\n    function new (int c = 0);\n        count = c;\n    endfunction\nendclass\n\nmodule tb;\n    Packet pkt, pkt_alias, pkt_copy;\n\n    initial begin\n        pkt = new (5);\n        pkt_alias = pkt;        // Same object as pkt\n        pkt_copy  = new (5);    // A separate, independent object\n\n        pkt.count = 99;\n\n        $display (\"pkt.count       = %0d\", pkt.count);\n        $display (\"pkt_alias.count = %0d\", pkt_alias.count);\n        $display (\"pkt_copy.count  = %0d\", pkt_copy.count);\n    end\nendmodule",
+          "explanation": "`pkt.count = 99` করার পর `pkt_alias.count`-ও `99` হয়ে যায় কারণ দুটো একই object। কিন্তু `pkt_copy` আলাদা `new(5)` দিয়ে তৈরি হওয়ায় `pkt_copy.count` আগের `5`-ই থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Arrays of Class Objects: Fixed Array",
+      "summary": "Fixed-size (static) array-এর size compile time-এ নির্ধারিত থাকে। Declaration কেবল handle তৈরি করে; প্রতিটি element-এ আলাদা করে `new()` কল করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Fixed array declaration and initialization",
+          "language": "systemverilog",
+          "code": "Packet fixed_array [5]; // Declares a fixed array of 5 Packet objects",
+          "explanation": "Compile-time fixed size `5`-এর handle array তৈরি করে; প্রতিটি slot শুরুতে `null`।"
+        },
+        {
+          "title": "Full fixed array example",
+          "language": "systemverilog",
+          "code": "// Define the Packet class\nclass Packet;\n    int count;\n    // Constructor to initialize count\n    function new(int c = 0);\n        count = c;\n    endfunction\nendclass\n\nmodule tb;\n\n    // Declare a fixed array of Packet objects\n    Packet fixed_array[5];\n\n    initial begin\n        $display(\"--- Fixed Array Example ---\");\n\n        // Initialize each element of the fixed array\n        for (int i = 0; i < 5; i++) begin\n            fixed_array[i] = new(i * 10); // Create a new Packet object and assign it\n        end\n\n        // Access and display data from the fixed array\n        for (int i = 0; i < 5; i++) begin\n            $display(\"fixed_array[%0d].count = %0d\", i, fixed_array[i].count);\n        end\n\n        // Example of accessing a null element if not initialized (would cause an error if dereferenced)\n        // assert(fixed_array[0] != null); // Check if initialized\n    end\n\nendmodule",
+          "output": "xcelium> run\n--- Fixed Array Example ---\nfixed_array[0].count = 0\nfixed_array[1].count = 10\nfixed_array[2].count = 20\nfixed_array[3].count = 30\nfixed_array[4].count = 40\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রথম `for` loop প্রতিটি index-এ `new(i * 10)` কল করে আলাদা `Packet` object বানায়, তারপর দ্বিতীয় loop প্রতিটির `count` প্রিন্ট করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Arrays of Class Objects: Dynamic Array",
+      "summary": "Dynamic array runtime-এ grow বা shrink করতে পারে। প্রথমে `new[size]` দিয়ে array slots allocate করতে হয়, তারপর প্রতিটি slot-এ আলাদা `new()` কল করে object বানাতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Dynamic array allocation",
+          "language": "systemverilog",
+          "code": "Packet   dynamic_array[];       // Declares a dynamic array of Packet objects\ndynamic_array = new[10];        // Initializes the array with a size of 10",
+          "explanation": "`new[10]` শুধু ১০টি handle-এর জায়গা তৈরি করে—প্রতিটি এখনো `null`, তাই প্রতিটিতে আলাদাভাবে `new()` কল করতে হবে।"
+        },
+        {
+          "title": "Full dynamic array example",
+          "language": "systemverilog",
+          "code": "module tb;\n\n    initial begin\n        // Declare a dynamic array of Packet objects\n        Packet dynamic_array[];\n\n        $display(\"--- Dynamic Array Example ---\");\n\n        // Initialize the dynamic array with a specific size\n        dynamic_array = new[3]; // Creates space for 3 Packet references\n\n        // Initialize each element of the dynamic array\n        for (int i = 0; i < dynamic_array.size(); i++) begin\n            dynamic_array[i] = new(i + 1); // Create new Packet objects\n        end\n\n        // Access and display data\n        foreach (dynamic_array[i]) begin\n            $display(\"dynamic_array[%0d].count = %0d\", i, dynamic_array[i].count);\n        end\n    end\n\nendmodule",
+          "output": "xcelium> run\n\n--- Dynamic Array Example ---\ndynamic_array[0].count = 1\ndynamic_array[1].count = 2\ndynamic_array[2].count = 3\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`dynamic_array = new[3]` ৩টি reference তৈরি করে, `for` loop প্রতিটি index-এ `Packet` object construct করে, এবং `foreach` সেগুলোর মান প্রিন্ট করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Arrays of Class Objects: Associative Array",
+      "summary": "Associative array numeric index-এর বদলে key দিয়ে element store ও access করে—শুধু যেসব key-এ object যোগ করা হয়, সেগুলোই memory নেয়।",
+      "bullets": [
+        "Wildcard `[*]` কেবল **integral expression** key সাপোর্ট করে (`\"header\"` string literal-টি implicit bit vector-এ cast হয়)।",
+        "প্রকৃত string key ব্যবহার করতে হলে `Packet assoc_array[string];` declare করতে হবে।",
+        "`foreach` iteration order formally guaranteed নয়—insertion order ধরে নেবেন না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Associative array with wildcard index",
+          "language": "systemverilog",
+          "code": "Packet assoc_array[*];           // Declares an associative array of Packet objects\nassoc_array[100] = new;          // Adds a Packet object with key 100\nassoc_array[\"header\"] = new;     // Adds a Packet object with key \"header\"",
+          "explanation": "`[*]` wildcard array যেকোনো integral index নেয় (এখানে `\"header\"` bit vector হিসেবে cast হয়েছে)। Non-integral index এখানে illegal এবং একটি associative array-এর একটিই index type থাকতে পারে।"
+        },
+        {
+          "title": "String-keyed associative array with exists() check",
+          "language": "systemverilog",
+          "code": "module tb;\n\n    // Declare an associative array where the key is a string and the value is a Packet object\n    Packet assoc_array[string];\n\n    initial begin\n        $display(\"--- Associative Array Example ---\");\n\n        // Assign Packet objects to the associative array using string keys\n        assoc_array[\"packet_A\"] = new(50);\n        assoc_array[\"packet_B\"] = new(75);\n        assoc_array[\"packet_C\"] = new(100);\n\n        // Access and display data using keys\n        $display(\"assoc_array[\\\"packet_A\\\"].count = %0d\", assoc_array[\"packet_A\"].count);\n        $display(\"assoc_array[\\\"packet_C\\\"].count = %0d\", assoc_array[\"packet_C\"].count);\n\n        // Iterate through the associative array (order is not guaranteed unless specified)\n      foreach (assoc_array[k]) begin\n            $display(\"Key: %s, Count: %0d\", k, assoc_array[k].count);\n        end\n\n        // Check if a key exists\n        if (assoc_array.exists(\"packet_B\")) begin\n            $display(\"Packet_B exists in the associative array.\");\n        end\n    end\n\nendmodule",
+          "output": "xcelium> run\n\n--- Associative Array Example ---\nassoc_array[\"packet_A\"].count = 50\nassoc_array[\"packet_C\"].count = 100\nKey: packet_A, Count: 50\nKey: packet_B, Count: 75\nKey: packet_C, Count: 100\nPacket_B exists in the associative array.\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "String key (`\"packet_A\"`, `\"packet_B\"`, `\"packet_C\"`) দিয়ে সরাসরি `Packet` object রাখা ও পড়া হয়েছে। `exists()` দিয়ে কোনো key আছে কি না চেক করা যায়। এখানে output insertion order-এ দেখালেও তা সব simulator-এ guaranteed নয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Handle vs Object & Array Types",
+    "headers": ["Concept", "What It Represents", "Key Detail"],
+    "rows": [
+      ["Class Handle", "Object-এর reference / variable (`Packet pkt;`)", "Default value `null`; memory allocate করে না"],
+      ["Class Object", "`new()` দ্বারা তৈরি প্রকৃত instance", "Property-গুলোর আসল memory রাখে"],
+      ["Fixed Array", "`Packet arr[5];`", "Size compile-time fixed; প্রতিটি element-এ `new()` লাগে"],
+      ["Dynamic Array", "`Packet arr[]; arr = new[n];`", "Runtime resizeable; `new[n]` শুধু handle বানায়, `new()` আলাদা লাগে"],
+      ["Associative Array", "`Packet arr[string];` বা `[*]`", "Key-based lookup; scoreboard ও tracker-এ বহুল ব্যবহৃত"]
+    ]
+  },
+  "commonMistakes": [
+    "**`new()` কল করার আগে member access করা**: `Packet pkt; $display(\"count = %0d\", pkt.count);` লিখলে null pointer dereference error হয়।",
+    "**`pkt2 = pkt;` লিখলেই আলাদা object হয়েছে ধরে নেওয়া**: আসলে দুটি handle একই object-কে point করে—একটি দিয়ে মান বদলালে অন্যটিতেও বদলে যাবে।",
+    "**Fixed/Dynamic array-তে প্রতি element-এর জন্য `new()` না ডাকা**: `Packet fixed_array[5];` শুধু ৫টি `null` handle বানায়, object নয়।"
+  ],
+  "interviewNotes": [
+    "`if (pkt == null)` কেন error দেয় না কিন্তু `pkt.count` দেয়? — কারণ প্রথমটি শুধু handle-টি compare করে, কিন্তু দ্বিতীয়টি `null` handle dereference করে member পড়তে যায়।",
+    "Dynamic array-এ `dynamic_array = new[3];` লেখার পর কি `dynamic_array[0].count` পড়া যাবে? — না, `new[3]` কেবল ৩টি `null` handle allocate করে; প্রতিটি element-এ `dynamic_array[i] = new();` কল করতে হবে।",
+    "Verification scoreboard-এ associative array of class objects কেন পছন্দ করা হয়? — Transaction ID বা address key দিয়ে সরাসরি lookup করা যায়, পুরো array scan করতে হয় না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are debugging a flaky scoreboard in a SystemVerilog verification project using a `ScoreboardTxn` class (with essential fields like `txn_id` and `retry_count`) where expected transactions occasionally vanish, unexpectedly mutate, or crash the regression with runtime errors when responses arrive out of order.",
+    "tasks": [
+      "Model a lightweight transaction tracker that guards against uninitialized references and invalid empty-handle checks, while documenting what default state integer fields carry right after construction.",
+      "Reproduce a real aliasing bug where modifying a transaction through one reference silently corrupts another component's view, and contrast it with creating a truly independent transaction instance.",
+      "Organize in-flight transactions across fixed, dynamically resized, and key-indexed collections—including both human-readable string keys and wildcard keys—without triggering runtime failures from partially populated storage.",
+      "Trace how a mutation through one container affects references shared with another container or standalone handle.",
+      "Handle missing-key lookups safely, explain the hidden key-type trap of wildcard indexing, and justify why scoreboard checks must never depend on traversal order."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Class Handle",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class-handle-object",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

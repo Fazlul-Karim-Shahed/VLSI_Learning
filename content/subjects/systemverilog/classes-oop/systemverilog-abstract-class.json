@@ -1,0 +1,103 @@
+{
+  "id": "systemverilog-abstract-class",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Abstract Class",
+  "summary": "`virtual class` হলো একটি **abstract class**—এটি সরাসরি instantiate (`new()`) করা যায় না, কেবল `extends` করে subclass বানাতে হয়। এর ভিতরে **`pure virtual`** method দিলে শুধু prototype থাকে (body নেই) এবং প্রতিটি subclass-কে তা অবশ্যই implement করতে হয়।",
+  "difficulty": "advanced",
+  "tags": ["abstract class", "virtual class", "pure virtual", "cniabc", "interface contract", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 16,
+  "keyRules": [
+    "`virtual class` সরাসরি `new()` বা typed constructor (`Base::new`)—কোনোভাবেই instantiate করা যায় না (**compile error `CNIABC`**)।",
+    "Abstract class extend করলেও (required argument না থাকলে) তার constructor প্রথমে implicitly চলে।",
+    "`pure virtual` method কেবল prototype রাখে এবং `;` দিয়ে শেষ হয় (কোনো body বা `endfunction` থাকে না)।",
+    "Child class যদি inherited সব `pure virtual` method implement না করে, তবে child class-টিও abstract থেকে যায় এবং instantiate করা যায় না।"
+  ],
+  "usage": "Verification framework-এ সব user-written driver/monitor/scoreboard যেন নির্দিষ্ট method-গুলো অবশ্যই implement করে তা runtime-এর বদলে **compile time**-এ enforce করতে `virtual class` + `pure virtual` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Normal Class vs Abstract Class (virtual class)",
+      "summary": "শুধু `class`-এর আগে `virtual` যোগ করলেই সরাসরি object তৈরি নিষিদ্ধ হয়ে যায়।",
+      "codeExamples": [
+        {
+          "title": "Syntax",
+          "language": "systemverilog",
+          "code": "virtual class <class_name>\n\t// class definition\nendclass",
+          "explanation": "`virtual` keyword class-কে abstract বানিয়ে দেয়।"
+        },
+        {
+          "title": "Normal class works with new()",
+          "language": "systemverilog",
+          "code": "class BaseClass;\n\tint data;\n\n\tfunction new();\n\t\tdata = 32'hc0de_c0de;\n\tendfunction\nendclass\n\nmodule tb;\n\tBaseClass base;\n\tinitial begin\n\t\tbase = new();\n\t\t$display (\"data=0x%0h\", base.data);\n\tend\nendmodule",
+          "output": "ncsim> run\ndata=0xc0dec0de\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "সাধারণ class হওয়ায় সরাসরি `base = new();` সফল হয়।"
+        },
+        {
+          "title": "CNIABC compile error on instantiating virtual class",
+          "language": "systemverilog",
+          "code": "virtual class BaseClass;\n\tint data;\n\n\tfunction new();\n\t\tdata = 32'hc0de_c0de;\n\tendfunction\nendclass\n\nmodule tb;\n\tBaseClass base;\n\tinitial begin\n\t\tbase = new();\n\t\t$display (\"data=0x%0h\", base.data);\n\tend\nendmodule",
+          "output": "\t\tbase = new();\n\t\t   |\nncvlog: *E,CNIABC (testbench.sv,12|5): An abstract (virtual) class cannot be instantiated.",
+          "explanation": "Abstract class-কে `new()` বা `BaseClass::new`—কোনোভাবেই instantiate করা যায় না (`CNIABC`)।"
+        }
+      ]
+    },
+    {
+      "heading": "Extending an Abstract Class",
+      "summary": "Abstract class-এর object তৈরি করা না গেলেও এটিকে extend করে concrete subclass বানানো যায়—এবং base constructor তবুও চলে।",
+      "codeExamples": [
+        {
+          "title": "ChildClass extending virtual BaseClass",
+          "language": "systemverilog",
+          "code": "virtual class BaseClass;\n\tint data;\n\n\tfunction new();\n\t\tdata = 32'hc0de_c0de;\n\tendfunction\nendclass\n\nclass ChildClass extends BaseClass;\n\tfunction new();\n\t\tdata = 32'hfade_fade;\n\tendfunction\nendclass\n\nmodule tb;\n\tChildClass child;\n\tinitial begin\n\t\tchild = new();\n\t\t$display (\"data=0x%0h\", child.data);\n\tend\nendmodule",
+          "output": "ncsim> run\ndata=0xfadefade\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`super.new()` না লিখলেও `BaseClass::new()` আগে চলে `data = 32'hc0de_c0de` করে, তারপর `ChildClass::new()` তা `0xfadefade`-এ overwrite করে (Child body খালি থাকলে `0xc0dec0de`-ই দেখাত)।"
+        }
+      ]
+    },
+    {
+      "heading": "Pure Virtual Methods",
+      "summary": "`pure virtual` method কেবল contract (prototype) ঠিক করে—প্রকৃত body প্রতিটি subclass-এ লিখতেই হবে।",
+      "codeExamples": [
+        {
+          "title": "Single pure virtual method getData()",
+          "language": "systemverilog",
+          "code": "virtual class BaseClass;\n\tint data;\n\n\tpure virtual function int getData();\nendclass\n\nclass ChildClass extends BaseClass;\n\tvirtual function int getData();\n\t\tdata = 32'hcafe_cafe;\n\t\treturn data;\n\tendfunction\nendclass\n\nmodule tb;\n\tChildClass child;\n\tinitial begin\n\t\tchild = new();\n\t\t$display (\"data = 0x%0h\", child.getData());\n\tend\nendmodule",
+          "output": "ncsim> run\ndata = 0xcafecafe\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`BaseClass`-এ `getData()` semicolon-এ শেষ হয়েছে (কোনো body বা `endfunction` নেই)। Subclass-এ matching return type ও arguments দিয়ে implement করতেই হবে।"
+        },
+        {
+          "title": "Two pure virtual methods contract",
+          "language": "systemverilog",
+          "code": "virtual class BaseClass;\n  int data;\n\n  pure virtual function int getData();\n  pure virtual function int getDoubled();\nendclass\n\nclass ChildClass extends BaseClass;\n  virtual function int getData();\n    data = 32'hcafe_cafe;\n    return data;\n  endfunction\n\n  virtual function int getDoubled();\n    return data * 2;\n  endfunction\nendclass\n\nmodule tb;\n  ChildClass child;\n  initial begin\n    child = new();\n    $display (\"data = 0x%0h\", child.getData());\n    $display (\"doubled = 0x%0h\", child.getDoubled());\n  end\nendmodule",
+          "explanation": "যেকোনো একটি `pure virtual` method implement না করলেও `ChildClass` abstract থেকে যেত। এখানে `getDoubled()` 32-bit `int` wrap-around হয়ে `0x95fd95fc` রিটার্ন করে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Abstract class সরাসরি `new()` বা `Base::new` দিয়ে instantiate করা**: Compile-time error (`CNIABC`)।",
+    "**Extend করলে base constructor চলবে না ধরে নেওয়া**: `super.new()` না লিখলেও (required argument না থাকলে) base constructor আগে চলে।",
+    "**`pure virtual` method-এ body দেওয়া বা subclass-এ একটিও বাদ রাখা**: দুটোই compile error তৈরি করে।"
+  ],
+  "interviewNotes": [
+    "Subclass যদি parent-এর ২টি `pure virtual` method-এর মধ্যে শুধু ১টি implement করে, তবে কি subclass instantiate করা যাবে? — না, এটিও abstract হিসেবেই গণ্য হবে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a reusable verification base contract `AbstractDriver` (with a required pair of hook methods) so every protocol team must implement its own concrete driver before their testbench can even compile.",
+    "tasks": [
+      "Prevent direct instantiation of the base class through both standard and typed-constructor syntax, and explain the compile-time enforcement.",
+      "Demonstrate that extending the abstract base still silently invokes its constructor logic even without an explicit parent constructor call.",
+      "Define multiple prototype-only hook methods in the base contract, show what happens when a derived class implements only part of the contract, and then complete a concrete implementation that compiles and runs cleanly."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Abstract Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-abstract-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

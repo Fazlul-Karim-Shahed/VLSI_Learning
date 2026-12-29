@@ -1,0 +1,95 @@
+{
+  "id": "systemverilog-copying-objects",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Copying Objects",
+  "summary": "Plain handle assignment (`p2 = p1`) কোনো নতুন object বানায় না। আলাদা object পেতে হলে **shallow copy** (`p2 = new p1` — শুধু top-level primitive copy করে, nested handle share করে) অথবা custom **deep copy** (`copy()` — nested object-এর field-ও আলাদাভাবে copy করে) ব্যবহার করতে হয়।",
+  "difficulty": "intermediate",
+  "tags": ["shallow copy", "deep copy", "new", "copy", "nested object", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "`p2 = p1;` কেবল handle copy করে—দুটোই একই object point করে।",
+    "**Shallow copy** (`p2 = new p1;`) primitive fields (`int`, `bit`, `string`) স্বাধীনভাবে copy করে, কিন্তু **nested object handle** দুটো object-এর মাঝে share হয়ে যায়।",
+    "SystemVerilog-এ built-in **deep copy** নেই—নিজে custom `copy()` method লিখে nested object-এর field-গুলো আলাদাভাবে copy করতে হয়।",
+    "`p2.copy(p1)` কল করার আগে অবশ্যই `p2` (এবং তার nested object handle-গুলো) construct করে নিতে হবে, নাহলে runtime null pointer error হবে।"
+  ],
+  "usage": "Verification environment-এ sequencer/monitor থেকে একই transaction driver, scoreboard ও coverage collector-এ পাঠানোর সময় এক component-এর পরিবর্তন যাতে অন্যটিকে corrupt না করে, তাই UVM transaction-এ deep copy স্ট্যান্ডার্ড।",
+  "sections": [
+    {
+      "heading": "Shallow Copy (new p1)",
+      "summary": "`p2 = new p1;` একটি নতুন top-level object তৈরি করে, কিন্তু ভিতরের nested class handle-গুলো একই memory share করে।",
+      "codeExamples": [
+        {
+          "title": "Shallow copy syntax",
+          "language": "systemverilog",
+          "code": "Packet p1, p2;\n\np1 = new(32'hface_cafe, 32'h1234_5678, 26);  // Create p1\np2 = new p1;                                  // Shallow copy p1 into p2",
+          "explanation": "`new p1` দিয়ে `p1`-এর সরাসরি primitive member-গুলো copy হয়ে `p2`-এ বসে, কিন্তু nested handle দুটোই একই inner object দেখায়।"
+        },
+        {
+          "title": "Full shallow copy example with nested Header",
+          "language": "systemverilog",
+          "code": "// Nested class - represents a packet header\nclass Header;\n    int id;\n\n    function new(int id);\n        this.id = id;\n    endfunction\nendclass\n\n// Top-level class with a nested Header object\nclass Packet;\n    int    addr;\n    int    data;\n    Header hdr;    // This is a handle to a Header object, not the object itself\n\n    function new(int addr, int data, int id);\n        hdr = new(id);       // Create a Header object and store its handle\n        this.addr = addr;\n        this.data = data;\n    endfunction\n\n    function void display(string name);\n        $display(\"[%s] addr=0x%0h  data=0x%0h  id=%0d\", name, addr, data, hdr.id);\n    endfunction\nendclass\n\nmodule tb;\n    Packet p1, p2;\n\n    initial begin\n        p1 = new(32'hface_cafe, 32'h1234_5678, 26);\n        p1.display(\"p1\");\n\n        // Shallow copy: p2 gets its own addr and data, but shares p1's Header object\n        p2 = new p1;\n        p2.display(\"p2\");\n\n        // Modify p1's primitive members AND its nested hdr.id\n        p1.addr    = 32'habcd_ef12;\n        p1.data    = 32'h5a5a_5a5a;\n        p1.hdr.id  = 17;        // This modifies the SHARED Header object\n\n        p1.display(\"p1\");\n\n        // p2.addr and p2.data are unaffected (they were copied by value)\n        // but p2.hdr.id HAS changed - p2 shares the same Header object as p1\n        p2.display(\"p2\");\n    end\nendmodule",
+          "output": "[p1] addr=0xfacecafe  data=0x12345678  id=26\n[p2] addr=0xfacecafe  data=0x12345678  id=26\n\n[p1] addr=0xabcdef12  data=0x5a5a5a5a  id=17\n[p2] addr=0xfacecafe  data=0x12345678  id=17",
+          "explanation": "`p2.addr` ও `p2.data` অপরিবর্তিত থাকে কারণ ওগুলো primitive, কিন্তু `p1.hdr.id = 17` করার ফলে `p2.hdr.id`-ও `17` হয়ে যায়! তবে পরে `p2.hdr = new(99);` করলে (handle replace) `p1.hdr.id`-এ কোনো প্রভাব পড়ে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Deep Copy (Custom copy() Method)",
+      "summary": "Custom `copy()` method লিখে nested object-এর handle নয় বরং তার ভেতরের field-গুলোর মান আলাদাভাবে copy করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Deep copy example keeping Header independent",
+          "language": "systemverilog",
+          "code": "class Packet;\n    int    addr;\n    int    data;\n    Header hdr;\n\n    function new(int addr, int data, int id);\n        hdr = new(id);\n        this.addr = addr;\n        this.data = data;\n    endfunction\n\n    // Deep copy: copy primitive fields AND nested object fields individually\n    function void copy(Packet p);\n        this.addr   = p.addr;\n        this.data   = p.data;\n        this.hdr.id = p.hdr.id;   // Copy the value, not the handle\n    endfunction\n\n    function void display(string name);\n        $display(\"[%s] addr=0x%0h  data=0x%0h  id=%0d\", name, addr, data, hdr.id);\n    endfunction\nendclass\n\nmodule tb;\n    Packet p1, p2;\n\n    initial begin\n        p1 = new(32'hface_cafe, 32'h1234_5678, 26);\n        p1.display(\"p1\");\n\n        // Deep copy: p2 must already exist before calling copy()\n        p2 = new(1, 2, 3);    // Create p2 with placeholder values\n        p2.copy(p1);           // Deep copy p1's contents into p2\n        p2.display(\"p2\");\n\n        // Modify p1 including the nested hdr.id\n        p1.addr   = 32'habcd_ef12;\n        p1.data   = 32'h5a5a_5a5a;\n        p1.hdr.id = 17;\n        p1.display(\"p1\");\n\n        // p2 is now fully independent - none of its fields change\n        p2.display(\"p2\");\n    end\nendmodule",
+          "output": "[p1] addr=0xfacecafe  data=0x12345678  id=26\n[p2] addr=0xfacecafe  data=0x12345678  id=26\n\n[p1] addr=0xabcdef12  data=0x5a5a5a5a  id=17\n[p2] addr=0xfacecafe  data=0x12345678  id=26",
+          "explanation": "এবার `p1.hdr.id = 17` করার পরও `p2.hdr.id` আগের `26`-ই থাকে। মনে রাখতে হবে `p2.copy(p1)` কল করার আগে `p2` ও তার `hdr` অবশ্যই construct থাকতে হবে।"
+        },
+        {
+          "title": "Two-level nested deep copy delegation",
+          "language": "systemverilog",
+          "code": "class SubHeader;\n    int priority_level;\n    function new(int p); this.priority_level = p; endfunction\nendclass\n\nclass Header;\n    int       id;\n    SubHeader sub;\n\n    function new(int id, int pri);\n        this.id = id;\n        sub = new(pri);\n    endfunction\n\n    // Copy all fields including the nested SubHeader\n    function void copy(Header h);\n        this.id                 = h.id;\n        this.sub.priority_level = h.sub.priority_level;\n    endfunction\nendclass\n\nclass Packet;\n    int    addr;\n    int    data;\n    Header hdr;\n\n    function new(int addr, int data, int id, int pri);\n        hdr = new(id, pri);\n        this.addr = addr;\n        this.data = data;\n    endfunction\n\n    function void copy(Packet p);\n        this.addr = p.addr;\n        this.data = p.data;\n        this.hdr.copy(p.hdr);   // Delegate nested copy to Header's copy()\n    endfunction\n\n    function void display(string name);\n        $display(\"[%s] addr=0x%0h  data=0x%0h  id=%0d  pri=%0d\",\n                 name, addr, data, hdr.id, hdr.sub.priority_level);\n    endfunction\nendclass",
+          "explanation": "`Packet.copy()` সরাসরি গভীরের field-এ হাত না দিয়ে `this.hdr.copy(p.hdr);` কল করে delegate করেছে—ফলে প্রতিটি class নিজের field copy করার দায়িত্ব নিজে রাখে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Shallow Copy vs Deep Copy",
+    "headers": ["Property", "Shallow Copy (`new p1`)", "Deep Copy (custom `copy()`)"],
+    "rows": [
+      ["Primitive fields (`int`, `bit`)", "Copied independently", "Copied independently"],
+      ["Nested object fields", "Handle shared (same object)", "Values copied (separate object)"],
+      ["Syntax", "`p2 = new p1`", "`p2 = new(...); p2.copy(p1)`"],
+      ["Built-in support", "Yes", "No (manual implementation)"],
+      ["Modification isolation", "Partial (primitives only)", "Full"]
+    ]
+  },
+  "commonMistakes": [
+    "**Shallow copy দিয়ে nested object আলাদা হয়ে যাবে ধরে নেওয়া**: `p1.hdr.id` বদলালে `p2.hdr.id`-ও বদলে যায়।",
+    "**Destination construct না করেই `p2.copy(p1)` কল করা**: `p2` বা তার nested handle `null` হলে runtime error হয়।",
+    "**Handle assignment (`p2 = p1`) কে copy মনে করা**: এটি কোনো নতুন object তৈরি করে না।"
+  ],
+  "interviewNotes": [
+    "Shallow copy-এর পর `p2.hdr = new(99);` করলে কি `p1.hdr.id` বদলাবে? — না, কারণ এবার `p2.hdr` নতুন object-কে point করছে; সমস্যা কেবল shared object-এর field mutate করলে হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "In a layered testbench, a monitor broadcasts a multi-level transaction `NetFrame` (holding primitive fields plus nested `FrameHdr` and `QosTag` objects) to both a scoreboard and a coverage collector, and the scoreboard intermittently flags mismatches after the coverage collector annotates header metadata.",
+    "tasks": [
+      "Reproduce the silent corruption using both plain handle assignment and shallow copying, proving which fields remain isolated and which nested fields bleed across components.",
+      "Demonstrate the subtle difference between mutating a nested object's field versus replacing the nested handle outright after a shallow copy.",
+      "Implement a clean, delegated multi-level deep copy so every class copies its own nested state and prove full isolation across all nesting levels.",
+      "Show the runtime failure triggered if copying into an unconstructed destination object."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Copying Objects",
+      "url": "https://chipverify.com/systemverilog/systemverilog-copying-objects",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

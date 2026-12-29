@@ -1,0 +1,122 @@
+{
+  "id": "systemverilog-class",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog Class",
+  "summary": "`class` হলো SystemVerilog-এ OOP-এর মূল user-defined data type, যা সংশ্লিষ্ট **properties** (data) এবং **methods** (`function`/`task`)-কে একটি reusable blueprint-এ একসাথে রাখে। শুধুমাত্র class declare করলে কোনো memory allocate হয় না—`new()` কল করলেই কেবল আসল object তৈরি হয়।",
+  "difficulty": "basic",
+  "tags": ["class", "object", "oop", "properties", "methods", "new", "this", "uvm"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "Class একটি blueprint মাত্র—declare করলে কোনো storage বা memory allocate হয় না; `new()` কল করলে তবেই memory allocate হয়।",
+    "প্রতিবার `new()` কল করলে প্রতিটি object নিজের আলাদা **properties** copy পায়, কিন্তু **methods** (যেমন `display()`) একবার define হয়ে সব object share করে।",
+    "`function new()` হলো **constructor**, যা object তৈরির সময় নিজেই কল হয়।",
+    "Simulation time খরচ না করলে method-টি `function` হওয়া উচিত; delay বা event wait লাগলে কেবল `task` ব্যবহার করতে হবে।",
+    "Class handle declare করার পর `new()` কল না করলে তার default মান থাকে `null`।"
+  ],
+  "usage": "Reusable testbench component—যেমন transaction, driver, monitor, scoreboard—তৈরিতে class ব্যবহৃত হয়। পুরো UVM library নিজেই `uvm_component`, `uvm_sequence_item` ইত্যাদি base class-এর সংগ্রহ।",
+  "sections": [
+    {
+      "heading": "Syntax & Complete Class Example",
+      "summary": "Class body-তে properties এবং methods থাকে। `class_name` বাধ্যতামূলক; properties object handle-এর সাথে dot (`.`) operator দিয়ে access করা হয়।",
+      "bullets": [
+        "**`class_name`**: class-এর identifier (required)।",
+        "**Properties**: class body-এর ভেতরের variables।",
+        "**Methods**: properties-এর ওপর কাজ করা `function` বা `task`।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Basic class syntax",
+          "language": "systemverilog",
+          "code": "class class_name;\n  // property declarations\n  // method declarations (functions/tasks)\nendclass",
+          "explanation": "একটি class সবসময় `class` দিয়ে শুরু হয়ে `endclass` দিয়ে শেষ হয়; ভিতরে data ও behavior একসাথে থাকে।"
+        },
+        {
+          "title": "Variation: Constructor with default argument",
+          "language": "systemverilog",
+          "code": "class myClass;\n  int data;\n  function new(int data = 0);\n    this.data = data;\n  endfunction\nendclass",
+          "explanation": "Default argument `data = 0` থাকায় `new()` কোনো argument ছাড়াই কল করা যায়। `this.data` class property-কে আর ডানপাশের `data` constructor argument-কে নির্দেশ করে।"
+        },
+        {
+          "title": "Complete myPacket class example",
+          "language": "systemverilog",
+          "code": "class myPacket;\n\tbit [2:0]  header;\n\tbit        encode;\n\tbit [2:0]  mode;\n\tbit [7:0]  data;\n\tbit        stop;\n\n\tfunction new (bit [2:0] header = 3'h1, bit [2:0] mode = 5);\n\t\tthis.header = header;\n\t\tthis.encode = 0;\n\t\tthis.mode   = mode;\n\t\tthis.stop   = 1;\n\tendfunction\n\n\tfunction void display ();\n\t\t$display (\"Header = 0x%0h, Encode = %0b, Mode = 0x%0h, Stop = %0b\",\n\t\t           this.header, this.encode, this.mode, this.stop);\n\tendfunction\nendclass",
+          "explanation": "`new()` default value (`header = 3'h1`, `mode = 5`) সহ packet initialize করে এবং `this` দিয়ে property ও argument আলাদা করে। `display()` কোনো simulation time নেয় না, তাই এটি `function` হিসেবে লেখা হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Accessing Properties and Methods",
+      "summary": "Class ব্যবহার করতে প্রথমে handle declare করতে হয়, তারপর `new()` দিয়ে object তৈরি করে dot operator দিয়ে properties/methods access করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Creating two independent myPacket objects",
+          "language": "systemverilog",
+          "code": "module tb_top;\n\tmyPacket pkt0, pkt1;\n\n\tinitial begin\n\t\tpkt0 = new (3'h2, 3'h3);\n\t\tpkt0.display ();\n\n\t\tpkt1 = new ();\n\t\tpkt1.display ();\n\tend\nendmodule",
+          "output": "Header = 0x2, Encode = 0, Mode = 0x3, Stop = 1\nHeader = 0x1, Encode = 0, Mode = 0x5, Stop = 1",
+          "explanation": "`pkt0` custom মান (`3'h2`, `3'h3`) নিয়ে আর `pkt1` default মান (`3'h1`, `3'h5`) নিয়ে তৈরি হয়েছে। দুটোই আলাদা object—তাই `pkt0.header` পরিবর্তন করলে `pkt1.header`-এ কোনো প্রভাব পড়ে না।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`myPacket pkt0;` লিখে `pkt0 = new();` কল না করেই `pkt0.display();` কল করলে কী হবে? — `pkt0` তখন `null` থাকে, তাই run-time error (null object access / segmentation fault) হবে।"
+      }
+    },
+    {
+      "heading": "Array of Class Objects",
+      "summary": "Class object-এর array অন্য data type-এর মতোই declare করা যায়, তবে প্রতিটি element আলাদা handle—তাই loop চালিয়ে প্রত্যেকটি element-এ আলাদা করে `new()` কল করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Fixed array of 3 myPacket handles",
+          "language": "systemverilog",
+          "code": "module tb_top;\n\tmyPacket pkt0 [3];\n\n\tinitial begin\n    \tfor(int i = 0; i < $size (pkt0); i++) begin\n   \t   \t\tpkt0[i] = new ();\n       \t\tpkt0[i].display ();\n   \t\tend\n   \tend\nendmodule",
+          "output": "Header = 0x1, Encode = 0, Mode = 0x5, Stop = 1\nHeader = 0x1, Encode = 0, Mode = 0x5, Stop = 1\nHeader = 0x1, Encode = 0, Mode = 0x5, Stop = 1",
+          "explanation": "`myPacket pkt0 [3];` শুধু ৩টি `null` handle reserve করে—তিনটি object তৈরি করে না। তাই `for` loop-এ প্রতিটি element-এর জন্য `pkt0[i] = new();` কল করে তারপর `display()` চালানো হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Config Class",
+      "summary": "একই `new()` + default argument + `this` + `display()` প্যাটার্নে configuration object তৈরি করার উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "myConfig class with default and overridden values",
+          "language": "systemverilog",
+          "code": "class myConfig;\n    bit [7:0] addr_width;\n    bit [7:0] data_width;\n\n    function new (bit [7:0] addr_width = 8, bit [7:0] data_width = 32);\n        this.addr_width = addr_width;\n        this.data_width = data_width;\n    endfunction\n\n    function void display ();\n        $display (\"addr_width = %0d, data_width = %0d\", addr_width, data_width);\n    endfunction\nendclass\n\nmodule tb_top;\n    myConfig cfg0, cfg1;\n\n    initial begin\n        cfg0 = new ();\n        cfg0.display ();\n\n        cfg1 = new (16, 64);\n        cfg1.display ();\n    end\nendmodule",
+          "explanation": "`cfg0` default মান (`8`, `32`) এবং `cfg1` custom মান (`16`, `64`) নিয়ে তৈরি হয়। `cfg0` ও `cfg1` সম্পূর্ণ স্বাধীন object।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`new()` কল করতে ভুলে যাওয়া**: `myPacket pkt0; pkt0.display();` লিখলে runtime error হয়। সঠিক: আগে `pkt0 = new();` কল করতে হবে।",
+    "**Positional constructor argument-এর ক্রম উল্টে ফেলা**: `header = 3'h2, mode = 3'h3`-এর বদলে `new(3'h3, 3'h2)` দিলে compile হয় ঠিকই কিন্তু চুপচাপ ভুল property-তে মান বসে যায়।",
+    "**Argument ও property-এর নাম এক হলে `this` বাদ দেওয়া**: `header = header;` লিখলে local argument নিজের ভেতরেই assign হয়। সঠিক: `this.header = header;`।"
+  ],
+  "interviewNotes": [
+    "Class declaration কি memory খরচ করে? — না, শুধুমাত্র `new()` কল করে object বানালে memory allocate হয়।",
+    "Array of class objects declare করলেই কি সব object তৈরি হয়ে যায়? — না, কেবল `null` handle তৈরি হয়; প্রতিটি element-এ আলাদাভাবে `new()` কল করতে হয়।",
+    "Display-এর মতো মেথডে `task`-এর বদলে `function` কেন ব্যবহার হয়? — কারণ এটি কোনো simulation time খরচ করে না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are bringing up the verification environment for a multi-channel packet router where drivers and monitors need a single reusable `RouterPacket` class (with essential fields like `ch_id`, `prio`, `payload`, and `valid`) so packet configurations aren't scattered across the testbench.",
+    "tasks": [
+      "Design a reusable transaction class that encapsulates the router's configuration fields and supports both zero-argument default setup and custom overrides during object creation.",
+      "Ensure initialization stays completely reliable even when constructor argument names match class property names, and include a zero-simulation-time reporting method.",
+      "Spin up multiple standalone transactions alongside a small fixed batch of them to prove each object owns independent state while sharing method definitions.",
+      "Verify what breaks in real simulation when a batch entry is left uninitialized, when positional arguments are swapped silently, or when an unconstructed handle is used—and distinguish compile-time errors from silent bugs and runtime crashes.",
+      "Justify why the reporting method must not be implemented as a time-consuming construct and explain when memory is actually allocated during bring-up."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

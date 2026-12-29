@@ -1,0 +1,88 @@
+{
+  "id": "systemverilog-this-keyword",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "SystemVerilog 'this' Keyword",
+  "summary": "`this` হলো current object instance-এর একটি pre-defined handle, যা ওই instance-এর নিজের properties, parameters ও methods নির্দেশ করে। এটি কেবল **non-static methods**, **constraints**, এবং **covergroups**-এর ভেতরেই ব্যবহার করা যায়।",
+  "difficulty": "basic",
+  "tags": ["this", "shadowing", "constructor", "constraint", "covergroup", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Local argument-এর নাম ও class property-এর নাম এক হলে **shadowing** দূর করতে `this.` ব্যবহার করা হয়।",
+    "নাম আলাদা হলে `this` বাধ্যতামূলক নয়—সাধারণ assignment (`addr = new_addr;`) সম্পূর্ণ unambiguous।",
+    "`this` শুধু **non-static** methods, constraint blocks ও covergroups-এ বৈধ; **static** method-এ ব্যবহার করা যায় না।"
+  ],
+  "usage": "UVM base class এবং প্রায় সব testbench constructor-এ argument ও property-এর নাম একই রাখা হয় বলে `this.prop = prop;` একটি নিত্যদিনের স্ট্যান্ডার্ড প্যাটার্ন।",
+  "sections": [
+    {
+      "heading": "Classic Case: Shadowed Constructor Argument",
+      "summary": "Constructor বা method argument-এর নাম class property-এর সমান হলে local argument property-কে shadow করে ফেলে।",
+      "codeExamples": [
+        {
+          "title": "Resolving shadowing in new() with this",
+          "language": "systemverilog",
+          "code": "class Packet;\n\tbit [31:0] addr;\n\n\tfunction new (bit [31:0] addr);\n//\t\taddr = addr;          //  Which addr should get assigned ?\n\n\t\tthis.addr = addr;     //  addr variable in Packet class should be\n\t\t                      //  assigned with local variable addr in new()\n\tendfunction\nendclass\n\nmodule tb;\n  initial begin\n    Packet pkt = new (32'hdead_beef);\n    $display (\"addr=0x%0h\", pkt.addr);\n  end\nendmodule",
+          "output": "addr=0xdeadbeef",
+          "explanation": "`addr = addr;` কোনো error দেয় না কিন্তু চুপচাপ local argument-কে নিজের ভেতরেই assign করে (property default `0`-ই থেকে যায়)। `this.addr = addr;` স্পষ্টভাবে class property-তে argument-এর মান বসায়।"
+        },
+        {
+          "title": "Shadowed setter method example",
+          "language": "systemverilog",
+          "code": "class Config;\n  bit [1:0] mode;\n\n  function void set_mode (bit [1:0] mode);\n    this.mode = mode;\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    Config cfg = new ();\n    cfg.set_mode (2'b10);\n    $display (\"mode=0x%0h\", cfg.mode);\n  end\nendmodule",
+          "explanation": "এটি প্রিন্ট করে `mode=0x2`। Constructor-এর মতো যেকোনো non-static method-এও argument shadowing হলে `this.` প্রয়োজন।"
+        }
+      ]
+    },
+    {
+      "heading": "Using this Inside a Constraint Block",
+      "summary": "Class-এর ভেতর constraint block-এ `this.` লেখা বৈধ এবং এটি current object-এর property বোঝায়।",
+      "codeExamples": [
+        {
+          "title": "this inside a constraint block",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] addr;\n  rand bit [7:0] data;\n\n  constraint c_order { this.addr < this.data; }\nendclass",
+          "explanation": "Constraint block-এর আলাদা argument list না থাকায় সাধারণত shadowing হয় না; তাই `this.addr < this.data;` বৈধ হলেও `addr < data;` একইভাবে কাজ করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Using this Inside a Covergroup",
+      "summary": "Class-এর ভেতর declared covergroup-এর coverpoint-এও `this.` ব্যবহার করা বৈধ।",
+      "codeExamples": [
+        {
+          "title": "this inside an embedded covergroup",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] addr;\n\n  covergroup cg;\n    coverpoint this.addr;\n  endgroup\n\n  function new ();\n    cg = new ();\n  endfunction\nendclass",
+          "explanation": "Constraint-এর মতোই covergroup-এ আলাদা local argument থাকে না, তাই `this.addr` বৈধ হলেও সাধারণত অনিবার্য নয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Shadowed argument-এ `this` ভুলে যাওয়া**: `addr = addr;` কোনো compile error বা warning ছাড়াই property-কে unassigned রেখে দেয়।",
+    "**Static method-এ `this` ব্যবহারের চেষ্টা**: Static method কোনো নির্দিষ্ট object-এর সাথে যুক্ত নয় বলে এতে `this` অবৈধ।",
+    "**সব জায়গায় অপ্রয়োজনে `this` লেখা**: Collision না থাকলে `this.` ছাড়াও কোড পরিষ্কার ও সঠিক থাকে।"
+  ],
+  "interviewNotes": [
+    "`this` কোথায় কোথায় ব্যবহার করা যায় এবং কোথায় যায় না? — Non-static methods, constraints ও covergroups-এ বৈধ; `static` method-এ অবৈধ।",
+    "Constraint বা covergroup-এ `this` সাধারণত অনিবার্য নয় কেন? — কারণ ওদের constructor/method-এর মতো আলাদা local argument list থাকে না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are reviewing a verification team's configuration transaction class `LinkCfg` (with fields such as `addr`, `data`, and `mode`) where randomized fields never seem to get configured values even though the testbench compiles cleanly with zero warnings.",
+    "tasks": [
+      "Reproduce and fix silent name-shadowing bugs inside both the constructor and a setter method where parameter names intentionally match class properties.",
+      "Demonstrate the same scoping keyword inside both a constraint block and an embedded covergroup, and explain why it is rarely mandatory there compared to methods.",
+      "Explain clearly where the keyword is illegal inside a class and why no current instance exists in that context."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog 'this' keyword",
+      "url": "https://chipverify.com/systemverilog/systemverilog-this-keyword",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}
