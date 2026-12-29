@@ -1,0 +1,108 @@
+{
+  "id": "local-variables-in-assertion-properties",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "Local Variables in Assertion Properties",
+  "summary": "সাধারণ SVA check প্রতিটি cycle-এ signal-এর **বর্তমান মানের** সাথে তুলনা করে। কিন্তু multi-cycle transaction-এ যদি আগের cycle-এর কোনো মান (যেমন request address বা tag) ধরে রেখে পরের cycle-এর response-এর সাথে মেলাতে হয়, তবে sequence বা property-এর ভেতরে **local variable** ব্যবহার করতে হয়।",
+  "difficulty": "advanced",
+  "tags": ["assertions", "sva", "local-variable", "sequence", "property", "per-attempt"],
+  "addedDate": "2026-12-29",
+  "order": 12,
+  "keyRules": [
+    "Local variable অবশ্যই `sequence` বা `property` block-এর **ভেতরে** ঘোষণা করতে হয়—module-level variable দিলে প্রতিটি attempt তা share করবে ও ডেটা overwrite হয়ে যাবে।",
+    "মান capture করার syntax হলো comma-separated assignment action: `(condition, local_var = expr)` (parentheses-এর ভেতরে)।",
+    "প্রতিটি clock edge-এ নতুন attempt শুরু হয় এবং **প্রতিটি attempt নিজস্ব private copy** পায়—একাধিক overlapping attempt একসাথে চললেও একে অপরের মানকে প্রভাবিত করে না।",
+    "যে signal-এর সাথে তুলনা করা হচ্ছে সেটি trigger ও check-এর মাঝে বদলে না গেলে local variable ছাড়া ও দিয়ে একই ফল আসে; তবে বাস্তব pipelined design-এ signal বদলে যাওয়াই স্বাভাবিক।"
+  ],
+  "usage": "Returned `data` আসল requested `addr`-এর সাথে মিলছে কি না, response `tag` আসল request `tag`-এর সাথে মিলছে কি না, অথবা request window-এর ভেতরে কতগুলো grant হয়েছে তা গুনতে local variable অপরিহার্য।",
+  "sections": [
+    {
+      "heading": "The Problem: A Signal Can Change Before the Check",
+      "summary": "Local variable ছাড়া সরাসরি `addr`-এর সাথে তুলনা করলে response আসার আগেই bus অন্য address-এ চলে গেলে সঠিক design-ও fail করবে।",
+      "codeExamples": [
+        {
+          "title": "Broken check comparing against addr's current value",
+          "language": "systemverilog",
+          "code": "// Without a local variable - compares against addr's CURRENT value\nassert property (@(posedge clk) req ##2 (ack && data == addr));",
+          "explanation": "`req`-এর সময় `addr = 0x10` ছিল, কিন্তু 2 cycle পরে `ack` আসার সময় bus এগিয়ে যাওয়ায় `addr = 0x20` হয়ে গেছে। Design সঠিকভাবে `data = 0x10` ফেরত দিলেও এই property `0x10 == 0x20` তুলনা করে **false failure** দেবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Declaring and Assigning a Local Variable",
+      "summary": "Sequence-এর শুরুতে local variable declare করে `(condition, var = expr)` assignment-action দিয়ে সঠিক মুহূর্তের মানটি freeze করে রাখা হয়।",
+      "codeExamples": [
+        {
+          "title": "Capturing addr at request time using a local variable",
+          "language": "systemverilog",
+          "code": "sequence s_addr_check;\n  logic [7:0] captured_addr;\n  (req, captured_addr = addr) ##2 (ack && data == captured_addr);\nendsequence\n\nassert property (@(posedge clk) s_addr_check)\n  $display (\"[%0t] Match: data correctly matches the originally requested address\", $time);",
+          "explanation": "`logic [7:0] captured_addr;` sequence-এর ভেতরে private storage তৈরি করে। `req` সত্য হওয়ার cycle-এই `(req, captured_addr = addr)` তখনকার `addr` সংরক্ষণ করে ফেলে। 2 cycle পরে `data` তুলনা হয় সেই সংরক্ষিত `captured_addr`-এর সাথে, বর্তমান `addr`-এর সাথে নয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Comparing Both Versions on the Same Trace",
+      "summary": "নিচের trace-এ `req` ও `ack`-এর মাঝে `addr` বদলে যাওয়ায় দুটি version বিপরীত রেজাল্ট দেয়:",
+      "table": {
+        "headers": ["Cycle", "Event"],
+        "rows": [
+          ["1", "`req=1`, `addr=0x10`"],
+          ["2", "`addr` changes to `0x20`"],
+          ["3", "`ack=1`, `data=0x10`"]
+        ]
+      },
+      "bullets": [
+        "**Local variable ছাড়া → FAIL**: Cycle 3-এ `data == addr` চেক করে `0x10 == 0x20`।",
+        "**Local variable সহ → PASS**: Cycle 1-এ `captured_addr` lock করেছে `0x10`; cycle 3-এ `data == captured_addr` চেক করে `0x10 == 0x10`।"
+      ]
+    },
+    {
+      "heading": "Per-Attempt Independence (Overlapping Transactions)",
+      "summary": "প্রতিটি clock edge-এ নতুন attempt শুরু হতে পারে এবং একাধিক attempt একসাথে in-flight থাকতে পারে—প্রত্যেকটি নিজস্ব আলাদা `captured_addr` copy পায়।",
+      "callout": {
+        "type": "tip",
+        "title": "Thread-Private Storage",
+        "content": "ধরুন cycle 1-এ প্রথম `req` (`addr=0x10`) এবং cycle 2-এ দ্বিতীয় `req` (`addr=0x20`) fire করল। Cycle 1-এর attempt এখনো cycle 3-এ resolve হওয়ার অপেক্ষায় থাকলেও দুটি attempt-এর `captured_addr` সম্পূর্ণ আলাদা থাকায় কোনো overwrite বা interference হয় না।"
+      }
+    },
+    {
+      "heading": "Additional Pattern: Capturing a Transaction Tag",
+      "summary": "একই assignment-action pattern দিয়ে pipelined response-এর transaction `tag` যাচাই করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Validating resp_tag matches the original request tag 3 cycles later",
+          "language": "systemverilog",
+          "code": "sequence s_tag_check;\n  logic [3:0] captured_tag;\n  (req, captured_tag = tag) ##3 (resp_valid && resp_tag == captured_tag);\nendsequence\n\nassert property (@(posedge clk) s_tag_check);",
+          "explanation": "`req` হওয়ার cycle-এ `tag`-এর মান `captured_tag`-এ lock হয় এবং ঠিক 3 cycle পরে `resp_valid` থাকা অবস্থায় `resp_tag`-এর সাথে তুলনা করা হয়—মাঝে নতুন transaction এসে `tag` বদলে ফেললেও এই check নির্ভুলভাবে কাজ করে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Signal-এর বর্তমান মানের সাথে তুলনা করা**: Trigger ও check-এর মাঝে signal বদলে গেলে local variable ছাড়া assertion false failure দেবে।",
+    "**Comma-separated `(condition, var = expr)` syntax ভুলে যাওয়া**: Assignment আলাদা statement হিসেবে লিখলে ভুল হবে; parentheses-এর ভেতরে condition-এর সাথে যুক্ত করলেই তা ঠিক ওই match cycle-এ execute হয়।",
+    "**Overlapping attempt-গুলো একই variable share করে ধরে নেওয়া**: প্রতিটি attempt নিজস্ব private copy পায়, তাই back-to-back transaction নিরাপদ।",
+    "**Sequence/property-এর বাইরে module-level variable ঘোষণা করা**: এতে সব attempt একই storage share করবে এবং per-attempt স্বাধীনতা হারিয়ে মান overwrite হয়ে যাবে।"
+  ],
+  "interviewNotes": [
+    "`addr` যদি পুরো transaction জুড়ে `0x10`-ই থাকে (না বদলায়), তাহলে local variable ছাড়া ও সহ দুই version কি একই ফল দেবে? — **হ্যাঁ**; পার্থক্য কেবল তখনই দেখা যায় যখন trigger ও check-এর মাঝে signal-এর মান পরিবর্তিত হয়।",
+    "Back-to-back cycle-এ দুটি `req` এলে (cycle 1 ও cycle 2-এ ভিন্ন `addr`) কি তাদের `captured_addr` একে অপরকে overwrite করবে? — **না**, কারণ প্রতিটি concurrent attempt নিজস্ব private local variable copy রাখে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying a pipelined request-response interface `txn_match_chk` with signals `clk`, `req`, `addr`, `ack`, `data`, `tag`, `resp_valid`, and `resp_tag`. Because the bus launches back-to-back requests before earlier responses return, input signals change mid-transaction.",
+    "tasks": [
+      "Show why directly comparing response `data` against live `addr` fails when `addr` updates between request and acknowledge, and fix it by capturing `addr` inside a sequence-local variable using assignment-action syntax.",
+      "Drive overlapping back-to-back requests with distinct values on consecutive cycles to prove each in-flight attempt keeps its own private copy without interfering with earlier attempts.",
+      "Verify a multi-cycle tag-matching sequence comparing `resp_tag` against the original request `tag`, and explain why replacing the local variable with a module-level variable breaks concurrent checking."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Local Variables in Assertion Properties - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/local-variables-in-assertion-properties",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "id": "systemverilog-implication-constraint",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Implication Constraint",
+  "summary": "Constraint-এ শর্তসাপেক্ষ সম্পর্ক প্রকাশ করতে SystemVerilog দুটি construct দেয়: implication operator (`->`) এবং `if`/`else`। শর্ত সত্য হলে তবেই ডানপাশের rule প্রযোজ্য হয়—আর মিথ্যা হলে `->` variable-টিকে পুরোপুরি মুক্ত রাখে, যেখানে `if`/`else` একটি স্পষ্ট \"otherwise\" branch দিতে পারে।",
+  "difficulty": "intermediate",
+  "tags": ["implication", "if-else", "conditional-constraint", "nested-if", "declarative", "constraint"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "`lhs -> rhs`: `lhs` সত্য হলে `rhs` অবশ্যই সত্য হতে হবে; `lhs` মিথ্যা হলে এই constraint `rhs`-কে কোনো মানের দিকে বাধ্য করে না (সম্পূর্ণ unconstrained রাখে)।",
+    "শুধু `->` দিয়ে \"else / otherwise\" branch লেখা যায় না—দুই শাখাতেই শর্ত আরোপ করতে `if`/`else` ব্যবহার করতে হয়।",
+    "Nested `if`/`else` অনুমোদিত; একটি branch-এ একাধিক statement থাকলে `begin`/`end`-এর বদলে `{ }` দিয়ে group করতে হয়।",
+    "`if`/`else` constraint দেখতে procedural মনে হলেও এটি declarative—তাই assignment `=` নয়, comparison `==` ব্যবহার করতে হয়।"
+  ],
+  "usage": "Bus protocol legality rule প্রকাশে এটি standard উপায়—যেমন WRITE transaction হলে data থাকতে হবে, READ হলে data unused/0 হবে। আলাদা subclass না বানিয়েই একটি class-এ সব conditional rule রাখা যায়।",
+  "sections": [
+    {
+      "heading": "Implication vs if-else: Two Equivalent Styles",
+      "summary": "শুধু একটি \"if true\" শর্তের ক্ষেত্রে `->` এবং `if` পুরোপুরি সমতুল্য। উভয় ক্ষেত্রেই শর্ত মিথ্যা হলে ডানপাশের variable এই rule দ্বারা সীমাবদ্ধ থাকে না।",
+      "codeExamples": [
+        {
+          "title": "Equivalent -> and if syntax",
+          "language": "systemverilog",
+          "code": "// Implication operator \"->\" tells that len should be\n// greater than 10 when mode is equal to 2\nconstraint c_mode {  mode == 2 -> len > 10; }\n\n// Same thing can be achieved with \"if-else\" construct\nconstraint c_mode { if (mode == 2)\n\t\t\t\t\t\tlen > 10;\n\t\t\t\t  }",
+          "explanation": "`mode` শুধু `2` হলে `len > 10` বাধ্যতামূলক; `mode` অন্য কিছু হলেও `len` ইচ্ছামতো `10`-এর বড় বা ছোট হতে পারে।"
+        },
+        {
+          "title": "Basic implication simulation example",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [2:0] mode;\n  rand bit [3:0] len;\n  \n  constraint c_mode { mode == 2 -> len > 10; }\nendclass\n\nmodule tb;\n  initial begin\n    ABC abc = new;\n    for(int i = 0; i < 10; i++) begin\n      abc.randomize();\n      $display (\"mode=%0d len=%0d\", abc.mode, abc.len);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nmode=1 len=11\nmode=6 len=3\nmode=3 len=9\nmode=7 len=11\nmode=3 len=15\nmode=2 len=12\nmode=3 len=6\nmode=2 len=12\nmode=4 len=9\nmode=7 len=13\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`mode=2`-এর উভয় সারিতেই `len=12` (`> 10`) এসেছে। অন্য `mode`-এ `len` যেকোনো মান নিয়েছে (`3, 6, 9, 11, 13, 15`)।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`mode` যদি `5` হয়, তবে `len`-এর সম্ভাব্য মান কী কী? — `0` থেকে `15` পর্যন্ত সবকটি, কারণ antecedent (`mode == 2`) মিথ্যা হওয়ায় `c_mode` তখন কোনো শর্ত আরোপ করে না।"
+      }
+    },
+    {
+      "heading": "Implication Operator with Range Condition",
+      "summary": "বামপাশে `inside`-এর মতো compound boolean condition ব্যবহার করেও `->` লেখা যায়।",
+      "codeExamples": [
+        {
+          "title": "Range condition enabling mod_en",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0] mode;\n  rand bit \t\t mod_en;\n  \n  // If 5 <= mode <= 11, mod_en should be 1\n  constraint c_mode {\tmode inside {[4'h5:4'hB]} -> mod_en == 1; }\n\nendclass\n\nmodule tb;\n  initial begin\n    ABC abc = new;\n    for (int i = 0; i < 10; i++) begin\n    \tabc.randomize();\n      $display (\"mode=0x%0h mod_en=0x%0h\", abc.mode, abc.mod_en);\n    end\n  end\n  \nendmodule",
+          "output": "ncsim> run\nmode=0xf mod_en=0x1\nmode=0x9 mod_en=0x1\nmode=0x3 mod_en=0x1\nmode=0xe mod_en=0x1\nmode=0x1 mod_en=0x1\nmode=0x0 mod_en=0x0\nmode=0x1 mod_en=0x0\nmode=0xe mod_en=0x0\nmode=0x5 mod_en=0x1\nmode=0x0 mod_en=0x0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`mode=0x9` এবং `mode=0x5` (range `[5:11]`-এর ভেতরে) দুটোতেই `mod_en=1`; বাইরে `mod_en` স্বাধীনভাবে `0` ও `1` উভয়ই হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "এই constraint থেকে কখনো কি `mode=0x7` ও `mod_en=0` একসাথে হতে পারে? — **না**, কারণ `0x7` `[5:11]` range-এর ভেতরে।"
+      }
+    },
+    {
+      "heading": "if-else Constraint & Nesting",
+      "summary": "`if`/`else` দিয়ে সত্য ও মিথ্যা উভয় শাখাতেই আলাদা constraint দেওয়া যায় এবং nested `if`/`else` লেখা যায়। একাধিক statement থাকলে `{ }` বাধ্যতামূলক।",
+      "codeExamples": [
+        {
+          "title": "Nested if-else constraint example",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0] mode;\n  rand bit \t\t mod_en;\n  \n  constraint c_mode {\n    \t\t\t\t\t// If 5 <= mode <= 11, then constrain mod_en to 1\n    \t\t\t\t\t// This part only has 1 statement and hence do not\n    \t\t\t\t\t// require curly braces {}\n    \t\t\t\t\tif (mode inside {[4'h5:4'hB]})\n  \t\t\t\t\t\t\tmod_en == 1;\n  \n    \t\t\t\t\t// If the above condition is false, then do the following\n   \t\t\t\t\t\telse {\n                          // If mode is constrained to be 1, then mod_en should be 1\n                          if ( mode == 4'h1) {\n      \t\t\t\t\t\t\tmod_en == 1;\n                            // If mode is any other value than 1 and not within\n                            // 5:11, then mod_en should be constrained to 0\n    \t\t\t\t\t\t} else {\n      \t\t\t\t\t\t\tmod_en == 0;\n    \t\t\t\t\t\t}\n  \t\t\t\t\t\t}\n                    }\n\nendclass\n\nmodule tb;\n  initial begin\n    ABC abc = new;\n    for (int i = 0; i < 10; i++) begin\n    \tabc.randomize();\n      $display (\"mode=0x%0h mod_en=0x%0h\", abc.mode, abc.mod_en);\n    end\n  end\n  \nendmodule",
+          "output": "ncsim> run\nmode=0xb mod_en=0x1\nmode=0x1 mod_en=0x1\nmode=0x6 mod_en=0x1\nmode=0x7 mod_en=0x1\nmode=0x2 mod_en=0x0\nmode=0x2 mod_en=0x0\nmode=0x2 mod_en=0x0\nmode=0x9 mod_en=0x1\nmode=0x7 mod_en=0x1\nmode=0x8 mod_en=0x1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`mode` `[5:11]`-এ (`0xb, 0x6, 0x7, 0x9, 0x8`) বা `0x1` হলে `mod_en=1`; অন্যথায় (`0x2`) `mod_en=0` এসেছে।"
+        },
+        {
+          "title": "Practice pattern: Write/Read transaction with if-else",
+          "language": "systemverilog",
+          "code": "class Trans;\n  rand bit is_write;\n  rand bit [7:0] data;\n\n  constraint c_data {\n    if (is_write)\n      data != 0;\n    else\n      data == 0;\n  }\nendclass",
+          "explanation": "দুটি শাখাতেই নির্দিষ্ট rule দরকার হওয়ায় শুধু `->`-এর বদলে `if`/`else` ব্যবহার করা হয়েছে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Implication Operator (->) vs if-else Constraint",
+    "headers": ["Feature", "Implication (`->`)", "`if` / `else`"],
+    "rows": [
+      ["False branch (else)", "সমর্থন করে না (variable মুক্ত থাকে)", "স্পষ্ট `else` branch দেওয়া যায়"],
+      ["Nesting & grouping", "সহজ single conditional-এর জন্য উপযুক্ত", "Nested branch ও `{ }` দিয়ে multi-statement group করা যায়"],
+      ["Readability", "এক লাইনের শর্তে খুব সংক্ষিপ্ত", "জটিল multi-way শর্তে বেশি স্পষ্ট"]
+    ]
+  },
+  "commonMistakes": [
+    "**Antecedent false হলে default মান আশা করা**: `lhs` মিথ্যা হলে `rhs` কোনো default-এ force হয় না—সম্পূর্ণ unconstrained থাকে (অন্য কোনো block-এ constraint না থাকলে)।",
+    "**`->` দিয়ে else বোঝানোর চেষ্টা করা**: মিথ্যা ক্ষেত্রে ভিন্ন মান বাধ্য করতে হলে অবশ্যই `if`/`else` ব্যবহার করতে হবে।",
+    "**একাধিক statement-এ `{ }` বাদ দেওয়া**: একটি branch-এ একাধিক constraint থাকলে `{ }` ছাড়া group করা যায় না (`begin`/`end` নয়)।",
+    "**`==`-এর বদলে `=` লেখা**: Constraint declarative, তাই `mod_en = 1;` assignment invalid; সঠিক হলো `mod_en == 1;`।"
+  ],
+  "interviewNotes": [
+    "`a == 1 -> b == 2;` থাকলে `a == 0` হলে `b`-এর মান কী হতে পারে? — যেকোনো legal মান; `->` শুধু `a == 1` হলেই constraint আরোপ করে।",
+    "Constraint block-এ `if`/`else`-এর সাথে `begin`/`end` ব্যবহার হয় কি? — না, declarative হওয়ায় curly braces `{ }` ব্যবহার করতে হয়।",
+    "কোন পরিস্থিতিতে `->`-এর বদলে `if`/`else` বাধ্যতামূলক? — যখন শর্ত মিথ্যা হলেও variable-টির ওপর ভিন্ন একটি নির্দিষ্ট constraint আরোপ করা দরকার হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are modeling a protocol packet class `ProtoTrans` (with essential fields like `mode`, `is_write`, `mod_en`, `len`, and `data`) where legal control flags and payload presence depend dynamically on the chosen operating mode and transfer direction.",
+    "tasks": [
+      "Enforce a one-way rule with `->` for a specific mode range and verify that outside that range the target flag stays genuinely unconstrained rather than sticking to a default value.",
+      "Replace or extend conditional logic with nested `if`/`else` branches to enforce mutually exclusive enable/disable rules across three distinct mode regions.",
+      "Group multiple declarative expressions inside one conditional branch properly using curly braces and relational comparisons (avoiding procedural assignment errors).",
+      "Enforce distinct payload requirements for both write and read transfers, explaining why a lone implication operator cannot express the full bidirectional rule."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Implication Constraint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-implication-constraint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

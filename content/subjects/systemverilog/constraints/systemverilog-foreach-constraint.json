@@ -1,0 +1,141 @@
+{
+  "id": "systemverilog-foreach-constraint",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog foreach Constraint",
+  "summary": "Constraint block-এর ভেতরে `foreach` loop ব্যবহার করে একটিমাত্র rule দিয়ে পুরো array-এর প্রতিটি element আলাদাভাবে constrain করা যায়। Static, dynamic, queue, multidimensional (packed/unpacked মিশ্রিত) এবং array reduction method (`sum()`)—সবক্ষেত্রেই এটি ব্যবহৃত হয়।",
+  "difficulty": "intermediate",
+  "tags": ["foreach", "array-constraint", "dynamic-array", "queue", "multidimensional", "sum", "reduction", "constraint"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "`foreach` প্রতিটি element-এর জন্য আলাদাভাবে constraint তৈরি করে—সব element একই shared random মান পায় না।",
+    "Dynamic array ও queue-এর size আগে থেকে ঠিক করা না থাকলে `foreach` কাজ করে না; constructor-এ (`new[N]`) অথবা `size()` constraint দিয়ে size নির্ধারণ করতে হয়।",
+    "Nested `foreach` প্রথমে declaration order অনুযায়ী **unpacked** dimension-গুলো এবং তারপর **packed** sub-dimension-গুলো iterate করে।",
+    "`sum()`-এর মতো array reduction method constraint-এ ব্যবহার করার সময় width truncation এড়াতে `with (int'(item))` দিয়ে cast করা উচিত।"
+  ],
+  "usage": "Priority weight বা checksum-এর যোগফল নির্দিষ্ট রাখতে `sum()` constraint এবং register-file বা memory model-এ প্রতিটি entry-তে একই নিয়ম আরোপ করতে `foreach` constraint ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Basic foreach Constraint (Static Array)",
+      "summary": "Fixed-size static array-এ `foreach` প্রতিটি index `i`-এর জন্য সংশ্লিষ্ট element `array[i]`-কে constrain করে।",
+      "codeExamples": [
+        {
+          "title": "Each static array element equals its index",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit[3:0] array [5];\n  \n  // This constraint will iterate through each of the 5 elements\n  // in an array and set each element to the value of its\n  // particular index\n  constraint c_array { foreach (array[i]) {\n    \t\t\t\t\tarray[i] == i;\n  \t\t\t\t\t\t}\n                     }\nendclass\n\nmodule tb;\n  \n  initial begin\n    ABC abc = new;\n    abc.randomize();\n    $display (\"array = %p\", abc.array);\n  end\nendmodule",
+          "output": "ncsim> run\narray = '{'h0, 'h1, 'h2, 'h3, 'h4}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "৫টি element-এর প্রতিটি নিজ নিজ index অনুযায়ী `'h0` থেকে `'h4` পেয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Array-টি যদি `bit[3:0] array[8]` হতো, তবে `array[7]` কত হতো? — `7`, কারণ `array[i] == i` প্রতিটি valid index-এ প্রযোজ্য।"
+      }
+    },
+    {
+      "heading": "Dynamic Arrays and Queues",
+      "summary": "Declaration-এর সময় dynamic array ও queue-এর size অজানা থাকে। তাই `foreach` ব্যবহারের আগে constructor-এ সরাসরি size assign করতে হয় অথবা constraint-এ `.size()` নির্ধারণ করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Sizing darray in new() and queue via constraint",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit[3:0] darray []; \t\t// Dynamic array -> size unknown\n  rand bit[3:0] queue [$]; \t\t// Queue -> size unknown\n  \n  // Assign size for the queue if not already known\n  constraint c_qsize  { queue.size() == 5; }\n  \n  // Constrain each element of both the arrays\n  constraint c_array  { foreach (darray[i])  \n    \t\t\t\t\t  darray[i] == i;\n                        foreach (queue[i])\n                          queue[i] == i + 1;\n                      }\n  \n    // Size of an array can be assigned using a constraint like\n    // we have done for the queue, but let's assign the size before\n    // calling randomization\n    function new ();\n\t\tdarray = new[5]; \t// Assign size of dynamic array\n\tendfunction\nendclass\n\nmodule tb;\n  \n  initial begin\n    ABC abc = new;\n    abc.randomize();\n    $display (\"array = %p\\nqueue = %p\", abc.darray, abc.queue);\n  end\nendmodule",
+          "output": "ncsim> run\narray = '{'h0, 'h1, 'h2, 'h3, 'h4}\nqueue = '{'h1, 'h2, 'h3, 'h4, 'h5}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`darray`-এর size `new()`-তে fixed করা হয়েছে (`new[5]`), আর `queue`-এর size `c_qsize` constraint-এ (`queue.size() == 5`) solve করা হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`c_qsize` পুরোপুরি মুছে দিলে `foreach (queue[i]) queue[i] == i + 1;` কি কাজ করবে? — **না**, size নির্ধারিত না থাকায় iterate করার কোনো element থাকবে না।"
+      }
+    },
+    {
+      "heading": "Multidimensional Arrays (Mixed Unpacked & Packed)",
+      "summary": "Nested `foreach` প্রথমে unpacked dimension-গুলো (`[3]`, তারপর `[5]`) ও পরে packed sub-dimension (`[4:0]`) iterate করে—যাতে প্রতিটি 20-bit মানের ভেতরের 4-bit nibble আলাদাভাবে constrain করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Alternating nibbles in a 3x5 packed/unpacked array",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit[4:0][3:0] md_array [3][5]; \t// Multidimensional Arrays\n  \n  constraint c_md_array {\n    foreach (md_array[i]) {\n    \tforeach (md_array[i][j]) {\n          foreach (md_array[i][j][k]) {\n            if (k %2 == 0)\n              md_array[i][j][k] == 'hF;\n            else\n              md_array[i][j][k] == 0;\n        }\n      }\n    }\n  }\n  \n  \nendclass\n\nmodule tb;\n  \n  initial begin\n    ABC abc = new;\n    abc.randomize();\n    $display (\"md_array = %p\", abc.md_array);\n  end\nendmodule",
+          "output": "ncsim> run\nmd_array = '{'{'hf0f0f, 'hf0f0f, 'hf0f0f, 'hf0f0f, 'hf0f0f}, '{'hf0f0f, 'hf0f0f, 'hf0f0f, 'hf0f0f, 'hf0f0f}, '{'hf0f0f, 'hf0f0f, 'hf0f0f, 'hf0f0f, 'hf0f0f}}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`i` ও `j` unpacked `[3][5]` dimension-এ ঘোরে, আর `k` packed `[4:0]` dimension-এ (`0`–`4`) ঘোরে। Even index-এ `'hF` ও odd index-এ `0` বসায় প্রতিটি element `'hf0f0f` হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`foreach (md_array[i][j][k])`-এ `k` কোন dimension iterate করে? — **Packed dimension `[4:0]`**, কারণ প্রথম দুই স্তর `i` ও `j` unpacked `[3][5]` শেষ করেছে।"
+      }
+    },
+    {
+      "heading": "Multidimensional Dynamic Arrays",
+      "summary": "2D dynamic array-এ কোনো dimension-এরই size জানা থাকে না; তাই প্রথমে outer `.size()`, তারপর প্রতিটি sub-array-এর `.size()` constrain করে ভেতরের মান constrain করতে হয়। Simulator ভেদে এর support ভিন্ন হতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Constraining outer size, inner sizes, and element values",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit[3:0] md_array [][]; \t// Multidimensional Arrays with unknown size\n  \n  constraint c_md_array {\n     // First assign the size of the first dimension of md_array\n     md_array.size() == 2;\n  \n     // Then for each sub-array in the first dimension do the following:\n     foreach (md_array[i]) {\n  \n        // Randomize size of the sub-array to a value within the range\n        md_array[i].size() inside {[1:5]};\n  \n        // Iterate over the second dimension\n        foreach (md_array[i][j]) {\n  \n           // Assign constraints for values to the second dimension\n           md_array[i][j] inside {[1:10]};\n         }\n      }\n   }\n\nendclass\n\nmodule tb;\n  \n  initial begin\n    ABC abc = new;\n    abc.randomize();\n    $display (\"md_array = %p\", abc.md_array);\n  end\nendmodule",
+          "output": "ncsim> run\nmd_array = '{'{'h9, 'h6, 'h7, 'h9, 'h1}, '{'h5, 'h9, 'h4, 'h2}}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Outer size fixed `2`, প্রথম sub-array-এর size `5` ও দ্বিতীয়টির `4` (উভয়ই `[1:5]`-এ), এবং সব element `[1:10]`-এর ভেতরে তৈরি হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Array Reduction Iterative Constraint",
+      "summary": "Array reduction method (যেমন `sum()`) সরাসরি constraint-এ ব্যবহার করা যায়; narrow element যোগ করার সময় truncation এড়াতে `with (int'(item))` cast জরুরি।",
+      "codeExamples": [
+        {
+          "title": "Constraining array sum to 20",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit[3:0] array [5];\n  \n  // Intrepreted as int'(array[0]) + int'(array[1]) + .. + int'(array[4]) == 20;\n  constraint c_sum { array.sum() with (int'(item)) == 20; }\n  \nendclass\n\nmodule tb;\n  initial begin\n    ABC abc = new;\n    abc.randomize();\n    $display (\"array = %p\", abc.array);\n  end\nendmodule",
+          "output": "ncsim> run\narray = '{'h4, 'h2, 'h2, 'h4, 'h8}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`4 + 2 + 2 + 4 + 8 = 20`। প্রতিটি element 4-bit হওয়ায় `int'(item)` cast না করলে 4-bit width truncation হয়ে ভুল যোগফল হতে পারত।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Strictly Increasing Array",
+      "summary": "`foreach`-এর ভেতরে আগের element-এর (`arr[i-1]`) সাথে তুলনা করার সময় `if (i > 0)` দিয়ে out-of-bounds access এড়াতে হয়।",
+      "codeExamples": [
+        {
+          "title": "SortedArr class with strictly increasing constraint",
+          "language": "systemverilog",
+          "code": "class SortedArr;\n  rand bit [3:0] arr[5];\n\n  constraint c_sorted {\n    foreach (arr[i])\n      if (i > 0) arr[i] > arr[i-1];\n  }\nendclass",
+          "explanation": "`'{2, 5, 6, 9, 13}` বৈধ, কিন্তু `'{2, 2, 5, 9, 13}` অবৈধ—কারণ strict `>` হওয়ায় সমান মান অনুমোদিত নয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Size নির্ধারণ না করেই dynamic array বা queue-এ `foreach` লেখা**: আগে `new[N]` অথবা `.size()` constraint না দিলে `foreach` কাজ করে না।",
+    "**Mixed packed/unpacked array-এ `foreach` dimension-এর ক্রম ভুল করা**: সবসময় declaration order-এ unpacked dimension আগে, packed sub-dimension পরে আসে।",
+    "**`sum()`-এ `int'(item)` cast বাদ দেওয়া**: Narrow bit-width (যেমন 4-bit) element যোগ করার সময় truncation-এ অপ্রত্যাশিত যোগফল তৈরি হয়।",
+    "**`foreach` সব element-কে একটাই random মান দেয় ভাবা**: প্রতিটি element স্বাধীনভাবে constraint অনুযায়ী নিজ নিজ মান পায়।"
+  ],
+  "interviewNotes": [
+    "Dynamic array-কে `foreach` দিয়ে constrain করার আগে কী করতে হয়? — Constructor-এ `new[N]` দিয়ে অথবা constraint block-এ `darray.size()` দিয়ে size নির্ধারণ করতে হয়।",
+    "`array.sum() with (int'(item)) == 20;`-এ `int'(item)` কেন জরুরি? — কারণ narrow element width-এর কারণে arithmetic overflow/truncation এড়াতে।",
+    "Static array-এর adjacent element তুলনা করার সময় `if (i > 0)` কেন দিতে হয়? — যাতে `i == 0` অবস্থায় `arr[-1]` (out-of-bounds index) রেফারেন্স না হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a descriptor-table generator `DescTable` (with essential fields like `slot_id`, `darray`, `queue`, `matrix`, `dyn_2d`, and `weights`) to initialize DMA buffers, variable-length request queues, register matrices, and weighted scheduling tables in a single randomization pass.",
+    "tasks": [
+      "Constrain a fixed-size descriptor array both by index relationship and as a strictly increasing sequence while guarding against index underflow.",
+      "Initialize a dynamic array before randomization and size a queue inside the solver so iterative element rules apply cleanly to both.",
+      "Traverse a mixed unpacked/packed multidimensional array with nested loops in the proper dimension order to enforce alternating sub-field patterns, and construct a ragged 2D dynamic array with randomized inner lengths.",
+      "Constrain a narrow-width weight array to hit an exact target total using an array reduction method without suffering width truncation."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog foreach Constraint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-foreach-constraint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

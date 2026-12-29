@@ -1,0 +1,109 @@
+{
+  "id": "systemverilog-static-constraints",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Static Constraints",
+  "summary": "Class-এর static variable-এর মতো constraint-ও **`static`** হিসেবে declare করা যায়। একটি static constraint class-এর সব instance-এর মধ্যে shared থাকে—তবে কেবল একটি দিক থেকে: **`constraint_mode()`** দিয়ে এটি on বা off করলে **সব instance-এ একসাথে** তার প্রভাব পড়ে।",
+  "difficulty": "intermediate",
+  "tags": ["static-constraint", "constraint_mode", "non-static", "class-wide", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [
+    "Constraints default-এ **non-static**; প্রতিটি class instance-এর নিজস্ব আলাদা copy থাকে।",
+    "`static constraint` কেবল `constraint_mode()`-এর enable/disable state সব instance-এর মধ্যে share করে।",
+    "Active থাকা অবস্থায় `static` keyword constraint-এর নিজের logic বা randomization behavior বদলায় না।",
+    "যেকোনো একটি instance-এর handle দিয়ে `static` constraint disable করলে **আগে তৈরি ও পরে তৈরি সব instance**-এ সেটি disable হয়ে যায়।",
+    "Non-static constraint এক instance-এ disable করলে অন্য instance-এ কোনো প্রভাব পড়ে না।"
+  ],
+  "usage": "Protocol-wide boundary বা rule যা প্রতিটি instance-এ আলাদাভাবে bypass করা উচিত নয়, কিন্তু কোনো নির্দিষ্ট debug বা formal setup-এ এক কলের মাধ্যমেই পুরো class-জুড়ে বন্ধ করা দরকার—সেখানে `static constraint` উপযোগী।",
+  "sections": [
+    {
+      "heading": "Syntax",
+      "summary": "Constraint block-এর definition-এর আগে `static` keyword যোগ করলেই সেটি static constraint হয়ে যায়।",
+      "codeExamples": [
+        {
+          "title": "Static constraint declaration syntax",
+          "language": "systemverilog",
+          "code": "class [class_name];\n\t...\n\n\tstatic constraint [constraint_name] [definition]\nendclass",
+          "explanation": "সাধারণ constraint-এর ঠিক সামনে `static` বসালে এর enable/disable mode পুরো class-এর জন্য shared হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Non-static Constraints",
+      "summary": "Default অবস্থায় প্রতিটি constraint non-static, তাই প্রতিটি object আলাদাভাবে নিজের copy ব্যবহার করে।",
+      "codeExamples": [
+        {
+          "title": "Two instances with default non-static constraints",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0]  a;\n\n  // Both are non-static constraints\n  constraint c1 { a > 5; }\n  constraint c2 { a < 12; }\nendclass\n\nmodule tb;\n  initial begin\n    ABC obj1 = new;\n    ABC obj2 = new;\n    for (int i = 0; i < 5; i++) begin\n      obj1.randomize();\n      obj2.randomize();\n      $display (\"obj1.a = %0d, obj2.a = %0d\", obj1.a, obj2.a);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nobj1.a = 9, obj2.a = 6\nobj1.a = 7, obj2.a = 11\nobj1.a = 6, obj2.a = 6\nobj1.a = 9, obj2.a = 11\nobj1.a = 6, obj2.a = 9\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "দুটি constraint-ই উভয় instance-এ active থাকায় `obj1.a` এবং `obj2.a` সবসময় `(5, 12)` range-এর মধ্যে রয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Disabling Non-static vs Static Constraint",
+      "summary": "একই class-এ একটি non-static (`c1`) এবং একটি static (`c2`) constraint রেখে `constraint_mode(0)`-এর পার্থক্য সরাসরি দেখা যায়।",
+      "codeExamples": [
+        {
+          "title": "Turn off a non-static constraint (c1) via obj1",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0]  a;\n  \n  // \"c1\" is non-static, but \"c2\" is static\n  constraint c1 { a > 5; }\n  static constraint c2 { a < 12; }\nendclass\n\nmodule tb;\n  initial begin\n    ABC obj1 = new;\n    ABC obj2 = new;\n  \n    // Turn off non-static constraint\n    obj1.c1.constraint_mode(0);\n  \n    for (int i = 0; i < 5; i++) begin\n      obj1.randomize();\n      obj2.randomize();\n      $display (\"obj1.a = %0d, obj2.a = %0d\", obj1.a, obj2.a);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nobj1.a = 3, obj2.a = 6\nobj1.a = 7, obj2.a = 11\nobj1.a = 6, obj2.a = 6\nobj1.a = 9, obj2.a = 11\nobj1.a = 6, obj2.a = 9\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`obj1` থেকে `3` এসেছে যা `a > 5` মানে না—মানে `c1` শুধু `obj1`-এ বন্ধ হয়েছে। `obj2`-এর সব মান `(5, 12)`-এর মধ্যেই আছে।"
+        },
+        {
+          "title": "Turn off a static constraint (c2) via obj1",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0]  a;\n  \n  // \"c1\" is non-static, but \"c2\" is static\n  constraint c1 { a > 5; }\n  static constraint c2 { a < 12; }\nendclass\n\nmodule tb;\n  initial begin\n    ABC obj1 = new;\n    ABC obj2 = new;\n  \n    // Turn off static constraint\n    obj1.c2.constraint_mode(0);\n  \n    for (int i = 0; i < 5; i++) begin\n      obj1.randomize();\n      obj2.randomize();\n      $display (\"obj1.a = %0d, obj2.a = %0d\", obj1.a, obj2.a);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nobj1.a = 15, obj2.a = 12\nobj1.a = 9, obj2.a = 15\nobj1.a = 14, obj2.a = 6\nobj1.a = 11, obj2.a = 11\nobj1.a = 12, obj2.a = 11\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "শুধু `obj1.c2.constraint_mode(0)` কল করা হলেও `c2` static হওয়ায় `obj1` (15, 14, 12) এবং `obj2` (12, 15) **উভয়েরই** `a < 12` নিয়মটি বন্ধ হয়ে গেছে। Non-static `c1` active থাকায় মানগুলো `> 5` আছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`obj1.c2.constraint_mode(0)` কল করার **পরে** যদি নতুন `obj3 = new;` তৈরি করা হয়, তবে `obj3`-তেও `c2` **disabled** থাকবে, কারণ state-টি class-wide shared।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Non-static vs Static Constraint",
+    "headers": ["Feature", "Non-static Constraint (Default)", "Static Constraint"],
+    "rows": [
+      ["Mode storage", "Separate copy per instance", "Single shared state per class"],
+      ["Effect of `obj1.c.constraint_mode(0)`", "Affects only `obj1`", "Affects all instances (existing & future)"],
+      ["Logic while enabled", "Evaluated identically per object", "Evaluated identically per object"],
+      ["Typical use", "Per-transaction overrides", "Global protocol-wide switches"]
+    ]
+  },
+  "commonMistakes": [
+    "**`static` constraint-এর নিজের logic বদলে দেয় ভাবা**: Active অবস্থায় এটি সাধারণ constraint-এর মতোই কাজ করে; পার্থক্য শুধু `constraint_mode()`-এর propagation-এ।",
+    "**Non-static constraint এক instance-এ বন্ধ করলে অন্যটিতেও বন্ধ হবে ভাবা**: Non-static প্রতি object-এ সম্পূর্ণ স্বাধীন।",
+    "**পরে তৈরি হওয়া instance-এ static mode change পৌঁছাবে না ভাবা**: `static` state class-এর সাথে যুক্ত, তাই পরে তৈরি object-ও একই disabled/enabled state পায়।",
+    "**Static constraint-কে static class property-এর মতো ভাবা**: Static property value share করে, কিন্তু static constraint কেবল তার enable/disable state share করে।"
+  ],
+  "interviewNotes": [
+    "`obj_a`, `obj_b`, `obj_c` তিনটি instance-এ `static constraint c_range` থাকলে `obj_b.c_range.constraint_mode(0)` কল করলে `obj_a` ও `obj_c`-তেও constraint-টি বন্ধ হয়ে যাবে—কোন handle দিয়ে কল করা হলো তা গুরুত্বপূর্ণ নয়।",
+    "Non-static constraint-এর ক্ষেত্রে `obj2.c1.constraint_mode(0)` কল করলে `obj1`-এর `c1` state-এ কোনো পরিবর্তন হয় না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A multi-channel packet generator creates several `ChannelPkt` instances (`pkt_id`, `payload_len`) where one constraint controls a per-channel preference and another enforces a chip-wide legality limit that debug mode must occasionally toggle globally.",
+    "tasks": [
+      "Model both a per-instance rule and a class-wide rule inside the same transaction class using appropriate qualifiers.",
+      "Demonstrate with two active instances that disabling the per-instance rule through one handle leaves the other instance strictly constrained.",
+      "Demonstrate that disabling the class-wide rule through a single handle relaxes the rule on all already-created instances while keeping the per-instance rule enforced.",
+      "Construct a brand-new instance after disabling the class-wide rule and prove it inherits the disabled state automatically, then confirm active constraint evaluation itself does not differ from a non-static rule."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Static Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-static-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

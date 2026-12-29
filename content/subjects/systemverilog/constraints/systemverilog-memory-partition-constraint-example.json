@@ -1,0 +1,147 @@
+{
+  "id": "systemverilog-memory-partition-constraint-example",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "Memory Partitioning Example",
+  "summary": "বাস্তব SoC ও memory-controller verification-এ dynamic array, `foreach`, array reduction (`sum()`), `inside`, এবং weighted `dist` একসাথে ব্যবহার করে একটি memory space-কে single block, equal partition, variable partition, gap-সহ partition, অথবা program/data/space region-এ ভাগ করা হয়।",
+  "difficulty": "advanced",
+  "tags": ["memory-partition", "foreach", "sum", "dynamic-array", "dist", "out-of-bounds", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 14,
+  "keyRules": [
+    "Sized memory block-এর ক্ষেত্রে শুধু `m_start_addr` নয়, **`m_end_addr <= m_ram_end`** দিয়ে পুরো extent সীমাবদ্ধ করতে হয়।",
+    "Inclusive byte range-এর মোট size হিসাব করতে **`m_ram_end - m_ram_start + 1`** ব্যবহার করতে হয়—`+ 1` বাদ দিলে ১ byte কম হিসাব হয়।",
+    "`foreach` দিয়ে প্রতিটি partition-এর start address আগের partition-এর start + size (+ space) থেকে নির্ধারণ করা যায়।",
+    "`sum()` reduction method দিয়ে variable-sized region-গুলোর যোগফল ঠিক মোট RAM-এর সমান রাখা হয়।",
+    "আলাদা size-এর array-এ (যেমন `m_space.size() == m_num_part - 1`) loop চালালে অবশ্যই **`if (i < m_space.size())`** guard দিন, নইলে silent out-of-bounds read হয়।"
+  ],
+  "usage": "SoC ও memory-controller testbench-এ হাতে memory map না লিখে প্রতি simulation-এ নতুন নতুন বৈধ memory layout (equal, variable, gap-সহ বা program/data/space) তৈরি করতে এই technique-গুলো ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Memory Block Randomization",
+      "summary": "2KB SRAM (`0x0..0x7FF`)-এর ভেতর একটি 4-byte aligned, নির্দিষ্ট size-এর block খুঁজতে start, end, alignment ও size একসাথে constrain করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Single memory block inside a 2KB SRAM",
+          "language": "systemverilog",
+          "code": "class MemoryBlock;\n  \n  bit [31:0] \t\tm_ram_start; \t\t\t// Start address of RAM\n  bit [31:0] \t\tm_ram_end; \t\t\t\t// End address of RAM\n  \n  rand bit [31:0] \tm_start_addr; \t\t\t// Pointer to start address of block\n  rand bit [31:0]   m_end_addr; \t\t\t// Pointer to last addr of block\n  rand int \t\t\tm_block_size; \t\t\t// Block size in KB\n  \n  constraint c_addr { m_start_addr >= m_ram_start; \t// Block addr should be more than RAM start\n                      m_end_addr <= m_ram_end; \t// Block addr should be less than RAM end\n                      m_start_addr % 4 == 0;  \t\t// Block addr should be aligned to 4-byte boundary\n                      m_end_addr == m_start_addr + m_block_size - 1; };\n  \n  constraint c_blk_size { m_block_size inside {64, 128, 512 }; }; \t// Block's size should be either 64/128/512 bytes\n  \n  function void display();\n    $display (\"------ Memory Block --------\");\n    $display (\"RAM StartAddr   = 0x%0h\", m_ram_start);\n    $display (\"RAM EndAddr     = 0x%0h\", m_ram_end);\n\t$display (\"Block StartAddr = 0x%0h\", m_start_addr);\n    $display (\"Block EndAddr   = 0x%0h\", m_end_addr);\n    $display (\"Block Size      = %0d bytes\", m_block_size);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    MemoryBlock mb = new;\n    mb.m_ram_start = 32'h0;\n    mb.m_ram_end   = 32'h7FF; \t\t// 2KB RAM\n    mb.randomize();\n    mb.display();\n  end\nendmodule",
+          "output": "ncsim> run\n------ Memory Block --------\nRAM StartAddr   = 0x0\nRAM EndAddr     = 0x7ff\nBlock StartAddr = 0x714\nBlock EndAddr   = 0x753\nBlock Size      = 64 bytes\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`0x714` (1812) + `64 - 1 = 1875` (`0x753`)—ঠিক মিলেছে এবং `m_end_addr <= 0x7FF` শর্তও বজায় আছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "64-byte block-এর জন্য `m_start_addr = 0x7FC` কখনোই বৈধ হবে না, কারণ তখন `m_end_addr` RAM-এর সীমা (`0x7FF`) ছাড়িয়ে যাবে।"
+      }
+    },
+    {
+      "heading": "Equal Partitions of Memory",
+      "summary": "`foreach` দিয়ে dynamic array-এর প্রতিটি partition-কে সমান size-এ ভাগ করা হয়; integer division-এর কারণে শেষের কিছু byte অব্যবহৃত থাকতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Dividing 2KB SRAM into N equal partitions",
+          "language": "systemverilog",
+          "code": "class MemoryBlock;\n  \n  bit [31:0] \t\tm_ram_start; \t\t\t// Start address of RAM\n  bit [31:0] \t\tm_ram_end; \t\t\t\t// End address of RAM\n  \n  rand int\t\t\tm_num_part; \t\t\t// Number of partitions  \n  rand bit [31:0] \tm_part_start []; \t\t// Partition start array\n  rand int \t\t\tm_part_size; \t\t \t// Size of each partition\n  rand int\t\t\tm_tmp;\n  \n  // Constrain number of partitions RAM has to be divided into\n  constraint c_parts { m_num_part > 4; m_num_part < 10; }\n  \n  // Constraint size of each partition\n  constraint c_size { m_part_size == (m_ram_end - m_ram_start)/m_num_part; }\n  \n  // Constrain start addr of each partition\n  constraint c_part { m_part_start.size() == m_num_part;\n                      foreach (m_part_start[i]) {\n                        if (i)\n                          m_part_start[i] == m_part_start[i-1] + m_part_size;\n                        else\n                          m_part_start[i] == m_ram_start;\n                      }\n                    }  \n  \n  function void display();\n    $display (\"------ Memory Block --------\");\n    $display (\"RAM StartAddr   = 0x%0h\", m_ram_start);\n    $display (\"RAM EndAddr     = 0x%0h\", m_ram_end);\n    $display (\"# Partitions = %0d\", m_num_part);\n    $display (\"Partition Size = %0d bytes\", m_part_size);\n    $display (\"------ Partitions --------\");\n    foreach (m_part_start[i])\n      $display (\"Partition %0d start = 0x%0h\", i, m_part_start[i]);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    MemoryBlock mb = new;\n    mb.m_ram_start = 32'h0;\n    mb.m_ram_end   = 32'h7FF; \t\t// 2KB RAM\n    mb.randomize();\n    mb.display();\n  end\nendmodule",
+          "output": "ncsim> run\n------ Memory Block --------\nRAM StartAddr   = 0x0\nRAM EndAddr     = 0x7ff\n# Partitions = 9\nPartition Size = 227 bytes\n------ Partitions --------\nPartition 0 start = 0x0\nPartition 1 start = 0xe3\nPartition 2 start = 0x1c6\nPartition 3 start = 0x2a9\nPartition 4 start = 0x38c\nPartition 5 start = 0x46f\nPartition 6 start = 0x552\nPartition 7 start = 0x635\nPartition 8 start = 0x718\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "9টি partition-এ `2047 / 9 = 227` bytes (remainder বাদ পড়ে)। প্রতিটি start address আগেরটির চেয়ে ঠিক `227` (`0xe3`) বেশি।"
+        }
+      ]
+    },
+    {
+      "heading": "Variable Memory Partitions",
+      "summary": "প্রতিটি partition-এর size আলাদা হতে পারে, তবে `sum()` ব্যবহার করে তাদের মোট যোগফল ঠিক পূর্ণ RAM size (`+ 1` সহ) হতে বাধ্য করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Variable-sized contiguous partitions summing to 2048 bytes",
+          "language": "systemverilog",
+          "code": "class MemoryBlock;\n  \n  bit [31:0] \t\tm_ram_start; \t\t\t// Start address of RAM\n  bit [31:0] \t\tm_ram_end; \t\t\t\t// End address of RAM\n  \n  rand int\t\t\tm_num_part; \t\t\t// Number of partitions  \n  rand bit [31:0] \tm_part_start []; \t\t// Partition start array\n  rand int \t\t\tm_part_size [];\t\t \t// Size of each partition\n  rand int\t\t\tm_tmp;\n  \n  // Constrain number of partitions RAM has to be divided into\n  constraint c_parts { m_num_part > 4; m_num_part < 10; }\n  \n  // Constraint size of each partition\n  constraint c_size { m_part_size.size() == m_num_part;\n                     m_part_size.sum() == m_ram_end - m_ram_start + 1;\n                     foreach (m_part_size[i])\n                       m_part_size[i] inside {16, 32, 64, 128, 512, 1024};\n                    }\n  \n  // Constrain start addr of each partition\n  constraint c_part { m_part_start.size() == m_num_part;\n                      foreach (m_part_start[i]) {\n                        if (i)\n                          m_part_start[i] == m_part_start[i-1] + m_part_size[i-1];\n                        else\n                          m_part_start[i] == m_ram_start;\n                      }\n                    }  \n  \n  function void display();\n    $display (\"------ Memory Block --------\");\n    $display (\"RAM StartAddr   = 0x%0h\", m_ram_start);\n    $display (\"RAM EndAddr     = 0x%0h\", m_ram_end);\n    $display (\"# Partitions = %0d\", m_num_part);\n    $display (\"------ Partitions --------\");\n    foreach (m_part_start[i])\n      $display (\"Partition %0d start = 0x%0h, size = %0d bytes\", i, m_part_start[i], m_part_size[i]);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    MemoryBlock mb = new;\n    mb.m_ram_start = 32'h0;\n    mb.m_ram_end   = 32'h7FF; \t\t// 2KB RAM\n    mb.randomize();\n    mb.display();\n  end\nendmodule",
+          "output": "ncsim> run\n------ Memory Block --------\nRAM StartAddr   = 0x0\nRAM EndAddr     = 0x7ff\n# Partitions = 7\n------ Partitions --------\nPartition 0 start = 0x0, size = 512 bytes\nPartition 1 start = 0x200, size = 128 bytes\nPartition 2 start = 0x280, size = 64 bytes\nPartition 3 start = 0x2c0, size = 1024 bytes\nPartition 4 start = 0x6c0, size = 128 bytes\nPartition 5 start = 0x740, size = 128 bytes\nPartition 6 start = 0x7c0, size = 64 bytes\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "7টি size (`512 + 128 + 64 + 1024 + 128 + 128 + 64`) যোগ করে ঠিক `2048` bytes হয়েছে—কোনো gap বা overlap নেই।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check: Why +1?",
+        "content": "`m_ram_end` হলো শেষ valid byte-এর address, তাই inclusive মোট byte count পেতে `m_ram_end - m_ram_start + 1` (`2048`) দরকার। Equal-partition উদাহরণে remainder মেনে নিয়ে `+1` ছাড়া ভাগ করা হয়েছিল।"
+      }
+    },
+    {
+      "heading": "Variable Memory Partitions With Space in Between",
+      "summary": "`m_space` array-এর size `m_num_part - 1` রাখা হয়, কারণ শেষ partition-এর পর কোনো gap থাকে না। তবে `display()` loop-এ guard না দিলে out-of-bounds read ঘটে।",
+      "codeExamples": [
+        {
+          "title": "Adding randomized gaps between partitions",
+          "language": "systemverilog",
+          "code": "class MemoryBlock;\n  \n  bit [31:0] \t\tm_ram_start; \t\t\t// Start address of RAM\n  bit [31:0] \t\tm_ram_end; \t\t\t\t// End address of RAM\n  \n  rand int\t\t\tm_num_part; \t\t\t// Number of partitions  \n  rand bit [31:0] \tm_part_start []; \t\t// Partition start array\n  rand int \t\t\tm_part_size [];\t\t \t// Size of each partition\n  rand int \t\t\tm_space[]; \t \t\t\t// Space between each partition\n  rand int\t\t\tm_tmp;\n  \n  // Constrain number of partitions RAM has to be divided into\n  constraint c_parts { m_num_part > 4; m_num_part < 10; }\n  \n  // Constraint size of each partition\n  constraint c_size { m_part_size.size() == m_num_part;\n                     m_space.size() == m_num_part - 1;\n                     m_space.sum() + m_part_size.sum() == m_ram_end - m_ram_start + 1;\n                     foreach (m_part_size[i]) {\n                       m_part_size[i] inside {16, 32, 64, 128, 512, 1024};\n                       if (i < m_space.size())\n                       \t m_space[i] inside {0, 16, 32, 64, 128, 512, 1024};\n                     }\n                    }\n  \n  // Constrain start addr of each partition\n  constraint c_part { m_part_start.size() == m_num_part;\n                      foreach (m_part_start[i]) {\n                        if (i)\n                          m_part_start[i] == m_part_start[i-1] + m_part_size[i-1] +  m_space[i-1];\n                        else\n                          m_part_start[i] == m_ram_start;\n                      }\n                    }  \n  \n  function void display();\n    $display (\"------ Memory Block --------\");\n    $display (\"RAM StartAddr   = 0x%0h\", m_ram_start);\n    $display (\"RAM EndAddr     = 0x%0h\", m_ram_end);\n    $display (\"# Partitions = %0d\", m_num_part);\n    $display (\"------ Partitions --------\");\n    foreach (m_part_start[i])\n      $display (\"Partition %0d start = 0x%0h, size = %0d bytes, space = %0d bytes\", i, m_part_start[i], m_part_size[i], m_space[i]);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n    MemoryBlock mb = new;\n    mb.m_ram_start = 32'h0;\n    mb.m_ram_end   = 32'h7FF; \t\t// 2KB RAM\n    mb.randomize();\n    mb.display();\n  end\nendmodule",
+          "output": "ncsim> run\n------ Memory Block --------\nRAM StartAddr   = 0x0\nRAM EndAddr     = 0x7ff\n# Partitions = 5\n------ Partitions --------\nPartition 0 start = 0x0, size = 128 bytes, space = 64 bytes\nPartition 1 start = 0xc0, size = 32 bytes, space = 128 bytes\nPartition 2 start = 0x160, size = 32 bytes, space = 0 bytes\nPartition 3 start = 0x180, size = 1024 bytes, space = 512 bytes\nPartition 4 start = 0x780, size = 128 bytes, space = 0 bytes\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`m_space`-এ কেবল `4`টি element থাকলেও `display()`-এর `foreach` `m_part_start` ধরে `5` বার চলে, তাই Partition 4-এর `space = 0 bytes` আসলে একটি silent **out-of-bounds read** যা `int`-এর default `0` দেখিয়েছে। আসল ৪টি space ও ৫টি size যোগ করলে ঠিক `2048` হয়।"
+        },
+        {
+          "title": "Fixed display() preventing out-of-bounds read",
+          "language": "systemverilog",
+          "code": "function void display();\n  $display (\"------ Memory Block --------\");\n  $display (\"RAM StartAddr   = 0x%0h\", m_ram_start);\n  $display (\"RAM EndAddr     = 0x%0h\", m_ram_end);\n  $display (\"# Partitions = %0d\", m_num_part);\n  $display (\"------ Partitions --------\");\n  foreach (m_part_start[i]) begin\n    if (i < m_space.size())\n      $display (\"Partition %0d start = 0x%0h, size = %0d bytes, space = %0d bytes\",\n                 i, m_part_start[i], m_part_size[i], m_space[i]);\n    else\n      $display (\"Partition %0d start = 0x%0h, size = %0d bytes\",\n                 i, m_part_start[i], m_part_size[i]);\n  end\nendfunction",
+          "explanation": "`if (i < m_space.size())` guard যোগ করায় শেষ partition-এ আর out-of-bounds `m_space[i]` পড়া হয় না।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Watch Out: Silent Out-of-Bounds Read",
+        "content": "একটি dynamic array-এর index-loop দিয়ে ভিন্ন size-এর আরেকটি array পড়লে error না দিয়ে default `0` return হতে পারে, যা দেখে আসল randomized মান মনে হতে পারে।"
+      }
+    },
+    {
+      "heading": "Partition for Programs and Data",
+      "summary": "Program, data এবং empty space-এর জন্য তিনটি সমন্বিত dynamic array, `inside`, ও weighted `dist` একসাথে ব্যবহার করে একটি 6KB memory map তৈরি করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Multi-region Space class with dist and array sums",
+          "language": "systemverilog",
+          "code": "typedef struct {\n  int start_addr;\n  int end_addr;\n} e_range;\n\nclass Space;\n  rand int num_pgm;  \t\t// Total number of programs required\n  rand int num_data; \t\t// Total number of data blocks required\n  rand int num_space; \t\t// Total number of empty spaces required\n\n  rand int max_pgm_size; \t// Maximum program size\n  rand int max_data_size; \t// Maximum data size\n  \n  rand int num_max_pgm; \t// Maximum number of programs\n  \n  rand int pgm_size[]; \t\t// Size of each program region\n  rand int data_size[]; \t// Size of each data region\n  rand int space_size[]; \t// Size of each empty space region\n  \n  int total_ram; \t\t\t// Total RAM space\n  \n  // Constrain maximum individual program region size to be 512 bytes\n  // data region size to be 128 bytes and maximum number of programs in\n  // this memory region to be 100\n  constraint c_num_size { \tmax_pgm_size \t== 512;\n                            max_data_size \t== 128;\n                         \tnum_max_pgm \t== 100;\n                         }\n  \n  // Constrain total number of programs, data and space regions\n  constraint c_num { \tnum_pgm inside {[1:num_max_pgm]};\n                    \tnum_data inside {[1:50]};\n                    \tnum_space inside {[1:50]};\n                   }\n  \n  // Constrain the array for program, data and space to equal the number\n  // decided by the above constraints.\n  constraint c_size { \tpgm_size.size() \t== num_pgm;\n                    \tdata_size.size() \t== num_data;\n                     \tspace_size.size() \t== num_space;\n                   }\n  \n  // Size of each program/data/space is stored into indices of the corresponding\n  // arrays. So, total size of RAM should be the sum of all programs + data + space\n  constraint c_ram { foreach (pgm_size[i]) {\n//    \t\t\t\t\tpgm_size[i] inside {4, 8, 32, 64, 128, 512};\n    \t\t\t\t\tpgm_size[i] dist {[128:512]:/75, [32:64]:/20, [4:8]:/10};\n    \t\t\t\t\tpgm_size[i] % 4 == 0;\n  \t\t\t\t\t}\n    \t\t\t\tforeach (data_size[i]) {\n                    \tdata_size[i] inside {64, 128, 512, 1024};\n  \t\t\t\t\t}\n                      foreach (space_size[i]) {\n                        space_size[i] inside {4, 8, 32, 64, 128, 512, 1024};\n  \t\t\t\t\t}\n                      total_ram == pgm_size.sum() + data_size.sum() + space_size.sum();\n                   }\n  \n  \t// Function to display the partitioning\n\tfunction void display();\n\t\t$display(\"#pgms=%0d #data=%0d, #space=%0d\", num_pgm, num_data, num_space);\n\t\t$display(\"#pgms.size=%0d #data.size=%0d, #space.size=%0d total=%0d\", pgm_size.sum(), data_size.sum(), space_size.sum(), total_ram);\n\t\tforeach(pgm_size[i])\n        \t$display(\"pgm#%0d size=%0d bytes\", i, pgm_size[i]);\n\t\tforeach(data_size[i])\n            $display(\"data#%0d size=%0d bytes\", i, data_size[i]);\n\t\tforeach(space_size[i])\n        \t$display(\"space#%0d size=%0d bytes\", i, space_size[i]);\n    endfunction\nendclass\n\nmodule tb;\n  initial begin\n    Space sp = new();\n    sp.total_ram = 6 * 1024; \t// Assuem total 6KB memory space\n    assert(sp.randomize());\n    sp.display();\n  end\nendmodule",
+          "output": "ncsim> run\n#pgms=37 #data=18, #space=47\n#pgms.size=3792 #data.size=1216, #space.size=1136 total=6144\npgm#0 size=4 bytes\npgm#1 size=200 bytes\npgm#2 size=384 bytes\npgm#3 size=4 bytes\npgm#4 size=60 bytes\npgm#5 size=44 bytes\npgm#6 size=4 bytes\npgm#7 size=4 bytes\npgm#8 size=396 bytes\npgm#9 size=164 bytes\npgm#10 size=40 bytes\npgm#11 size=188 bytes\npgm#12 size=148 bytes\npgm#13 size=152 bytes\npgm#14 size=4 bytes\npgm#15 size=48 bytes\npgm#16 size=4 bytes\npgm#17 size=32 bytes\npgm#18 size=36 bytes\npgm#19 size=180 bytes\npgm#20 size=8 bytes\npgm#21 size=4 bytes\npgm#22 size=144 bytes\npgm#23 size=48 bytes\npgm#24 size=448 bytes\npgm#25 size=4 bytes\npgm#26 size=148 bytes\npgm#27 size=4 bytes\npgm#28 size=4 bytes\npgm#29 size=4 bytes\npgm#30 size=4 bytes\npgm#31 size=4 bytes\npgm#32 size=32 bytes\npgm#33 size=4 bytes\npgm#34 size=356 bytes\npgm#35 size=476 bytes\npgm#36 size=4 bytes\ndata#0 size=64 bytes\ndata#1 size=64 bytes\ndata#2 size=64 bytes\ndata#3 size=64 bytes\ndata#4 size=64 bytes\ndata#5 size=64 bytes\ndata#6 size=64 bytes\ndata#7 size=64 bytes\ndata#8 size=64 bytes\ndata#9 size=128 bytes\ndata#10 size=64 bytes\ndata#11 size=64 bytes\ndata#12 size=64 bytes\ndata#13 size=64 bytes\ndata#14 size=64 bytes\ndata#15 size=64 bytes\ndata#16 size=64 bytes\ndata#17 size=64 bytes\nspace#0 size=4 bytes\nspace#1 size=4 bytes\nspace#2 size=4 bytes\nspace#3 size=4 bytes\nspace#4 size=4 bytes\nspace#5 size=4 bytes\nspace#6 size=4 bytes\nspace#7 size=4 bytes\nspace#8 size=128 bytes\nspace#9 size=8 bytes\nspace#10 size=4 bytes\nspace#11 size=4 bytes\nspace#12 size=4 bytes\nspace#13 size=4 bytes\nspace#14 size=32 bytes\nspace#15 size=64 bytes\nspace#16 size=512 bytes\nspace#17 size=4 bytes\nspace#18 size=32 bytes\nspace#19 size=4 bytes\nspace#20 size=4 bytes\nspace#21 size=128 bytes\nspace#22 size=4 bytes\nspace#23 size=4 bytes\nspace#24 size=4 bytes\nspace#25 size=4 bytes\nspace#26 size=8 bytes\nspace#27 size=4 bytes\nspace#28 size=4 bytes\nspace#29 size=4 bytes\nspace#30 size=4 bytes\nspace#31 size=8 bytes\nspace#32 size=4 bytes\nspace#33 size=4 bytes\nspace#34 size=4 bytes\nspace#35 size=4 bytes\nspace#36 size=64 bytes\nspace#37 size=4 bytes\nspace#38 size=4 bytes\nspace#39 size=4 bytes\nspace#40 size=4 bytes\nspace#41 size=8 bytes\nspace#42 size=4 bytes\nspace#43 size=4 bytes\nspace#44 size=4 bytes\nspace#45 size=4 bytes\nspace#46 size=4 bytes\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`37`টি program (`3792` B), `18`টি data block (`1216` B), ও `47`টি space (`1136` B) যোগ করে ঠিক `6144` bytes (6KB) হয়েছে। প্রতিটি `pgm_size` 4-byte aligned এবং `[128:512]:/75, [32:64]:/20, [4:8]:/10` distribution অনুযায়ী তৈরি হয়েছে; তবে `[4:8]` ছোট range হওয়ায় এর প্রতি মানের একক weight বেশি বলে বেশ কিছু `4`-byte program-ও এসেছে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Memory Partitioning Strategies",
+    "headers": ["Pattern", "Array Sizing", "Exact RAM Coverage?", "Key Technique"],
+    "rows": [
+      ["Single Block", "Scalar start/end/size", "No (sub-block)", "`m_end_addr <= m_ram_end` + alignment"],
+      ["Equal Partitions", "`m_part_start.size() == N`", "No (integer division remainder)", "`foreach` chaining with fixed step"],
+      ["Variable Partitions", "`start` & `size` both size `N`", "Yes (`+ 1` with `sum()`)", "`m_part_size.sum() == end - start + 1`"],
+      ["Variable With Gaps", "`m_space.size() == N - 1`", "Yes (sizes + spaces)", "Guard `if (i < m_space.size())`"],
+      ["Program / Data / Space", "3 coordinated dynamic arrays", "Yes (total sum == `total_ram`)", "`inside` + weighted `dist` + `sum()`"]
+    ]
+  },
+  "commonMistakes": [
+    "**শুধু block-এর start address সীমাবদ্ধ রাখা**: Variable size থাকলে `m_end_addr` RAM-এর বাইরে চলে যেতে পারে; তাই end address-ও constrain করতে হবে।",
+    "**ভিন্ন size-এর array-এ একই loop bound ব্যবহার করা**: `m_part_start`-এর index দিয়ে ছোট `m_space` পড়লে silent out-of-bounds read হয়ে default `0` return করে।",
+    "**Inclusive address range-এ `+ 1` ভুলে যাওয়া**: Exact sum constraint-এ `m_ram_end - m_ram_start` দিলে ১ byte কম হিসাব হয়।",
+    "**`dist`-এ range weight-কে একক মানের weight মনে করা**: `:/75` পুরো `[128:512]` range-এর সম্মিলিত weight; ছোট range `[4:8]:/10`-এ কম মান থাকায় সেখানে প্রতি মানের একক probability বেশি হতে পারে।"
+  ],
+  "interviewNotes": [
+    "Variable partition-এর `sum()` constraint-এ `m_ram_end - m_ram_start + 1` কেন লেখা হয়? — কারণ `m_ram_end` শেষ valid byte-এর address; inclusive byte count বের করতে `+1` লাগে।",
+    "`m_space.size() == m_num_part - 1` হলে `foreach (m_part_start[i])` এর ভেতর `m_space[i]` নিরাপদভাবে ব্যবহার করার উপায় কী? — `if (i < m_space.size())` guard দেওয়া।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "An SoC memory-map generator must allocate regions inside an SRAM window for firmware tests (`MemMap` supporting single-block placement, contiguous partitions, gapped partitions, and mixed code/data/scratchpad layouts) in a single randomize call.",
+    "tasks": [
+      "Constrain a single aligned region so both its start and computed end stay strictly inside the inclusive SRAM bounds.",
+      "Partition the window into equal-sized regions using `foreach` chaining and note the effect of integer division on trailing bytes.",
+      "Extend the model to variable-sized contiguous regions whose sizes sum to the exact inclusive RAM byte count.",
+      "Introduce inter-region gaps sized one element shorter than the partition array, enforcing exact total coverage while preventing out-of-bounds access inside both constraints and display logic.",
+      "Coordinate separate dynamic arrays for code, data, and free-space regions using alignment rules, allowed-size sets, weighted range distributions, and a combined sum constraint, then assert randomization success."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Memory Partitioning Example - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/systemverilog-memory-partition-constraint-example",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

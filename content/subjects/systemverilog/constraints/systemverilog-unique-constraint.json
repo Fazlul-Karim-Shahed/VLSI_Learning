@@ -1,0 +1,128 @@
+{
+  "id": "systemverilog-unique-constraint",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog unique Constraint",
+  "summary": "`unique` constraint নিশ্চিত করে যে একটি তালিকাভুক্ত variable set অথবা একটি array-এর সব element একটি `randomize()` call-এ পরস্পর থেকে সম্পূর্ণ ভিন্ন (mutually distinct) হবে। প্রতিটি জোড়ার জন্য আলাদাভাবে `!=` লেখার বদলে এটি অনেক সংক্ষিপ্ত ও scalable।",
+  "difficulty": "intermediate",
+  "tags": ["unique", "distinct", "array", "pigeonhole", "auxiliary-variable", "randc", "constraint"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "`unique {a, b, c}` সব listed variable-কে এবং `unique {arr}` array-এর সব element-কে পরস্পর অসমান রাখে।",
+    "প্রয়োজনীয় distinct মানের সংখ্যা যদি data type-এর মোট সম্ভাব্য মানের চেয়ে বেশি হয় (pigeonhole conflict), তবে যেকোনো seed-এ `randomize()` ব্যর্থ হয়।",
+    "অন্যান্য active constraint কিছু মান pin করে দিলে `unique`-এর জন্য অবশিষ্ট pool সংকুচিত হয়ে যায়।",
+    "`unique`-এর তালিকা শুধু variable নেয়, সরাসরি literal নেয় না—নির্দিষ্ট মান বাদ দিতে একটি auxiliary variable যোগ করে সেটি pin করতে হয়।",
+    "`unique` শুধু **একটি** `randomize()` call-এর ভেতরে distinctness নিশ্চিত করে; একাধিক call জুড়ে repeat না হওয়া `randc`-এর কাজ।"
+  ],
+  "usage": "একই সময়ে active বা in-flight থাকা একাধিক request-এর জন্য unique transaction ID বা tag তৈরি করতে `unique {tag_array}` হলো canonical SystemVerilog প্যাটার্ন।",
+  "sections": [
+    {
+      "heading": "Syntax & unique on a List of Variables",
+      "summary": "Explicit variable list অথবা পুরো array—দুভাবেই `unique` লেখা যায়। অন্য constraint কিছু variable fix করে দিলে বাকিগুলো কেবল অবশিষ্ট মান থেকে নেওয়া হয়।",
+      "codeExamples": [
+        {
+          "title": "Syntax for variable list and array",
+          "language": "systemverilog",
+          "code": "// A list of variables, all mutually distinct\nconstraint c_name { unique {var1, var2, var3}; }\n\n// Every element of an array, all mutually distinct\nconstraint c_name { unique {array}; }",
+          "explanation": "সবগুলো pairwise `!=` হাতে না লিখেই এক লাইনে mutual distinctness নিশ্চিত করা যায়।"
+        },
+        {
+          "title": "unique combined with pinned constraints",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [1:0] a, b, c;\n\n  constraint c_unique { unique {a, b, c}; }\n  constraint c_pin { a == 0; b == 1; }\nendclass",
+          "explanation": "2-bit space `{0, 1, 2, 3}` থেকে `a=0` ও `b=1` fix থাকায় `c` কেবল `2` অথবা `3` হতে পারে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একই class-এ `c_pin2 { c == 2; }` যোগ করলে কি কোনো সমস্যা হবে? — **না**, এটি বৈধ এবং পুরো class-কে deterministic (`a=0, b=1, c=2`) করে দেয়।"
+      }
+    },
+    {
+      "heading": "unique on an Array",
+      "summary": "Array-এর length এবং element type-এর মোট সম্ভাব্য মানের সংখ্যা সমান হলে `unique` একটি random permutation তৈরি করে।",
+      "codeExamples": [
+        {
+          "title": "Random permutation of 2-bit values",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [1:0] arr[4];\n\n  constraint c_unique { unique {arr}; }\nendclass",
+          "explanation": "4টি element ও 4টি সম্ভাব্য মান (`0..3`) হওয়ায় প্রতিটি মান ঠিক একবার করে যেকোনো ক্রমে আসবে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`arr` যদি 4-এর বদলে 3 element-এর হতো, তবে 0–3 এর সব মান কি আসত? — **না**, ঠিক একটি মান অব্যবহৃত থাকবে; `unique` সব legal মান ব্যবহারের নিশ্চয়তা দেয় না।"
+      }
+    },
+    {
+      "heading": "When Uniqueness Becomes Impossible",
+      "summary": "উপলব্ধ distinct মানের চেয়ে বেশি variable বা array element-কে unique হতে বললে solver যেকোনো seed-এ ব্যর্থ হবে (pigeonhole failure)।",
+      "codeExamples": [
+        {
+          "title": "Unsatisfiable unique constraint on 1-bit variables",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit a, b, c;   // each is a single bit: only 0 or 1 possible\n\n  constraint c_unique { unique {a, b, c}; }\nendclass",
+          "explanation": "মাত্র ২টি মান (`0` ও `1`) দিয়ে ৩টি variable কখনোই পরস্পর ভিন্ন হতে পারে না—`randomize()` প্রতিবারই `0` রিটার্ন করবে। একইভাবে 2-bit type-এর 5-element array-ও সবসময় fail করবে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`a`, `b`, `c`-কে 2-bit (৪টি মান) করলে কি satisfiable হবে? — **হ্যাঁ**, তখন ৪টি মানের মধ্যে ৩টি ব্যবহৃত হবে এবং ১টি অব্যবহৃত থাকবে।"
+      }
+    },
+    {
+      "heading": "Excluding a Specific Value From unique",
+      "summary": "`unique { ... }`-এর ভেতরে সরাসরি literal (যেমন `2'd2`) লেখা যায় না; তাই একটি auxiliary variable নিয়ে সেটিকে pin করে `unique`-এর তালিকায় যুক্ত করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Using an auxiliary variable to exclude value 2",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [1:0] a, b;\n  rand bit [1:0] excluded;\n\n  constraint c_unique  { unique {a, b, excluded}; }\n  constraint c_exclude { excluded == 2'd2; }\nendclass",
+          "explanation": "`excluded` `2`-তে pin থাকায় `a` ও `b` কেবল অবশিষ্ট `{0, 1, 3}` থেকে দুটি আলাদা মান নিতে পারবে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "unique Constraint vs randc Qualifier",
+    "headers": ["Feature", "`unique`", "`randc`"],
+    "rows": [
+      ["Scope", "একটি `randomize()` call-এ একাধিক variable বা array element-এর মধ্যে", "একাধিক `randomize()` call জুড়ে একটি single variable-এর জন্য"],
+      ["Guarantee", "বর্তমান call-এ কোনো দুটি মান সমান হবে না", "পুরো range শেষ না হওয়া পর্যন্ত আগের মান repeat হবে না"],
+      ["Cross-call repeat", "পরের call-এ একই set আবার আসতে পারে", "একটি পূর্ণ cycle-এ repeat হয় না"]
+    ]
+  },
+  "commonMistakes": [
+    "**Range যথেষ্ট কি না তা যাচাই না করা**: Element সংখ্যা type-এর সম্ভাব্য মানের চেয়ে বেশি হলে `randomize()` প্রতিবার fail করে।",
+    "**অন্য constraint-এর প্রভাব ভুলে যাওয়া**: Pinned বা range-limiting constraint `unique`-এর অবশিষ্ট pool ছোট করে দিতে পারে।",
+    "**`unique`-এর বদলে হাতে pairwise `!=` লেখা**: এটি বড় array-তে error-prone ও unmaintainable।",
+    "**`unique` এবং `randc` এক জিনিস মনে করা**: `unique` হলো single-call across-variables, আর `randc` হলো multi-call single-variable cyclic guarantee।"
+  ],
+  "interviewNotes": [
+    "`unique` কি পরপর দুটি `randomize()` call-এ ভিন্ন set নিশ্চিত করে? — না, এটি কেবল একটি call-এর ভেতরে তালিকাভুক্ত variable/element-দের mutual distinctness নিশ্চিত করে।",
+    "`unique {a, b, 2'd2}` না লিখে নির্দিষ্ট মান `2` বাদ দেওয়ার উপায় কী? — একটি auxiliary `rand` variable (যেমন `excluded`) নিয়ে `excluded == 2'd2;` constraint-সহ `unique {a, b, excluded}` লিখতে হয়।",
+    "`rand bit [2:0] tag[6]`-এ `unique {tag}` দিলে কয়টি মান অব্যবহৃত থাকে? — `8 - 6 = 2`টি মান; কিন্তু `tag[9]` দিলে satisfiable নয় (fail করে)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing an outstanding-transaction allocator `TagPool` (with essential fields like `tags`, `reserved_tag`, and individual `src_id`/`dst_id` handles) so simultaneously active DMA requests never collide on an in-flight tag or steal a reserved ID.",
+    "tasks": [
+      "Enforce mutual distinctness across both an explicit variable list and a fixed-size tag array without writing pairwise inequality checks.",
+      "Exclude a specific reserved tag value from allocation using an auxiliary variable mechanism rather than placing a literal directly inside the uniqueness list.",
+      "Test boundary feasibility by verifying how pre-pinned variables shrink the remaining pool, when a full permutation occurs, how unused values behave when the array is smaller than the bit-width capacity, and what happens when requests exceed capacity.",
+      "Contrast this single-call distinctness guarantee with cyclic cross-call uniqueness on a single field."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog unique Constraint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unique-constraint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

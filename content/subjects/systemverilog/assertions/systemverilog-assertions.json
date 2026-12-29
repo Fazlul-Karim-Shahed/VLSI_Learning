@@ -1,0 +1,165 @@
+{
+  "id": "systemverilog-assertions",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Assertions",
+  "summary": "SystemVerilog Assertions (SVA) হলো একটি declarative ভাষা, যা design-এর আচরণকে **properties** আকারে লিখে simulation ও formal verification-এ যাচাই করতে ব্যবহৃত হয়। দীর্ঘ procedural checker লেখার বদলে অল্প কয়েক লাইনে temporal ও multi-cycle শর্ত পরিষ্কারভাবে প্রকাশ ও functional coverage মাপার জন্য এটি ব্যবহৃত হয়।",
+  "difficulty": "basic",
+  "tags": ["assertions", "sva", "property", "sequence", "assert", "assume", "cover", "restrict"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "একটি design **property** দুইভাবে violate হতে পারে: প্রত্যাশিত আচরণ না ঘটলে (যেমন ৪ সাইকেলের মধ্যে `ack` না এসে ৫ম সাইকেলে এলে) অথবা নিষিদ্ধ ঘটনা ঘটলে (যেমন memory থেকে invalid instruction decode হলে)।",
+    "SVA একটি declarative ভাষা—এটি procedural `always`-block checker-এর তুলনায় অনেক সংক্ষিপ্ত, composable এবং সহজে maintainable।",
+    "চার ধরনের assertion statement আছে: `assert`, `assume`, `cover`, এবং `restrict`—simulation-এ মূলত `assert` ও `cover` সরাসরি ব্যবহৃত হয়।",
+    "Assertion দুটি ভাগে বিভক্ত: **immediate** (procedural event semantics) এবং **concurrent** (clock semantics ও sampled values)।",
+    "Assert করার আগে একটি `sequence` বা `property`-এর ভেতরে অবশ্যই একটি **clocking event** (যেমন `@(posedge clk)`) থাকতে হবে।"
+  ],
+  "usage": "Request-grant-data handshake-এর মতো multi-stage protocol আচরণ যাচাই করতে এবং functional coverage সংগ্রহ করতে SVA ব্যবহৃত হয়। বাস্তব VIP (Verification IP)-এ এমন বহু property একসাথে চলে প্রতিটি protocol ধাপ প্যারালালি চেক করে।",
+  "sections": [
+    {
+      "heading": "Why Do We Need Assertions?",
+      "summary": "Procedural Verilog/SystemVerilog দিয়ে একই checker লিখলে কোড দীর্ঘ ও জটিল হয়ে যায় এবং একই সময়ে চলা একাধিক parallel event পরিচালনা করা কঠিন হয়। SVA-তে একই শর্ত এক লাইনে declarative ভাবে লেখা যায়।",
+      "bullets": [
+        "Property সংখ্যা বাড়লে procedural checker-গুলো একটির সাথে আরেকটি জড়িয়ে যায়।",
+        "SVA properties স্বাধীন ও composable unit—মূল testbench control flow-এর বাইরে আলাদাভাবে declare করা যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Procedural checker in Verilog/SystemVerilog",
+          "language": "systemverilog",
+          "code": "// A property written in Verilog/SystemVerilog\nalways @ (posedge clk) begin\n\tif (!(a && b))\n\t\t$display (\"Assertion failed\");\nend",
+          "explanation": "প্রতিটি clock edge-এ `a && b` মিথ্যা হলে manual `$display` দিয়ে failure প্রিন্ট করা হচ্ছে—এভাবে property বাড়লে কোড maintain করা কঠিন হয়।"
+        },
+        {
+          "title": "Equivalent declarative SystemVerilog Assertion",
+          "language": "systemverilog",
+          "code": "// The property above written in SystemVerilog Assertions syntax\nassert property(@(posedge clk) a && b);",
+          "explanation": "একই শর্ত এক লাইনের declarative SVA দিয়ে লেখা হয়েছে, যা পড়তে সহজ এবং অন্য properties থেকে সম্পূর্ণ স্বাধীন।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "শুধু ছোট হওয়া ছাড়াও বড় প্রজেক্টে SVA কেন বেশি maintainable? — কারণ প্রতিটি SVA property স্বাধীন ও composable; procedural control flow-এর ভেতর ম্যানুয়ালি যুক্ত করতে হয় না।"
+      }
+    },
+    {
+      "heading": "Types of Assertion Statements",
+      "summary": "SVA-তে চারটি assertion statement আছে, যেগুলোর মধ্যে `assert` ও `cover` simulation-এ আর `assume` ও `restrict` মূলত formal verification tool-এ ব্যবহৃত হয়।",
+      "table": {
+        "headers": ["Type", "Description"],
+        "rows": [
+          ["`assert`", "Simulation-এ নির্দিষ্ট design property সত্য কি না তা যাচাই করে"],
+          ["`assume`", "Property-টিকে assumption হিসেবে ধরে; formal tools input stimulus তৈরি করতে ব্যবহার করে"],
+          ["`cover`", "Functional coverage-এর জন্য property-টি evaluate করে"],
+          ["`restrict`", "Formal verification computation-এর ওপর constraint হিসেবে কাজ করে; simulator এটি ignore করে"]
+        ]
+      }
+    },
+    {
+      "heading": "Building Blocks: Sequence & Property",
+      "summary": "ছোট ছোট single-cycle বা multi-cycle ইভেন্টকে **`sequence`** দিয়ে লেখা হয়, আর একাধিক sequence জুড়ে জটিল আচরণ তৈরি করা হয় **`property`** দিয়ে।",
+      "bullets": [
+        "**Sequence**: এক বা একাধিক clock জুড়ে ঘটা logical event-এর ছোট প্যাটার্ন।",
+        "**Property**: একাধিক sequence বা test expression মিলিয়ে তৈরি সম্পূর্ণ শর্ত।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Sequence syntax",
+          "language": "systemverilog",
+          "code": "// Sequence syntax\nsequence <name_of_sequence>\n  <test expression>\nendsequence\n\n// Assert the sequence\nassert property (<name_of_sequence>);",
+          "explanation": "Reusable ইভেন্ট প্যাটার্ন `sequence ... endsequence` ব্লকে লিখে সরাসরি `assert property` দিয়ে assert করা যায় (clocking event সহ)।"
+        },
+        {
+          "title": "Property syntax",
+          "language": "systemverilog",
+          "code": "// Property syntax\nproperty <name_of_property>\n  <test expression> or\n  <sequence expressions>\nendproperty\n\n// Assert the property\nassert property (<name_of_property>);",
+          "explanation": "`property ... endproperty` ব্লকের ভেতরে boolean বা sequence expressions একত্র করে clocking event সহ assert করা হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Immediate vs Concurrent Assertions Overview",
+      "summary": "ব্যবহারের ধরন ও timing semantics অনুযায়ী assertion দুই ধরনের: **Immediate** এবং **Concurrent**।",
+      "codeExamples": [
+        {
+          "title": "Immediate assertion inside a procedural block",
+          "language": "systemverilog",
+          "code": "always @ (<some_event>) begin\n\t...\n\t// This is an immediate assertion executed only\n\t// at this point in the execution flow\n\tassert(!fifo_empty);       // Assert that fifo is not empty at this point\n\t...\nend",
+          "explanation": "Immediate assertion procedural block-এর ঠিক যে লাইনে আছে, execution flow সেখানে পৌঁছালেই simulation event semantics মেনে সাথে সাথে evaluate হয়।"
+        },
+        {
+          "title": "Concurrent assertion using a property",
+          "language": "systemverilog",
+          "code": "// Define a property to specify that an ack should be\n// returned for every grant within 1:4 clocks\nproperty p_ack;\n\t@(posedge clk) gnt ##[1:4] ack;\nendproperty\n\nassert property(p_ack);    // Assert the given property is true always",
+          "explanation": "Concurrent assertion প্রতিটি clock edge-এ sampled values দিয়ে evaluate হয়; এখানে প্রতিবার `gnt` হলে ১ থেকে ৪ সাইকেলের মধ্যে `ack` আশা করা হচ্ছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Steps to Create an Assertion & Complete Example",
+      "summary": "একটি complete assertion তৈরির ৪টি ধাপ: (১) boolean expression তৈরি, (২) sequence তৈরি (optional), (৩) property তৈরি, এবং (৪) property assert করা।",
+      "bullets": [
+        "প্রথম sequence `s_ab` চেক করে `a` high হলে পরের clock-এ `b` high কি না।",
+        "দ্বিতীয় sequence `s_cd` চেক করে `c` high হলে তার ২ clock পর `d` high কি না।",
+        "`p_expr` নিশ্চিত করে `s_ab` শেষ হওয়ার ঠিক ১ cycle পর `s_cd` শুরু হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Complete chained-sequence assertion example",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit a, b, c, d;\n  bit clk;\n  \n  always #10 clk = ~clk;\n\n  // This is just a stimulus to trigger assertions\n  initial begin\n    for (int i = 0; i < 20; i++) begin\n      {a, b, c, d} = $random;\n      $display(\"%0t a=%0d b=%0d c=%0d d=%0d\", $time, a, b, c, d);\n      @(posedge clk);\n    end\n    #10 $finish;\n  end\n\n  // Step 2. Create sequence (optional), else add\n  // boolean expr directly inside a property  \n  sequence s_ab;\n    // Step 1. Create a boolean expression\n    a ##1 b;\n  endsequence\n\n  // Step 2. Create sequence (optional)  \n  sequence s_cd;\n    // Step 1. Create a boolean expression\n    c ##2 d;\n  endsequence\n\n  // Step 3. Create property\n  property p_expr;\n    @(posedge clk) s_ab ##1 s_cd;\n  endproperty\n\n  // Step 4. Assert property\n  assert property (p_expr);\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Jan  8 05:02 2020\nWarning : License for product VCSRuntime_Net(725) will expire within 10 days, on: 17-jan-2020.\n\nIf you would like to temporarily disable this message, set\n the VCS_LIC_EXPIRE_WARNING environment variable to the number of days\nbefore expiration that you want this message to start (the minimum is 0).\n0 a=0 b=1 c=0 d=0\n10 a=0 b=0 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 10ns failed at 10ns\n\tOffending 'a'\n30 a=1 b=0 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 30ns failed at 30ns\n\tOffending 'a'\n50 a=0 b=0 c=1 d=1\n70 a=1 b=1 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 70ns failed at 70ns\n\tOffending 'a'\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 50ns failed at 70ns\n\tOffending 'b'\n90 a=1 b=1 c=0 d=1\n110 a=0 b=1 c=0 d=1\n130 a=0 b=0 c=1 d=0\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 130ns failed at 130ns\n\tOffending 'a'\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 90ns failed at 130ns\n\tOffending 'c'\n150 a=0 b=0 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 150ns failed at 150ns\n\tOffending 'a'\n170 a=1 b=1 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 170ns failed at 170ns\n\tOffending 'a'\n190 a=0 b=1 c=1 d=0\n210 a=1 b=1 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 210ns failed at 210ns\n\tOffending 'a'\n230 a=1 b=1 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 190ns failed at 230ns\n\tOffending 'c'\n250 a=1 b=1 c=0 d=0\n270 a=1 b=0 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 230ns failed at 270ns\n\tOffending 'c'\n290 a=0 b=1 c=1 d=0\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 270ns failed at 290ns\n\tOffending 'b'\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 250ns failed at 290ns\n\tOffending 'c'\n310 a=0 b=1 c=0 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 310ns failed at 310ns\n\tOffending 'a'\n330 a=1 b=0 c=1 d=0\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 330ns failed at 330ns\n\tOffending 'a'\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 290ns failed at 330ns\n\tOffending 'c'\n350 a=0 b=1 c=0 d=1\n370 a=0 b=1 c=1 d=1\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 370ns failed at 370ns\n\tOffending 'a'\n\"testbench.sv\", 28: tb.unnamed$$_3: started at 390ns failed at 390ns\n\tOffending 'a'\n$finish called from file \"testbench.sv\", line 13.\n$finish at simulation time                  400\n           V C S   S i m u l a t i o n   R e p o r t",
+          "explanation": "প্রতিটি clock edge-এ `s_ab`-এর একটি নতুন attempt শুরু হয়, তাই একসাথে একাধিক overlapping instance চলে। `Offending 'a'` মানে `s_ab` শুরুই হতে পারেনি, `Offending 'b'` মানে `s_ab`-এর দ্বিতীয় অংশ fail করেছে, আর `Offending 'c'` মানে `s_ab` pass হলেও পরের সাইকেলে `s_cd`-এর শুরুটাই fail করেছে।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check",
+        "content": "`s_ab` যদি cycle `N`-এ সফলভাবে শেষ হয়, তবে `p_expr` কোন cycle-এ `s_cd` শুরু হওয়ার আশা করে? — Cycle **`N+1`**-এ; কারণ `s_ab ##1 s_cd` ঠিক ১ clock cycle পরের শর্ত বোঝায়।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Two-Sequence Handshake",
+      "summary": "একই `s_ab ##1 s_cd` প্যাটার্ন বাস্তব `req -> busy -> done` handshake যাচাইয়ে ব্যবহার করার উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Chained handshake property",
+          "language": "systemverilog",
+          "code": "sequence s_req_busy;\n  req ##1 busy;\nendsequence\n\nsequence s_start_done;\n  busy ##3 done;\nendsequence\n\nproperty p_handshake;\n  @(posedge clk) s_req_busy ##1 s_start_done;\nendproperty\n\nassert property (p_handshake);",
+          "explanation": "`req` high হলে ঠিক ১ clock পর `busy` high হতে হবে, এবং তার ১ clock পরের cycle-এ `busy` ধরে রেখে ঠিক ৩ clock পর `done` high হতে হবে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Declarative property-র বদলে procedural checker লেখা**: বেশি property যোগ হলে `always` ব্লকের কোড জটিল ও কঠিনভাবে maintainable হয়ে পড়ে।",
+    "**`assert` আর `assume` গুলিয়ে ফেলা**: `assert` property যাচাই করে, আর `assume` formal tool-কে input constraint হিসেবে তা মেনে নিতে বলে।",
+    "**Simulation-এ `restrict` কাজ করবে আশা করা**: `restrict` কেবল formal verification-এর জন্য; simulator এটি সম্পূর্ণ ignore করে।",
+    "**Sequence বা property-তে clocking event বাদ দেওয়া**: Clocking event ছাড়া expression কখন sample ও evaluate হবে তা নির্ধারিত থাকে না।"
+  ],
+  "interviewNotes": [
+    "চার ধরনের assertion statement কী কী? — `assert` (simulation check), `assume` (formal input constraint), `cover` (functional coverage), `restrict` (formal state-space constraint, simulation-এ ignored)।",
+    "একটি design property কোন দুই উপায়ে violate হতে পারে? — প্রত্যাশিত আচরণ সময়মতো না ঘটলে এবং নিষিদ্ধ ঘটনা ঘটলে।",
+    "Chained sequence failure লগে `Offending 'a'`, `'b'`, `'c'` কী নির্দেশ করে? — ঠিক কোন ধাপের boolean শর্তটি ভেঙেছে তা দেখায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying the command-processing pipeline of a small SoC bus controller (`cmd_if` with signals like `clk`, `cmd_valid`, `grant`, `busy`, `resp_valid`, and `illegal_op`). Instead of maintaining tangled procedural checkers, your team wants modular declarative SVA checks that can run cleanly in both simulation and formal bring-up.",
+    "tasks": [
+      "Structure the multi-stage command handshake check by decomposing it into smaller named sequence blocks combined into a clocked property, covering both expected-response timing and a forbidden condition.",
+      "Assign the appropriate assertion statement types for verifying behavior in simulation, collecting coverage on handshake completion, constraining formal input stimulus, and restricting formal exploration—and explain which ones simulators ignore.",
+      "Ensure overlapping protocol attempts can run concurrently across consecutive clock cycles and trace how failure diagnostics pinpoint the exact broken stage of a chained sequence.",
+      "Justify why a missing clocking event prevents asserting a property and why declarative assertions scale better than equivalent procedural checker blocks."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Assertions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

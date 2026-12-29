@@ -1,0 +1,231 @@
+{
+  "id": "systemverilog-constraints",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Constraints",
+  "summary": "SystemVerilog **constraints** হলো class-এর ভেতরে লেখা declarative rules, যা random variable-গুলোর বৈধ (legal) মানের সীমা নির্ধারণ করে। Simulator-এর built-in solver সব active constraint একসাথে মেনে বাস্তবসম্মত stimulus তৈরি করে—এটাই modern constrained-random verification (যেমন UVM)-এর মূল ভিত্তি।",
+  "difficulty": "basic",
+  "tags": ["constraints", "rand", "randc", "randomize", "inside", "dist", "implication", "constraint-mode", "inline-constraint", "crv"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "`rand` ছাড়া কোনো variable-কে `randomize()` সম্পূর্ণ উপেক্ষা করে; আর `randc` কোনো মান repeat হওয়ার আগে সব সম্ভব মান একবার করে cycle করে।",
+    "একটি `constraint` block-এর ভেতরে একাধিক expression থাকলে সেগুলো **logical AND** হিসেবে বিবেচিত হয়—সবগুলো একসাথে সত্য হতে হয়।",
+    "`randomize()` সফল হলে `1` এবং ব্যর্থ হলে `0` রিটার্ন করে; সবসময় `assert(pkt.randomize())` বা explicit check দিয়ে return value যাচাই করা উচিত।",
+    "`dist`-এ `:=` প্রতিটি মানকে আলাদাভাবে পূর্ণ weight দেয়, আর `:/` পুরো range জুড়ে weight সমানভাবে ভাগ করে দেয়।",
+    "`constraint_mode(0/1)` দিয়ে runtime-এ named constraint চালু/বন্ধ করা যায়, আর `randomize() with { ... }` দিয়ে শুধুমাত্র ওই এক call-এর জন্য অতিরিক্ত inline constraint যোগ করা যায়।"
+  ],
+  "usage": "Complex SoC ও IP verification-এ coverage-driven constrained-random stimulus তৈরিতে constraints ব্যবহৃত হয়। UVM-এর transaction ও sequence architecture প্রায় পুরোটাই এই প্যাটার্নের ওপর দাঁড়িয়ে আছে।",
+  "sections": [
+    {
+      "heading": "Direct Tests vs Randomized Tests",
+      "summary": "Direct test-এ প্রতিটি signal-এর মান হাতে লিখে দেওয়া হয়, যা নির্দিষ্ট known bug চেক করার জন্য দ্রুত হলেও বড় design-এ scale করে না। Randomized test-এ simulator বিভিন্ন seed ব্যবহার করে স্বয়ংক্রিয়ভাবে stimulus তৈরি করে এবং বহু corner case খুঁজে বের করে।",
+      "codeExamples": [
+        {
+          "title": "Direct test: manually driving a transaction",
+          "language": "systemverilog",
+          "code": "// Direct test: manually drive a specific transaction\npkt.addr = 8'h10;\npkt.data = 8'hAB;\npkt.cmd  = WRITE;",
+          "explanation": "প্রতিটি field সরাসরি হাতে নির্ধারণ করা হয়েছে—known scenario-এর জন্য সহজ হলেও সব valid combination কভার করা বাস্তবসম্মত নয়।"
+        },
+        {
+          "title": "Randomized test: solver-driven generation",
+          "language": "systemverilog",
+          "code": "// Randomized test: let the solver pick the values\nassert(pkt.randomize());",
+          "explanation": "`randomize()` simulator solver-কে দিয়ে legal মান তৈরি করায়। শুধুমাত্র unconstrained randomization noise তৈরি করে, তাই বাস্তবসম্মত input পেতে constraints যোগ করা জরুরি।"
+        }
+      ]
+    },
+    {
+      "heading": "What Is a Constraint?",
+      "summary": "Constraint এক বা একাধিক random variable-এর valid মানের space সংকুচিত করে। এটি class-এর ভেতরে variable-গুলোর পাশেই লেখা হয় এবং solver সব active constraint একসাথে পূরণ করে।",
+      "bullets": [
+        "**`rand` keyword**: solver-কে জানায় variable-টি randomization-এর জন্য candidate।",
+        "**`constraint` block**: একটি label-সহ (যেমন `addr_range`) expression, যা অবশ্যই true হতে হবে।",
+        "**`inside` operator**: `8'h00 : 8'h7F` মোট 128টি মান (0–127), অর্থাৎ 8-bit space-এর (256টি মান) ঠিক নিচের অর্ধেক।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Basic Packet class with inside constraint",
+          "language": "systemverilog",
+          "code": "class Packet;\n    rand bit [7:0] addr;\n    rand bit [7:0] data;\n\n    constraint addr_range { addr inside {[8'h00 : 8'h7F]}; }\nendclass",
+          "explanation": "`addr` ও `data` দুটোই `rand` হিসেবে চিহ্নিত, তবে `addr_range` শুধু `addr`-কে `8'h00` থেকে `8'h7F`-এর মধ্যে সীমাবদ্ধ রাখে।"
+        }
+      ]
+    },
+    {
+      "heading": "The rand and randc Keywords",
+      "summary": "`rand` প্রতিবার স্বাধীনভাবে uniform random মান দেয় (পরপর একই মান আসতে পারে)। `randc` তাসের প্যাকেট থেকে replacement ছাড়া কার্ড তোলার মতো সব সম্ভব মান একবার করে দেওয়ার আগে কোনো মান repeat করে না।",
+      "codeExamples": [
+        {
+          "title": "rand — uniform random",
+          "language": "systemverilog",
+          "code": "rand bit [3:0] opcode;   // any value 0-15, independently each time",
+          "explanation": "প্রতিটি `randomize()` call স্বাধীনভাবে 0–15 থেকে যেকোনো মান বেছে নিতে পারে।"
+        },
+        {
+          "title": "randc — random cyclic",
+          "language": "systemverilog",
+          "code": "randc bit [3:0] opcode;  // cycles through 0-15 before repeating",
+          "explanation": "Register address space-এর মতো জায়গায় যেখানে প্রতিটি মান নিশ্চিতভাবে hit করা দরকার, সেখানে `randc` খুবই কার্যকর।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একটি `randc bit [3:0] opcode` প্রথম চার call-এ `0, 5, 12, 3` তৈরি করলে পঞ্চম call-এ কি আবার `5` আসতে পারে? — **না**। বাকি সব 12টি মান (মোট 16টির সবকটি) একবার করে না আসা পর্যন্ত `5` আবার আসতে পারবে না।"
+      }
+    },
+    {
+      "heading": "Writing a Constraint Block",
+      "summary": "একটি constraint block-এর ভেতরে একাধিক expression থাকলে সবগুলো logical AND হিসেবে কাজ করে। আলাদা আলাদা named block ব্যবহার করলে runtime-এ enable/disable ও subclass-এ override করা সহজ হয়।",
+      "codeExamples": [
+        {
+          "title": "Multiple constraint blocks in BusTransaction",
+          "language": "systemverilog",
+          "code": "class BusTransaction;\n    rand bit [7:0]  addr;\n    rand bit [31:0] data;\n    rand bit [1:0]  burst_len;\n\n    // addr must be 4-byte aligned\n    constraint align_addr { addr[1:0] == 2'b00; }\n\n    // burst_len between 1 and 3\n    constraint valid_burst { burst_len >= 1; burst_len <= 4; }\nendclass",
+          "explanation": "`align_addr` ঠিকানাটি 4-byte aligned রাখে। লক্ষণীয় যে `burst_len` মাত্র 2-bit হওয়ায় এর সর্বোচ্চ মান 3—তাই `burst_len <= 4` শর্তটি redundant; আসল সীমা শুধু `burst_len >= 1`।"
+        }
+      ]
+    },
+    {
+      "heading": "Calling randomize()",
+      "summary": "`randomize()` কল করলে solver নতুন মান তৈরি করে এবং সফল হলে `1`, ব্যর্থ হলে `0` রিটার্ন করে। Return value চেক না করলে solver fail হওয়ার পরও পুরোনো (stale) data নিয়ে চুপচাপ simulation চলতে থাকে।",
+      "codeExamples": [
+        {
+          "title": "Checking randomize() return value with assert",
+          "language": "systemverilog",
+          "code": "Packet pkt = new();\n\n// Correct: assert will trigger a fatal if randomize fails\nassert(pkt.randomize()) else $fatal(1, \"Randomization failed!\");",
+          "explanation": "কোনো conflict বা over-specification হলে `$fatal` দিয়ে সাথে সাথে error ধরা পড়ে।"
+        },
+        {
+          "title": "Contradictory constraint causing solver failure",
+          "language": "systemverilog",
+          "code": "constraint impossible { addr > 8'hFF; }  // addr is 8-bit, can never exceed 0xFF",
+          "explanation": "8-bit `addr` কখনোই `8'hFF`-এর বড় হতে পারে না, তাই solver সরাসরি ব্যর্থ হয়ে `0` রিটার্ন করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Constraint Expressions: Relational & inside",
+      "summary": "Relational operator (`<`, `<=`, `>=`) দিয়ে সরাসরি সীমা এবং `inside` দিয়ে নির্দিষ্ট value set বা inclusive range নির্ধারণ করা যায়। `!` দিয়ে `inside` উল্টে দিয়ে নির্দিষ্ট মান বাদ দেওয়া যায়।",
+      "codeExamples": [
+        {
+          "title": "Relational constraints",
+          "language": "systemverilog",
+          "code": "constraint c1 { data < 32'h1000; }\nconstraint c2 { addr >= 8'h10; addr <= 8'hF0; }",
+          "explanation": "`c1` ও `c2` সাধারণ relational comparison দিয়ে `data` ও `addr`-এর সীমা ঠিক করে।"
+        },
+        {
+          "title": "inside and negated inside constraints",
+          "language": "systemverilog",
+          "code": "constraint c3 { opcode inside {READ, WRITE, IDLE}; }\nconstraint c4 { size inside {[4:64]}; }\nconstraint c5 { !(opcode inside {RESERVED_1, RESERVED_2}); }",
+          "explanation": "`c3` নির্দিষ্ট set, `c4` inclusive range `[4:64]`, এবং `c5` reserved opcode-গুলো বাদ দেওয়ার জন্য `!` ব্যবহার করেছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Weighted Distributions With dist",
+      "summary": "`dist` operator দিয়ে বিভিন্ন মানের probability weight নিয়ন্ত্রণ করা হয়। `:=` প্রতিটি মানকে আলাদাভাবে পূর্ণ weight দেয়, আর `:/` একটি range-এর মধ্যে weight-টিকে সমানভাবে ভাগ করে।",
+      "codeExamples": [
+        {
+          "title": "Simple per-value weights with :=",
+          "language": "systemverilog",
+          "code": "constraint cmd_dist {\n    cmd dist { READ := 70, WRITE := 30 };\n}",
+          "explanation": "এখানে `READ` প্রায় 70% এবং `WRITE` প্রায় 30% সময় তৈরি হবে।"
+        },
+        {
+          "title": "Comparing :/ on a range vs := on a value",
+          "language": "systemverilog",
+          "code": "// Values 0-7 SHARE a total weight of 10; value 8 gets 50 all to itself\nconstraint priority_dist {\n    priority dist { [0:7] :/ 10, 8 := 50 };\n}",
+          "explanation": "`:/` থাকায় 0–7 এর ৮টি মান `10/8 = 1.25` করে weight পায়, আর `8` একাই পায় `50` (মোট weight `60`-এর মধ্যে ~83%)। ফলে `8` মানটি 0–7 এর যেকোনো একটি মানের চেয়ে প্রায় 40 গুণ বেশি সম্ভাব্য।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "যদি `[0:7] :/ 10` বদলে `[0:7] := 10` লেখা হয়, তবে `8` কি তখনো ৪০ গুণ বেশি আসবে? — **না**। তখন 0–7 এর প্রতিটি মানই আলাদাভাবে `10` weight পাবে, ফলে অনুপাত হবে `50:10` অর্থাৎ মাত্র **5 গুণ**।"
+      }
+    },
+    {
+      "heading": "Implication Constraints (->)",
+      "summary": "একটি শর্ত সত্য হলে তবেই অন্য constraint প্রযোজ্য হবে—এমন সম্পর্ক প্রকাশে `->` ব্যবহার করা হয়। বামপাশের শর্ত মিথ্যা হলে ডানপাশের constraint-টি আর প্রযোজ্য হয় না।",
+      "codeExamples": [
+        {
+          "title": "Conditional constraint with ->",
+          "language": "systemverilog",
+          "code": "constraint read_no_data {\n    (cmd == READ) -> (data == 0);\n}",
+          "explanation": "`cmd` যখন `READ`, কেবল তখনই `data` অবশ্যই `0` হবে; অন্য যেকোনো `cmd`-এর ক্ষেত্রে `data` এই constraint দ্বারা সীমাবদ্ধ নয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Enabling/Disabling & Inline Constraints",
+      "summary": "একই transaction class বিভিন্ন test-এ পুনর্ব্যবহার করতে `constraint_mode()` দিয়ে নির্দিষ্ট constraint runtime-এ চালু বা বন্ধ করা যায়। আর class না বদলে এককালীন অতিরিক্ত শর্ত যোগ করতে `randomize() with { ... }` ব্যবহৃত হয়।",
+      "codeExamples": [
+        {
+          "title": "Runtime control with constraint_mode()",
+          "language": "systemverilog",
+          "code": "pkt.addr_range.constraint_mode(0);  // disable\npkt.addr_range.constraint_mode(1);  // re-enable",
+          "explanation": "প্রতিটি test-এর জন্য নতুন subclass না বানিয়ে প্রয়োজনমতো constraint বন্ধ/চালু করা যায়।"
+        },
+        {
+          "title": "One-off inline constraint",
+          "language": "systemverilog",
+          "code": "assert(pkt.randomize() with { addr == 8'hFF; });",
+          "explanation": "Inline constraint-টি শুধুমাত্র ওই একটি `randomize()` call-এর জন্য class-এর সব বিদ্যমান constraint-এর পাশাপাশি যুক্ত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Combining dist and Implication",
+      "summary": "বাস্তব protocol transaction-এ প্রায়ই weighted distribution এবং conditional implication একসাথে ব্যবহার করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Frame class combining dist and ->",
+          "language": "systemverilog",
+          "code": "class Frame;\n  rand bit [2:0] kind;\n  rand bit [7:0] len;\n\n  constraint c_kind_dist {\n    kind dist { 0 := 60, 1 := 30, 2 := 10 };\n  }\n\n  constraint c_idle_len {\n    (kind == 2) -> (len == 0);\n  }\nendclass",
+          "explanation": "তিনটি আলাদা outcome হওয়ায় `:=` ব্যবহার করা হয়েছে (DATA 60%, CTRL 30%, IDLE 10%)। আর `kind` যখন IDLE (`2`), তখন `len` বাধ্যতামূলকভাবে `0` থাকে; DATA বা CTRL-এ `len` মুক্ত।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Direct Tests vs Randomized Tests & rand vs randc",
+    "headers": ["Feature", "rand", "randc"],
+    "rows": [
+      ["Distribution", "প্রতিবার স্বাধীনভাবে uniform random", "Cyclic — সব মান শেষ না হওয়া পর্যন্ত repeat হয় না"],
+      ["Repeat behavior", "পরপর একই মান আসতে পারে", "একটি cycle-এ সব মান ঠিক একবার আসে"],
+      ["Best use case", "সাধারণ stimulus ও corner-case hunting", "Register address বা ছোট ID space-এ নিশ্চিত পূর্ণ coverage"]
+    ]
+  },
+  "commonMistakes": [
+    "**Variable-এ `rand` বা `randc` না দেওয়া**: কোনো error বা warning ছাড়াই `randomize()` সেই variable-টিকে উপেক্ষা করে, ফলে মান কখনোই পরিবর্তিত হয় না।",
+    "**Type-এর সাথে redundant constraint লেখা**: 2-bit `burst_len`-এ `burst_len <= 4` লিখলে compile error হয় না, কিন্তু comment-এর intent ও প্রকৃত আচরণে বিভ্রান্তি তৈরি হয়।",
+    "**`randomize()`-এর return value ignore করা**: Solve ব্যর্থ হলে variable-এ আগের stale মান থেকে যায়, যা চুপচাপ ভুল stimulus চালায়।",
+    "**`dist`-এ `:=` এবং `:/` গুলিয়ে ফেলা**: Range-এ `:/` weight ভাগ করে দেয় আর `:=` প্রতিটি মানকে আলাদাভাবে পূর্ণ weight দেয়—ভুল operator দিলে probability distribution নাটকীয়ভাবে বদলে যায়।"
+  ],
+  "interviewNotes": [
+    "Unconstrained randomization-এর চেয়ে constrained-random verification কেন বেশি কার্যকর? — কারণ unconstrained input বেশিরভাগ simulation সময় invalid বা uninteresting state-এ নষ্ট করে; constraints legal ও meaningful corner case-এ focus করে।",
+    "`priority dist { [0:7] :/ 10, 8 := 50 }` আর `priority dist { [0:7] := 10, 8 := 50 }`-এর মধ্যে পার্থক্য কী? — প্রথমটিতে 0–7 প্রতিটি `1.25` weight পায় (`8` ~40x বেশি), দ্বিতীয়টিতে প্রতিটি `10` weight পায় (`8` মাত্র 5x বেশি)।",
+    "`randomize()` ব্যর্থ হলে variable-গুলোর মান কী হয়? — নতুন কোনো মান বসে না; আগের (stale) মানই থেকে যায় এবং method-টি `0` রিটার্ন করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a constrained-random verification stimulus generator for a small memory-mapped bus controller. Define a reusable `BusCmd` transaction class (with essential fields like `cmd`, `addr`, `data`, `burst_len`, and `priority`) to exercise realistic bus traffic instead of hand-crafted directed vectors.",
+    "tasks": [
+      "Choose the right randomization qualifiers so one field explores values uniformly while another cycles through its entire legal space without early repeats, and verify what happens to any unqualified field during randomization.",
+      "Restrict `addr` to aligned valid regions while excluding reserved codes using relational and membership rules, and ensure no bound is silently redundant with its field width.",
+      "Apply a biased command distribution alongside a range-weighted priority distribution, checking how switching the range weight operator drastically alters selection odds.",
+      "Add a conditional rule tying payload validity to command type, and test both an on-the-fly one-off restriction and runtime toggling of an existing rule without modifying the class.",
+      "Demonstrate safe handling of randomization failures when introducing an intentionally impossible rule so stale values never slip through silently."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

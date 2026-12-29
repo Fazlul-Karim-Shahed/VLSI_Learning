@@ -1,0 +1,147 @@
+{
+  "id": "assertions-past-sampled-changed",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "Assertions $past, $sampled, $changed",
+  "summary": "`$rose`, `$fell`, `$stable`-এর পাশাপাশি আরও তিনটি গুরুত্বপূর্ণ sampled-value system function আছে: **`$past`** (পূর্ববর্তী ১ বা N cycle আগের মান পড়তে), **`$sampled`** (procedural code থেকে assertion-visible preponed মান পড়তে), এবং **`$changed`** (`$stable`-এর ঠিক বিপরীত—মান বদলেছে কি না দেখতে)।",
+  "difficulty": "intermediate",
+  "tags": ["past", "sampled", "changed", "stable", "pipeline", "gating", "preponed region"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "`$past(expr)` default-ভাবে ঠিক **১ clock tick আগের** মান রিটার্ন করে; দ্বিতীয় argument `N` দিলে `N` cycle আগের মান দেয়।",
+    "তৃতীয় optional **gating argument** দিলে (`$past(expr, N, gate)`) `N` absolute cycle নয়—বরং `gate` সত্য ছিল এমন `N`-তম সাম্প্রতিক cycle-এর মান রিটার্ন করে।",
+    "প্রথম clock edge-এ কোনো আগের tick না থাকলে `$past` expression-এর **default sampled value** রিটার্ন করে (`0` for 2-state, `X` for 4-state)।",
+    "`$sampled(expr)` ordinary procedural code (যেমন `$display`)-এ assertion-এর দেখা preponed-region মান দেয়।",
+    "`$changed(expr)` হলো **`$stable(expr)`-এর exact logical complement** (`$changed(x) == !$stable(x)`)।"
+  ],
+  "usage": "Multi-stage pipeline register-এ off-by-one delay bug ধরতে `$past` মানদণ্ড হিসেবে ব্যবহৃত হয়। আর কোনো signal পরিবর্তন হয়েছে কি না তা সহজে লিখতে `$changed` এবং debug log-এ assertion-এর আসল দেখা মান মেলাতে `$sampled` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "$past: Reaching Back One or More Cycles",
+      "summary": "একটি registered output তার input-এর আগের cycle-এর মান ঠিকমতো ধরে রেখেছে কি না তা যাচাইয়ের সবচেয়ে সাধারণ উপায় হলো `$past`।",
+      "bullets": [
+        "`in` যদি পরপর চার cycle-এ `5, 7, 2, 9` হয়, তবে সঠিক 1-cycle pipeline register দ্বিতীয় cycle থেকে `out` দেয় `5, 7, 2` এবং `out == $past(in)` প্রতিবার pass করে।",
+        "যদি design-এ off-by-one bug থাকে (2-cycle delay), তবে `7` আসার কথা থাকলেও `out`-এ `5` থাকে—assertion সাথে সাথে failure ধরে ফেলে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "1-cycle pipeline register check",
+          "language": "systemverilog",
+          "code": "// Checks that out correctly holds whatever in was one cycle earlier -\n// a straightforward 1-cycle pipeline register check\nassert property (@(posedge clk) out == $past(in));",
+          "explanation": "প্রতিটি clock edge-এ বর্তমান `out` মান ১ cycle আগের `in` মানের সমান কি না তা চেক করছে।"
+        },
+        {
+          "title": "Looking back more than one cycle",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) out2 == $past(in, 2));   // 2-cycle pipeline stage",
+          "explanation": "দ্বিতীয় argument `2` দিয়ে ঠিক ২ cycle আগের `in` মানের সাথে `out2` মিলিয়ে দেখা হচ্ছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Simulation-এর প্রথম clock edge-এ `$past(in)` কী রিটার্ন করে? — Expression-টির **default sampled value** (2-state variable-এ `0`, 4-state variable-এ `X`)। তাই এটি undefined নয়, তবে বাস্তব কোনো driven মানের সাথে তুলনা না হওয়ায় অর্থবহ নাও হতে পারে।"
+      }
+    },
+    {
+      "heading": "$past With a Gating Argument",
+      "summary": "কোনো register যদি কেবল `enable` high হলেই update হয়, তবে `$past`-এর তৃতীয় gating argument দিলে inactive cycle-গুলো বাদ পড়ে।",
+      "codeExamples": [
+        {
+          "title": "Gated $past checking the most recent enabled cycle",
+          "language": "systemverilog",
+          "code": "// Compares captured against data's value from the most recent cycle\n// where enable was actually high - not just literally 1 cycle ago\nassert property (@(posedge clk) captured == $past(data, 1, enable));",
+          "explanation": "এখানে `$past(data, 1, enable)` ঠিক ১ absolute cycle আগে নয়, বরং `enable` সত্য ছিল এমন সবচেয়ে সাম্প্রতিক cycle-এ `data`-র মান কী ছিল তা ফিরিয়ে দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "$sampled: Reading the Assertion-Visible Value",
+      "summary": "Procedural code-এ সরাসরি signal পড়লে তা preponed region-এর মানের চেয়ে আলাদা হয়ে যেতে পারে; `$sampled(expr)` ব্যবহার করলে assertion যে মান দেখেছে ঠিক সেই মানই পাওয়া যায়।",
+      "codeExamples": [
+        {
+          "title": "Printing the preponed-region value with $sampled",
+          "language": "systemverilog",
+          "code": "if (some_condition)\n  $display (\"Value seen by the assertion: %0d\", $sampled(data));",
+          "explanation": "`$display` সাধারণ procedural statement হলেও `$sampled(data)` নিশ্চিত করে যে ঠিক assertion-এর sampled মানটিই প্রিন্ট হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "$changed: The Opposite of $stable",
+      "summary": "পূর্ববর্তী sampled মানের থেকে বর্তমান মান ভিন্ন হলে `$changed(expr)` সত্য হয়—প্রথম sample সহ প্রতিটি clock-এ এটি `$stable`-এর ঠিক বিপরীত ফল দেয়।",
+      "table": {
+        "headers": ["Time (ns)", "a", "$stable(a)", "$changed(a)"],
+        "rows": [
+          ["10", "0", "PASS", "FAIL"],
+          ["30", "1", "FAIL", "PASS"],
+          ["50", "1", "PASS", "FAIL"],
+          ["70", "1", "PASS", "FAIL"],
+          ["90", "1", "PASS", "FAIL"],
+          ["110", "1", "PASS", "FAIL"],
+          ["130", "1", "PASS", "FAIL"],
+          ["150", "0", "FAIL", "PASS"],
+          ["170", "1", "FAIL", "PASS"],
+          ["190", "1", "PASS", "FAIL"]
+        ]
+      },
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check",
+        "content": "`assert property (@(posedge clk) !$changed(config_reg));` আর `assert property (@(posedge clk) $stable(config_reg));` কি একই জিনিস চেক করে? — হ্যাঁ, দুটোই logically identical; যেটি পড়তে সহজ সেটিই বেছে নিন।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: 3-Stage Pipeline Check",
+      "summary": "দ্বিতীয় argument বাড়িয়ে যেকোনো গভীরতার pipeline datapath যাচাই করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Checking a 3-cycle pipeline delay",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) stage3_out == $past(data_in, 3));",
+          "explanation": "ঠিক ৩ cycle আগের `data_in` মানের সাথে `stage3_out` মিলছে কি না তা যাচাই করছে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Sampled-Value System Functions Comparison",
+    "headers": ["Function", "What It Returns / Checks", "First Edge Behavior"],
+    "rows": [
+      ["`$past(expr [, N [, gate]])`", "`N` cycle (বা `N` qualifying gated cycle) আগের মান", "Default sampled value (`0` / `X`)"],
+      ["`$sampled(expr)`", "Procedural code থেকে preponed-region মান", "Current preponed sampled value"],
+      ["`$changed(expr)`", "মান আগের sample থেকে বদলেছে কি না", "Default sampled value-এর সাথে তুলনা"],
+      ["`$stable(expr)`", "মান আগের sample-এর সমান আছে কি না (`!$changed`)", "Default sampled value-এর সাথে তুলনা"]
+    ]
+  },
+  "commonMistakes": [
+    "**প্রথম clock edge-এ `$past` কিছুই রিটার্ন করে না মনে করা**: আসলে এটি default sampled value (`0` বা `X`) রিটার্ন করে—যা well-defined হলেও বাস্তব registered data নাও হতে পারে।",
+    "**Gating argument থাকলেও `$past(x, N, gate)`-কে N absolute cycle মনে করা**: Gating থাকলে এটি `gate` সত্য ছিল এমন `N`-তম সাম্প্রতিক cycle-এ ফিরে যায়।",
+    "**Procedural debug log-এ `$sampled` বাদ দিয়ে live signal পড়া**: এতে assertion যা evaluate করেছে তার চেয়ে পরিবর্তিত মান প্রিন্ট হতে পারে।",
+    "**`$changed` আর `!$stable`-কে আলাদা check ভেবে দুটোই লেখা**: দুটোই একই শর্ত; তাই redundant assertion তৈরি হয়।"
+  ],
+  "interviewNotes": [
+    "`$past(data, 1, enable)` কী করে? — ঠিক ১ cycle আগে নয়, `enable` high ছিল এমন সবচেয়ে সাম্প্রতিক cycle-এর `data` মান ফেরত দেয়।",
+    "কোনো 4-state signal-এর প্রথম clock edge-এ `$past` কী রিটার্ন করে? — `X` (আর 2-state signal-এ `0`)।",
+    "Assertion failure debug করার সময় `$display`-তে signal-এর সঠিক assertion-visible মান কীভাবে প্রিন্ট করবেন? — `$sampled(signal)` ব্যবহার করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying a multi-stage datapath (`pipe_if` with `clk`, `data_in`, `enable`, `captured`, `stage3_out`, and `config_reg`) where engineers recently introduced an off-by-one latency bug and debug logs keep disagreeing with assertion failure messages.",
+    "tasks": [
+      "Write assertions verifying single-cycle, multi-cycle pipeline latency, and a conditionally updated register that must only track the most recent qualifying enabled sample rather than absolute cycle history.",
+      "Add a procedural diagnostic check that guarantees the printed signal value matches the exact preponed-region value seen by the assertions.",
+      "Express a configuration-register immutability check and explain why writing both change-negation and stability checks for it is redundant.",
+      "Describe what the history lookup function returns on the very first clock edge for both 2-state and 4-state signals and how gating changes the lookback semantics."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Assertions $past, $sampled, $changed - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/assertions-past-sampled-changed",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

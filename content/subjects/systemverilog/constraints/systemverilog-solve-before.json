@@ -1,0 +1,132 @@
+{
+  "id": "systemverilog-solve-before",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog solve before",
+  "summary": "Default-এ SystemVerilog constraint solver প্রতিটি variable-এর জন্য আলাদাভাবে নয়, বরং **পুরো joint solution space**-জুড়ে সমান (uniform) probability দেয়। **`solve...before`** ব্যবহার করে solver-কে একটি variable আগে সমাধান করার নির্দেশ দেওয়া যায়, যাতে নির্দিষ্ট corner case-এর probability বাড়ানো যায়—তবে এটি কোনো legal combination বদলায় না।",
+  "difficulty": "advanced",
+  "tags": ["solve-before", "probability", "distribution", "randc", "corner-case", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 11,
+  "keyRules": [
+    "Default-এ solver সব valid `(var1, var2, ...)` combination-কে সমান probability দেয়—একটি variable-কে আলাদাভাবে uniform করে না।",
+    "`solve a before b;` প্রথমে `a`-কে স্বাধীনভাবে solve করে এবং তারপর সেই মান অনুযায়ী `b` সমাধান করে।",
+    "`solve...before` কেবল **probability weighting** পরিবর্তন করে; কোনো illegal combination তৈরি করে না বা legal combination বাদ দেয় না।",
+    "**`randc`** variable `solve...before`-এ ব্যবহার করা যায় না, কারণ এটি সবসময় আগেই সমাধান হয়।",
+    "Variables **integral** type হতে হবে এবং ordering-এ কোনো **circular dependency** (যেমন `solve a before b` + `solve b before a`) থাকা যাবে না।"
+  ],
+  "usage": "Error-injection বা দুর্লভ corner case (যেমন `a=1`) যদি অনেকগুলো normal combination (`a=0`)-এর ভিড়ে হারিয়ে যায়, তবে তার hit rate বাড়াতে `solve...before` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Single Variable Uniform Distribution",
+      "summary": "কোনো আন্তঃসম্পর্ক না থাকলে একটি single variable-এর প্রতিটি legal value সমান probability পায় এবং আগের randomization পরেরটিকে প্রভাবিত করে না।",
+      "codeExamples": [
+        {
+          "title": "3-bit random variable with 8 equally likely values",
+          "language": "systemverilog",
+          "code": "class ABC;\n\trand bit [2:0]  b;\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tABC abc = new;\n\t\tfor (int i = 0; i < 10; i++) begin\n\t\t\tabc.randomize();\n\t\t\t$display (\"b=%0d\", abc.b);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nb=7\nb=7\nb=2\nb=1\nb=6\nb=4\nb=2\nb=4\nb=0\nb=1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "মান repeat হওয়া স্বাভাবিক, কারণ প্রতিটি `randomize()` কল স্বাধীন এবং `0..7`-এর যেকোনো মানের সম্ভাবনা সমান।"
+        }
+      ]
+    },
+    {
+      "heading": "Without solve...before",
+      "summary": "দুটি variable-এর ওপর constraint থাকলে সব valid pair সমান probability পায়; ফলে কম combination-যুক্ত মানটি অপ্রত্যাশিতভাবে বিরল হয়ে যায়।",
+      "table": {
+        "headers": ["a", "b", "Probability"],
+        "rows": [
+          ["`0`", "`0`", "1/5 (20%)"],
+          ["`0`", "`1`", "1/5 (20%)"],
+          ["`0`", "`2`", "1/5 (20%)"],
+          ["`0`", "`3`", "1/5 (20%)"],
+          ["`1`", "`3`", "1/5 (20%)"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Implication constraint without solve...before",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand  bit\t\t\ta;\n  rand  bit [1:0] \tb;\n  \n  constraint c_ab { a -> b == 3'h3; }\nendclass\n\nmodule tb;\n  initial begin\n    ABC abc = new;\n    for (int i = 0; i < 8; i++) begin\n      abc.randomize();\n      $display (\"a=%0d b=%0d\", abc.a, abc.b);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\na=0 b=0\na=0 b=1\na=0 b=0\na=0 b=1\na=0 b=2\na=1 b=3\na=0 b=3\na=0 b=3\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`a=0`-এর জন্য `4`টি ও `a=1`-এর জন্য `1`টি—মোট `5`টি valid pair। সব pair সমান সম্ভাবনাময় বলে `P(a=1) = 1/5 (20%)`, `50%` নয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "যদি `b` **3-bit** হয় এবং `a -> b == 7` থাকে, তবে মোট valid pair হবে `8 + 1 = 9`টি; ফলে `P(a=1)` আরও কমে **1/9 (~11.1%)** হবে।"
+      }
+    },
+    {
+      "heading": "With solve...before",
+      "summary": "`solve a before b;` লিখলে `a` আগে 50/50 split পায় এবং তারপর `b` সমাধান হয়।",
+      "table": {
+        "headers": ["a", "b", "Probability"],
+        "rows": [
+          ["`0`", "`0`", "1/2 × 1/4 = 1/8 (12.5%)"],
+          ["`0`", "`1`", "1/2 × 1/4 = 1/8 (12.5%)"],
+          ["`0`", "`2`", "1/2 × 1/4 = 1/8 (12.5%)"],
+          ["`0`", "`3`", "1/2 × 1/4 = 1/8 (12.5%)"],
+          ["`1`", "`3`", "1/2 (50%)"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Ordering solver with solve a before b",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand  bit\t\t\ta;\n  rand  bit [1:0] \tb;\n  \n  constraint c_ab { a -> b == 3'h3;\n\n  \t\t\t\t  // Tells the solver that \"a\" has\n  \t\t\t\t  // to be solved before attempting \"b\"\n  \t\t\t\t  // Hence value of \"a\" determines value\n  \t\t\t\t  // of \"b\" here\n                  \tsolve a before b;\n                  }\nendclass\n\nmodule tb;\n  initial begin\n    ABC abc = new;\n    for (int i = 0; i < 8; i++) begin\n      abc.randomize();\n      $display (\"a=%0d b=%0d\", abc.a, abc.b);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\na=1 b=3\na=1 b=3\na=0 b=1\na=0 b=0\na=0 b=0\na=0 b=1\na=1 b=3\na=0 b=2\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রথমে `a` সমান `50%` সম্ভাবনা নিয়ে `0` বা `1` হয়। `a=1` হলে `b` বাধ্যতামূলকভাবে `3` হয় (পুরো `50%`); আর `a=0` হলে `b` `0..3`-এর মধ্যে সমানভাবে ভাগ হয় (`12.5%` করে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Restrictions",
+      "summary": "`solve...before` ব্যবহারের সময় কিছু ভাষাগত সীমাবদ্ধতা মানা বাধ্যতামূলক।",
+      "bullets": [
+        "**`randc`** variable অনুমোদিত নয়, কারণ সেগুলো সবসময় আগেই সমাধান করা হয়।",
+        "ব্যবহৃত variable-গুলো **integral values** হতে হবে।",
+        "কোনো **circular dependency** থাকা যাবে না (যেমন একই সাথে `solve a before b;` এবং `solve b before a;`)।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Without vs With solve...before (for a -> b == 3'h3)",
+    "headers": ["Metric", "Without solve...before", "With solve a before b"],
+    "rows": [
+      ["Sampling basis", "Uniform over joint `(a, b)` pairs", "`a` uniform first, then `b`"],
+      ["`P(a=1)`", "`1/5` (20%)", "`1/2` (50%)"],
+      ["`P(a=0, b=0..3)` each", "`1/5` (20%)", "`1/8` (12.5%)"],
+      ["Legal solution set", "Identical (5 pairs)", "Identical (5 pairs)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Default-এ প্রতিটি variable আলাদাভাবে সমান সম্ভাবনাময় ভাবা**: Solver joint solution space-এ uniform থাকে, তাই কম combination-যুক্ত মান বিরল হতে পারে।",
+    "**`solve...before` legal মান বদলে দেয় ভাবা**: এটি শুধু probability re-weight করে; constraint সবসময় পুরোপুরি মানা হয়।",
+    "**`randc` variable-এ `solve...before` ব্যবহারের চেষ্টা**: এটি নিষিদ্ধ, কারণ `randc` এমনিতেই সবার আগে সমাধান হয়।",
+    "**Circular ordering তৈরি করা**: `solve a before b;` এবং `solve b before a;` একসাথে অবৈধ।"
+  ],
+  "interviewNotes": [
+    "`rand bit a; rand bit [2:0] b; constraint c { a -> b == 3'h7; }` হলে `P(a=1)` হবে **1/9 (~11.1%)** without `solve...before`, এবং **50%** with `solve a before b;`।",
+    "`solve a before b;` যোগ করলেও `a -> b == 3'h3` কি প্রতিটি combination-এ সত্য থাকে? — হ্যাঁ, legality কখনো বদলায় না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "An error-injection controller randomizes `ErrTxn` containing an error-mode flag (`err_en`) and a multi-bit syndrome/opcode field (`opcode`), where enabling error mode forces the opcode to a single reserved value while normal mode allows the full opcode width.",
+    "tasks": [
+      "Observe and explain the hit-rate disparity for the error-mode flag when solved jointly under the default solver without ordering.",
+      "Introduce solver ordering so error mode and normal mode occur with balanced independent probability, and verify analytically how the per-pair probabilities shift.",
+      "Prove that adding the ordering hint never relaxes the implication constraint itself.",
+      "Analyze how widening the opcode field affects the error-mode probability with and without ordering, and identify which variable qualifiers and ordering patterns are illegal to use with `solve...before`."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog solve before",
+      "url": "https://chipverify.com/systemverilog/systemverilog-solve-before",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

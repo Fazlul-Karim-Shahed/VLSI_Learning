@@ -1,0 +1,162 @@
+{
+  "id": "systemverilog-randomization",
+  "subjectId": "systemverilog",
+  "categoryId": "randomization",
+  "title": "SystemVerilog Randomization",
+  "summary": "Constrained-Random Verification (CRV)-তে হাতে ধরে প্রতিটি directed test লেখার বদলে SystemVerilog-এর constraint solver দিয়ে স্বয়ংক্রিয়ভাবে legal random stimulus তৈরি করা হয়। Variable কোথায় আছে তার ওপর ভিত্তি করে দুটি উপায়ে randomization চালানো যায়: class property-তে `rand`/`randc` দিয়ে `randomize()` কল করা, অথবা plain variable-এ `std::randomize()` কল করা।",
+  "difficulty": "basic",
+  "tags": ["randomization", "crv", "rand", "randc", "std-randomize", "constraint", "return-value", "inline-constraint"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "`rand` যেকোনো legal value পুনরাবৃত্তিসহ নির্বাচন করে; `randc` পুরো legal range শেষ না হওয়া পর্যন্ত repeat ছাড়া cycle করে।",
+    "Class-এর বাইরের plain বা local variable-এ `rand`/`randc` ছাড়াই `std::randomize()` দিয়ে randomization করা যায়।",
+    "`randomize()` ও `std::randomize()` উভয়ই সফল হলে `1` এবং constraint ব্যর্থ হলে `0` return করে—ব্যর্থ হলে variable-গুলোর আগের মান অপরিবর্তিত থাকে।",
+    "Inline `with { ... }` constraint সবসময় class-এর বিদ্যমান constraint block-গুলোর সাথে logical **AND** হিসেবে যুক্ত হয়।",
+    "`rand`, `randc`, এবং `constraint` শুধুমাত্র testbench/verification construct—এগুলো synthesizable RTL নয়।"
+  ],
+  "usage": "Protocol interfaces, memory controllers, এবং bus arbiters যাচাইয়ে যেখানে সম্ভাব্য সব legal input combination হাতে লেখা অসম্ভব, সেখানে **functional coverage**-এর সাথে CRV ব্যবহার করা হয়। ছোটখাটো delay, burst length, বা class ছাড়াই একটি-দুটি random মানের জন্য `std::randomize()` সুবিধাজনক।",
+  "sections": [
+    {
+      "heading": "What Is Randomization and Why Does It Help?",
+      "summary": "Directed test লিখতে অনেক সময় লাগে এবং corner case বাদ পড়ার ঝুঁকি বেশি থাকে। Randomization-এ constraint solver নিজেই valid range থেকে legal মান বেছে নেয়, আর একই test বহুবার চালালে পুরো legal space জুড়ে (অপ্রত্যাশিত corner case-সহ) stimulus ছড়িয়ে পড়ে।",
+      "bullets": [
+        "একটি randomized run শুধু একটি legal combination পরীক্ষা করে; dozens বা hundreds বার চালালে পুরো legal space কভার হয়।",
+        "Randomized address, data, ও control field-এর সাথে functional coverage মিলিয়ে verification-এর পূর্ণতা নিশ্চিত করা হয়।"
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Where Is Constrained-Random Verification Used?",
+        "content": "Protocol interfaces, memory controllers, এবং bus arbiters-এর মতো বড় input space-যুক্ত design verify করতে CRV হলো industry standard।"
+      }
+    },
+    {
+      "heading": "Randomizing Class Properties",
+      "summary": "Class member-কে randomizable করতে তার আগে `rand` অথবা `randc` qualifier যোগ করে object-এর built-in `randomize()` method কল করতে হয়। Constraint block না থাকলে variable-টি তার declared range-এর যেকোনো মান সমান সম্ভাবনায় পায়।",
+      "bullets": [
+        "**`rand`**: standard randomization-এর জন্য required keyword।",
+        "**`randc`**: cyclic randomization-এর জন্য required keyword (পরের topic-এ বিস্তারিত)।",
+        "**`<type>`**: যেকোনো legal data type যেমন `bit`, `int`, বা `enum`।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Syntax: rand and randc class properties",
+          "language": "systemverilog",
+          "code": "rand   <type> <variable_name>;   // random, any legal value each call\nrandc  <type> <variable_name>;   // random-cyclic, no repeats until the full set is exhausted",
+          "explanation": "Class property-র সামনে `rand` বা `randc` লিখলেই সেটি `randomize()` কলের মাধ্যমে random মান পেতে প্রস্তুত হয়।"
+        },
+        {
+          "title": "Minimal class randomization without constraints",
+          "language": "systemverilog",
+          "code": "class myPacket;\n  rand bit [3:0] mode;   // no constraint - any value 0 to 15 is equally likely\nendclass\n\nmodule tb_top;\n  myPacket pkt;\n\n  initial begin\n    pkt = new();\n    pkt.randomize();\n    $display(\"mode = %0d\", pkt.mode);\n  end\nendmodule",
+          "explanation": "কোনো constraint block না থাকায় `pkt.randomize()` কল করলে 4-bit `mode` প্রতিবার `0` থেকে `15`-এর মধ্যে যেকোনো মান সমান সম্ভাবনায় পায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Randomizing Plain Variables with std::randomize()",
+      "summary": "Local task/function variable বা module-level variable—যা কোনো class-এর অংশ নয়—তাকে class বা `rand`/`randc` ছাড়াই `std::randomize()` দিয়ে সরাসরি randomize করা যায়। `with { ... }` clause শুধু ওই একটি কলের জন্য inline constraint যোগ করে।",
+      "codeExamples": [
+        {
+          "title": "std::randomize() on plain local variables with inline constraint",
+          "language": "systemverilog",
+          "code": "module tb_top;\n  initial begin\n    int addr, data;\n\n    // Randomize plain (non-rand) local variables directly, with an inline constraint\n    if (std::randomize(addr, data) with { addr inside {[0:255]}; data < 100; }) begin\n      $display(\"addr = %0d data = %0d\", addr, data);\n    end else begin\n      $display(\"randomization failed\");\n    end\n  end\nendmodule",
+          "explanation": "`addr` ও `data` সাধারণ `int` হলেও `std::randomize()` সেগুলোকে inline constraint (`addr` 0..255 ও `data < 100`) মেনে randomize করে। Class method-এর ভেতর থেকে global function ডাকতে `std::` prefix দেওয়া জরুরি।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Where Is std::randomize() Used?",
+        "content": "পুরো class লেখার ঝামেলা ছাড়াই একটি-দুটি random মান—যেমন signal drive করার আগে random delay বা loop-এর random burst length—তৈরি করতে `std::randomize()` ব্যবহৃত হয়।"
+      }
+    },
+    {
+      "heading": "Always Check the Return Value",
+      "summary": "`randomize()` ও `std::randomize()` উভয়ই সফল হলে `1` এবং constraint solve করতে ব্যর্থ হলে `0` return করে। Return value check না করলে ব্যর্থ randomization চুপচাপ পুরোনো (stale) মান নিয়ে test চালিয়ে যেতে থাকে।",
+      "codeExamples": [
+        {
+          "title": "Checking randomize() return value on success and conflict",
+          "language": "systemverilog",
+          "code": "class myPacket;\n  rand bit [1:0] mode;\n  constraint c_mode { mode < 3; }   // mode can only be 0, 1, or 2\nendclass\n\nmodule tb_top;\n  myPacket pkt;\n\n  initial begin\n    pkt = new();\n\n    // Effective pattern: branch on the return value instead of trusting it blindly\n    if (pkt.randomize()) begin\n      $display(\"Randomization OK   -> mode = %0d\", pkt.mode);\n    end else begin\n      $display(\"Randomization FAIL -> mode unchanged, still = %0d\", pkt.mode);\n    end\n\n    // mode == 5 can never satisfy c_mode (mode < 3), so this call is\n    // guaranteed to fail - a deliberate example of a caught failure\n    if (pkt.randomize() with { mode == 5; }) begin\n      $display(\"Randomization OK   -> mode = %0d\", pkt.mode);\n    end else begin\n      $display(\"Randomization FAIL -> mode unchanged, still = %0d\", pkt.mode);\n    end\n  end\nendmodule",
+          "explanation": "প্রথম কল কোনো conflict না থাকায় সফল হয় এবং `pkt.mode` `{0, 1, 2}` থেকে নতুন মান পায়। দ্বিতীয় কলে `mode == 5` এবং `c_mode` (`mode < 3`) পরস্পরবিরোধী হওয়ায় `randomize()` `0` return করে, `else` branch চলে এবং `pkt.mode` আগের মানেই থেকে যায় (5 হয় না)।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Class-level constraint `addr < 100` থাকা অবস্থায় `randomize() with { addr > 200; }` কল করলে কী হবে? — `randomize()` `0` return করবে, কারণ inline constraint সব বিদ্যমান constraint-এর সাথে logical AND হয় এবং দুটির কোনো সাধারণ সমাধান নেই।"
+      }
+    },
+    {
+      "heading": "What Are Constraints?",
+      "summary": "Constraint block relational expression ব্যবহার করে random search space-কে নির্দিষ্ট legal subset-এ (যেমন valid opcode, address window, বা corner case) সীমাবদ্ধ করে। সহজ তুলনামূলক শর্ত ছাড়াও SystemVerilog-এ `inside` range, weighted `dist` distribution, এবং অন্য variable নির্ভর constraint ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Simple relational constraint block",
+          "language": "systemverilog",
+          "code": "class myPacket;\n  rand bit [7:0] mode;\n  constraint c_mode { mode > 2; }   // mode can only be 3 through 255\nendclass",
+          "explanation": "`c_mode` যুক্ত থাকায় প্রতিবার `randomize()` কল করলে solver নিশ্চিতভাবে `3` থেকে `255`-এর ভেতরের মানই বেছে নেবে।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Verification-Only Construct",
+        "content": "`rand`, `randc`, এবং `constraint` কেবল testbench class-এ stimulus তৈরি ও response যাচাইয়ের জন্য ব্যবহৃত হয়—synthesizable RTL design module-এ এগুলো ব্যবহার করা যায় না।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Randomize a Delay with std::randomize()",
+      "summary": "Class তৈরি না করেই plain `int delay`-কে inline `with` constraint দিয়ে `5` থেকে `20` (inclusive) এর মধ্যে randomize ও return value যাচাই করার উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Constrained local delay using std::randomize()",
+          "language": "systemverilog",
+          "code": "module tb_top;\n  initial begin\n    int delay;\n\n    if (std::randomize(delay) with { delay inside {[5:20]}; }) begin\n      $display(\"delay = %0d\", delay);\n    end else begin\n      $display(\"ERROR: randomization of delay failed\");\n    end\n  end\nendmodule",
+          "explanation": "`delay` কোনো class property বা `rand` variable নয়; `std::randomize(delay)` সরাসরি একে randomize করে এবং `with` clause-এর `inside {[5:20]}` শর্ত প্রয়োগ করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Class randomize() vs std::randomize()",
+    "headers": ["Feature", "obj.randomize()", "std::randomize(vars)"],
+    "rows": [
+      ["Target", "Class object-এর `rand` / `randc` properties", "যেকোনো plain local/module variable (non-`rand`)"],
+      ["Class required?", "হ্যাঁ, class-এর built-in method", "না, global scope function"],
+      ["Inline constraint", "`with { ... }` সমর্থিত (class constraint-এর সাথে AND হয়)", "`with { ... }` সমর্থিত (শুধু ওই কলের জন্য)"],
+      ["Call inside class method", "Bare `randomize()` এই object-এর method ডাকে", "Global function ডাকতে `std::` prefix বাধ্যতামূলক"],
+      ["Return value", "`1` (pass) বা `0` (fail); fail হলে মান অপরিবর্তিত", "`1` (pass) বা `0` (fail); fail হলে মান অপরিবর্তিত"]
+    ]
+  },
+  "commonMistakes": [
+    "**`randomize()`-এর return value check না করা**: Constraint conflict হলে কোনো error ছাড়াই `0` return হয় এবং variable পুরোনো মানে থেকে যায়—তাই `if` বা `assert()` না দিলে test চুপচাপ stale data নিয়ে চলে।",
+    "**আলাদা constraint block-এ পরস্পরবিরোধী শর্ত লেখা**: একটি block-এ `key == 3` এবং অন্যটিতে `key < 2` থাকলে run time-এ `randomize()` ব্যর্থ হয়, কারণ সব active constraint logical AND হিসেবে যুক্ত হয়।",
+    "**Class method-এর ভেতরে `std::` prefix ভুলে যাওয়া**: Bare `randomize()` কল করলে class-এর নিজের method চলে, global function নয়। Local/non-`rand` variable randomize করতে অবশ্যই `std::randomize()` লিখতে হবে।"
+  ],
+  "interviewNotes": [
+    "Constrained-Random Verification কেন directed testing-এর চেয়ে কার্যকর? — কম সময়ে পুরো legal space ও অপ্রত্যাশিত corner case exercise করা যায়।",
+    "`randomize()` ব্যর্থ হলে variable-এর মান কী হয়? — `0` return করে এবং variable-গুলো তাদের আগের মান ধরে রাখে; কোনো পরিবর্তন হয় না।",
+    "Inline constraint (`with { ... }`) কি class constraint override করে? — না, সব active constraint block-এর সাথে logical AND হয়।",
+    "Class method-এর ভেতর local variable randomize করতে কী ব্যবহার করতে হয়? — `std::randomize()`, নাহলে object-এর নিজের `randomize()` কল হবে।",
+    "`rand`, `randc`, ও `constraint` কি synthesizable? — না, এগুলো কেবল verification/testbench construct।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a lightweight verification stimulus module for a memory controller where a `MemTxn` class generates randomized read/write transactions (with essential fields like `addr`, `opcode`, and `burst_len`) alongside a standalone testbench loop that also needs randomized inter-transaction timing delays without creating extra wrapper classes.",
+    "tasks": [
+      "Implement constrained-random generation for both class-based transaction properties and standalone non-class timing variables using the appropriate randomization mechanism in each context.",
+      "Apply both persistent class-level constraints and one-shot inline constraints, and prove how they combine when a one-shot restriction contradicts a persistent rule.",
+      "Handle randomization status explicitly on every call so a solver conflict is caught immediately and stale variable values are never driven silently.",
+      "Add a helper method inside the transaction class that randomizes a temporary local variable without accidentally triggering the object's own randomization.",
+      "Explain why these randomization constructs belong strictly in the verification environment rather than in the memory controller RTL."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Randomization",
+      "url": "https://chipverify.com/systemverilog/systemverilog-randomization",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

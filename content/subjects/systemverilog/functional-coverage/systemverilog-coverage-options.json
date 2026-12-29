@@ -1,0 +1,129 @@
+{
+  "id": "systemverilog-coverage-options",
+  "subjectId": "systemverilog",
+  "categoryId": "functional-coverage",
+  "title": "SystemVerilog Coverage Options",
+  "summary": "Raw bin hit কেবল অর্ধেক কাজ; সেই hit ডেটা কীভাবে percentage, completion verdict ও combined project score-এ রূপান্তরিত হবে তা নিয়ন্ত্রণ করে **Coverage Options** (`option` ও `type_option`)।",
+  "difficulty": "advanced",
+  "tags": ["coverage-options", "option", "type_option", "at_least", "goal", "weight", "auto_bin_max", "per_instance", "comment"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "`option` একটি নির্দিষ্ট covergroup **instance** (বা তার default) নিয়ন্ত্রণ করে; `type_option` পুরো covergroup **type**-এর সব instance-এ সমানভাবে প্রযোজ্য এবং per-instance override করা যায় না।",
+    "`at_least` (default `1`): একটি bin covered গণ্য হতে ন্যূনতম কতটি hit লাগবে তা নির্ধারণ করে।",
+    "`goal` (default `100`): completion verdict-এর target percentage সেট করে, কিন্তু **reported percentage বদলায় না**।",
+    "`weight` (default `1`): একাধিক covergroup combine করার সময় aggregate score-এ কার গুরুত্ব কতটুকু হবে তা ঠিক করে; নিজস্ব reported percentage বদলায় না।",
+    "`auto_bin_max` (default `64`): explicit bin ছাড়া coverpoint-এর সর্বোচ্চ automatic bin সংখ্যা নির্ধারণ করে।",
+    "`per_instance = 1`: সব instance merge না করে প্রতিটি instance-এর coverage আলাদাভাবে রিপোর্ট করে।"
+  ],
+  "usage": "বাস্তব প্রোজেক্টে hard edge case-এ realistic sign-off target দিতে `goal`, critical protocol block-কে বেশি গুরুত্ব দিতে `weight`, এবং একাধিকবার instantiated IP-র প্রতিটি কপি আলাদাভাবে যাচাই করতে `per_instance` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "option vs type_option",
+      "summary": "উভয়েরই syntax একই (`option.name = value;` এবং `type_option.name = value;`), কিন্তু তাদের প্রভাবের scope সম্পূর্ণ আলাদা।",
+      "bullets": [
+        "**`option`**: একটি নির্দিষ্ট covergroup instance-এর setting নিয়ন্ত্রণ করে (অথবা ওই instance-এর default হিসেবে কাজ করে)।",
+        "**`type_option`**: পুরো covergroup type-এর সব instance-এর জন্য অভিন্নভাবে শেয়ার হয় এবং কোনো একটি instance থেকে override করা যায় না।"
+      ]
+    },
+    {
+      "heading": "at_least: Minimum Hits to Count as Covered",
+      "summary": "Default-এ মাত্র 1টি hit হলেই bin covered ধরা হয়; `at_least` সেই threshold বাড়িয়ে দেয়।",
+      "codeExamples": [
+        {
+          "title": "Requiring 3 hits per bin with option.at_least",
+          "language": "systemverilog",
+          "code": "covergroup cg @(posedge clk);\n  cp_addr: coverpoint addr {\n    option.at_least = 3;   // a bin needs 3 hits before it counts as covered\n    bins low  = {[0:63]};\n    bins high = {[64:127]};\n  }\nendgroup",
+          "explanation": "`low` যদি মাত্র 2 বার hit হয় তবে সেটি covered গণ্য হবে না; 3য় hit-এর পরেই তা coverage percentage-এ যোগ হবে।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "`option.at_least = 3` থাকা অবস্থায় `low` 3 বার ও `high` 1 বার hit হলে coverage দেখাবে **50%** (2টি bin-এর মধ্যে কেবল 1টি threshold পূরণ করেছে)।"
+      }
+    },
+    {
+      "heading": "goal: Target Percentage for Completion",
+      "summary": "`goal` নির্ধারণ করে একটি covergroup কত শতাংশে পৌঁছালে \"complete\" ধরা হবে—তবে আসল reported coverage percentage অপরিবর্তিত থাকে।",
+      "codeExamples": [
+        {
+          "title": "Setting an 80% completion goal",
+          "language": "systemverilog",
+          "code": "covergroup cg @(posedge clk);\n  option.goal = 80;   // target: complete once 80% of bins are hit\n\n  cp_mode: coverpoint mode {\n    bins b[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};   // 10 explicit bins\n  }\nendgroup",
+          "explanation": "10টির মধ্যে 8টি bin hit হলে report দেখাবে **80%** এবং tool এটিকে goal-met (complete) হিসেবে চিহ্নিত করবে—যদিও বাকি 2টি bin এখনো unhit।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "`option.goal = 80`-এ মাত্র 7/10 bin hit হলে reported coverage **70%** এবং goal **met হয়নি**।"
+      }
+    },
+    {
+      "heading": "weight: Contribution to a Combined Score",
+      "summary": "একাধিক covergroup combine করে একটি overall project score বানানোর সময় `weight` নির্ধারণ করে কোনটির অবদান কত গুণ হবে।",
+      "codeExamples": [
+        {
+          "title": "Weighted combination across covergroups",
+          "language": "systemverilog",
+          "code": "covergroup cg1 @(posedge clk);\n  option.weight = 5;   // counts 5x as much in a combined score\n  ...\nendgroup\n\ncovergroup cg2 @(posedge clk);\n  option.weight = 1;   // default weight\n  ...\nendgroup",
+          "explanation": "`cg1` 100% ও `cg2` 0% হলে সাধারণ গড়ে আসত 50%; কিন্তু `weight` থাকায় combined score হয় `(5×100 + 1×0) / (5+1) = 83.3%`। এতে `cg1`-এর নিজস্ব percentage বদলায় না।"
+        }
+      ]
+    },
+    {
+      "heading": "auto_bin_max, per_instance, and comment",
+      "summary": "আরও তিনটি সাধারণ কিন্তু কার্যকরী coverage option নিচে দেওয়া হলো:",
+      "bullets": [
+        "`option.auto_bin_max = N;` — explicit bin না থাকলে স্বয়ংক্রিয়ভাবে সর্বোচ্চ কয়টি bin তৈরি হবে তা সীমিত করে (default `64`)।",
+        "`option.per_instance = 1;` — default-এ একই covergroup-এর সব instance-এর coverage একত্রে merge হয়; `1` দিলে প্রতিটি instance-এর coverage আলাদাভাবে রিপোর্ট হয়।",
+        "`option.comment = \"...\";` — coverage report-এর সাথে সাধারণ documentation string যুক্ত করে; calculated percentage-এ এর কোনো প্রভাব নেই।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "option vs type_option & Key Options Summary",
+    "headers": ["Option / Scope", "Default", "Effect"],
+    "rows": [
+      ["`option`", "Per instance", "একটি নির্দিষ্ট covergroup instance (বা তার default) নিয়ন্ত্রণ করে"],
+      ["`type_option`", "Per type", "সব instance-এ সমানভাবে প্রযোজ্য; per-instance override করা যায় না"],
+      ["`at_least`", "`1`", "Covered গণ্য হতে প্রতি bin-এ ন্যূনতম hit সংখ্যা"],
+      ["`goal`", "`100`", "Completion verdict target (reported % বদলায় না)"],
+      ["`weight`", "`1`", "Combined aggregate score-এ গুরুত্ব (নিজস্ব % বদলায় না)"],
+      ["`auto_bin_max`", "`64`", "Explicit bin ছাড়া সর্বোচ্চ automatic bin সংখ্যা"],
+      ["`per_instance`", "`0` (merged)", "`1` হলে প্রতি instance আলাদাভাবে রিপোর্ট হয়"],
+      ["`comment`", "`\"\"`", "Report-এ documentation text যোগ করে"]
+    ]
+  },
+  "commonMistakes": [
+    "**একটি hit হলেই bin covered হবে ধরে নেওয়া**: `at_least > 1` থাকলে পর্যাপ্ত hit না হওয়া পর্যন্ত bin unhit হিসেবেই গণনা হয়।",
+    "**Goal met মানেই সব bin hit ভাবা**: `goal < 100` হলে কিছু bin unhit থেকেও goal met দেখাতে পারে—তাই unhit bin তালিকাও দেখা জরুরি।",
+    "**`weight` নিজস্ব percentage বদলাবে ভাবা**: `weight` কেবল অন্যান্য covergroup-এর সাথে combine করার সময়ই প্রভাব ফেলে।",
+    "**`option` ও `type_option` গুলিয়ে ফেলা**: সব instance-এ অভিন্ন policy চাইলে `type_option`, আর instance-specific setting চাইলে `option` ব্যবহার করতে হয়।"
+  ],
+  "interviewNotes": [
+    "`option.goal = 80` আর 70% bin hit হলে কী রিপোর্ট হবে? — Coverage **70%** থাকবে, goal **unmet** দেখাবে; 80% হলেই কেবল goal met দেখাবে।",
+    "Combined score সূত্র: `(w1×c1 + w2×c2) / (w1 + w2)`। উদাহরণ: `cg_a` (60%, weight 3) ও `cg_b` (100%, weight 1) → `(180 + 100) / 4 = 70%`।",
+    "একটি multi-instance IP block-এর প্রতিটি instance আলাদাভাবে exercised হয়েছে কি না জানতে কোন option লাগে? — `option.per_instance = 1;`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A multi-instance SoC verification environment tracks a critical protocol covergroup (`cg_proto`) alongside a lower-priority debug covergroup (`cg_debug`), both instantiated multiple times inside reusable subscriber classes. Sign-off leads need hit-count confidence on key address windows, realistic completion targets without hiding unhit bins, weighted aggregate reporting, and per-instance visibility.",
+    "tasks": [
+      "Distinguish instance-scoped `option` settings from type-wide `type_option` settings when enforcing uniform sign-off policies across every instance of a covergroup type.",
+      "Apply a minimum hit-count threshold so sporadically hit address bins do not count toward coverage prematurely, and verify how partial hits affect reported percentage.",
+      "Configure a sub-100 completion target on a multi-bin coverpoint and prove how the reported coverage percentage differs from the goal-met verdict.",
+      "Assign unequal weights between the critical and debug covergroups, compute the combined weighted score manually, and confirm neither group's own individual percentage changes.",
+      "Cap automatic bin generation for unbinned wide fields, enable separate per-instance coverage reporting, and attach descriptive report comments."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Coverage Options",
+      "url": "https://chipverify.com/systemverilog/systemverilog-coverage-options",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

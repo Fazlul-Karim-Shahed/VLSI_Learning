@@ -1,0 +1,120 @@
+{
+  "id": "systemverilog-assertions-combining-sequences",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Assertions Combining Sequences",
+  "summary": "`##` দিয়ে sequence জোড়া লাগানোর পাশাপাশি SystemVerilog পাঁচটি sequence-combining operator দেয়: `and`, `or`, `intersect`, `within`, এবং `throughout`। এর মধ্যে `and` ও `intersect` দেখতে কাছাকাছি হলেও end-time মেলার শর্তে গুরুত্বপূর্ণ পার্থক্য আছে।",
+  "difficulty": "intermediate",
+  "tags": ["assertions", "sva", "sequence", "and", "or", "intersect", "within", "throughout"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "`seq1 and seq2`: দুটি sequence একই clock tick-এ শুরু হয়ে দুটোকেই match করতে হয়; length আলাদা হতে পারে এবং শেষ হয় **যেটি পরে finish করে** সেই cycle-এ।",
+    "`seq1 intersect seq2`: `and`-এর মতোই দুটোকে match করতে হয়, তবে অতিরিক্ত শর্ত হলো **উভয়কেই ঠিক একই cycle-এ শেষ হতে হবে**।",
+    "`seq1 or seq2`: যেকোনো একটি operand সফল হওয়া মাত্রই match করে; অন্যটির রেজাল্টের জন্য অপেক্ষা করে না।",
+    "`seq1 within seq2`: `seq1`-এর পুরো সময়কাল (start থেকে end) সম্পূর্ণভাবে `seq2`-এর span-এর ভেতরে থাকতে হবে।",
+    "`bool_expr throughout seq`: ডানপাশের sequence-এর প্রতিটি cycle জুড়ে বামপাশের একটি **plain boolean expression** (sequence নয়) সত্য থাকতে হবে।"
+  ],
+  "usage": "Variable duration-এর কোনো request চলাকালীন একই ধরনের নতুন request আসেনি তা নিশ্চিত করতে `intersect` বহুল ব্যবহৃত। Multi-cycle transaction-এর মাঝপথে reset বা invalidating glitch ধরতে `throughout` হলো standard উপায়।",
+  "sections": [
+    {
+      "heading": "and: Both Must Match, Different Lengths Allowed",
+      "summary": "`seq1 and seq2` উভয় sequence-কে একই clock tick-এ শুরু হয়ে সফল হতে বাধ্য করে, কিন্তু তাদের দৈর্ঘ্য সমান হওয়া জরুরি নয়। পুরো match সম্পন্ন হয় যেটি পরে শেষ হয় সেই cycle-এ।",
+      "codeExamples": [
+        {
+          "title": "Combining two sequences of different lengths with and",
+          "language": "systemverilog",
+          "code": "sequence seq_a;\n  x ##1 y;      // 2-cycle sequence\nendsequence\n\nsequence seq_b;\n  p ##2 q;      // 3-cycle sequence\nendsequence\n\nsequence s_and;\n  seq_a and seq_b;\nendsequence",
+          "explanation": "Cycle 1-এ `x=1` ও `p=1` দিয়ে দুটি sequence একসাথে শুরু হয়। `seq_a` cycle 2-এ (`y=1`) এবং `seq_b` cycle 3-এ (`q=1`) match করে। `and` যেহেতু কেবল দুটোরই সাফল্য চায় এবং পরের end time নেয়, তাই `s_and` **cycle 3-এ** match করে।"
+        }
+      ]
+    },
+    {
+      "heading": "intersect: Both Must Match, and End at the Same Time",
+      "summary": "`intersect` প্রায় `and`-এর মতোই, কেবল একটি কঠোর শর্ত যোগ করে: দুটি operand sequence-কেই ঠিক **একই cycle-এ** শেষ হতে হবে।",
+      "codeExamples": [
+        {
+          "title": "Requiring identical end times with intersect",
+          "language": "systemverilog",
+          "code": "sequence s_intersect;\n  seq_a intersect seq_b;\nendsequence",
+          "explanation": "আগের সেই একই `seq_a` (cycle 2-এ শেষ) ও `seq_b` (cycle 3-এ শেষ) ব্যবহার করলে `seq_a intersect seq_b` **fail** করে, কারণ তাদের end time মেলেনি (`2 != 3`)। যদি `seq_b` বদলে `p ##1 q` (2-cycle) করা হতো, তবে দুটোই cycle 2-এ শেষ হওয়ায় `and` ও `intersect` উভয়ই pass করত।"
+        }
+      ]
+    },
+    {
+      "heading": "or: Matches as Soon as Either One Does",
+      "summary": "`seq1 or seq2` যেকোনো একটি sequence match করার সাথে সাথেই সফল হয়—অন্যটি pass করবে নাকি fail করবে তার অপেক্ষায় থাকে না।",
+      "codeExamples": [
+        {
+          "title": "Matching immediately when either sequence succeeds",
+          "language": "systemverilog",
+          "code": "sequence s_or;\n  seq_a or seq_b;\nendsequence",
+          "explanation": "যদি `seq_b`-এর `q` কখনোই না আসে তবুও `seq_a` cycle 2-এ (`x=1`, পরে `y=1`) match করলেই `s_or` cycle 2-এ সফল হয়—cycle 3 পর্যন্ত অপেক্ষা করে না। এমনকি দুটি sequence-ই যদি সফল হয়, তাহলেও `or` প্রথম যেটি (cycle 2-এ `seq_a`) শেষ হয় তখনই match করে।"
+        }
+      ]
+    },
+    {
+      "heading": "within: One Sequence Fully Contained in Another",
+      "summary": "`seq1 within seq2` নিশ্চিত করে যে `seq1`-এর শুরু থেকে শেষ পর্যন্ত পুরো span যেন `seq2`-এর span-এর ভেতরেই সম্পূর্ণ সীমাবদ্ধ থাকে।",
+      "codeExamples": [
+        {
+          "title": "Ensuring an inner sequence fits inside an outer window",
+          "language": "systemverilog",
+          "code": "sequence s_within;\n  (req ##1 ack) within busy[*5];\nendsequence",
+          "explanation": "`busy` যদি cycle 1 থেকে 5 পর্যন্ত high থাকে, আর `req=1` (cycle 2) ও `ack=1` (cycle 3) হয়, তবে inner span (2–3) পুরোপুরি outer span (1–5)-এর ভেতরে থাকায় `within` **pass** করে। কিন্তু `ack` যদি cycle 6-এ চলে যায়, তবে inner span (4–6) `busy`-এর শেষ সীমা (5) ছাড়িয়ে যাওয়ায় `within` **fail** করে।"
+        }
+      ]
+    },
+    {
+      "heading": "throughout: A Boolean That Must Hold for the Whole Span",
+      "summary": "`bool_expr throughout seq` চেক করে যে একটি সাধারণ boolean expression (কোনো multi-cycle sequence নয়) যেন `seq`-এর **প্রতিটি cycle জুড়ে** অবিচ্ছিন্নভাবে true থাকে।",
+      "codeExamples": [
+        {
+          "title": "Checking !reset never glitches during a multi-cycle sequence",
+          "language": "systemverilog",
+          "code": "sequence s_throughout;\n  !reset throughout (req ##1 gnt ##1 valid);\nendsequence",
+          "explanation": "`req` (cycle 1), `gnt` (cycle 2), এবং `valid` (cycle 3)—এই তিন cycle-এর সবগুলোতেই `reset=0` থাকলে `throughout` **pass** করে। কিন্তু মাঝপথে শুধু cycle 2-এ `reset` high হলেই (glitch) `throughout` **fail** করবে, যা সাধারণ `##` chain ধরতে পারত না।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Sequence Combining Operators At a Glance",
+    "headers": ["Operator", "Requirement", "Length / Span Rule", "Match Time"],
+    "rows": [
+      ["`seq1 and seq2`", "Both must match (same start)", "Different lengths allowed", "Whichever finishes later"],
+      ["`seq1 intersect seq2`", "Both must match (same start)", "Must end on the exact same cycle", "Shared completion cycle"],
+      ["`seq1 or seq2`", "At least one must match", "Different lengths allowed", "As soon as the first one matches"],
+      ["`seq1 within seq2`", "`seq1` contained inside `seq2`", "`seq1`'s entire start–end inside `seq2`", "End of outer sequence `seq2`"],
+      ["`bool throughout seq`", "`bool` true at every cycle of `seq`", "LHS must be a plain boolean expression", "Completion cycle of `seq`"]
+    ]
+  },
+  "commonMistakes": [
+    "**`intersect`-এর বদলে `and` ব্যবহার করা**: দুটির duration এক হতে হবে এমন শর্তে `and` দিলে ভিন্ন end-time-এর ভুল trace-ও নীরবে pass করে যাবে।",
+    "**`or` দুটো operand শেষ হওয়া পর্যন্ত অপেক্ষা করে ভাবা**: `or` যেকোনো একটি সফল হওয়া মাত্রই match করে, তাই ভিন্ন length থাকলে প্রত্যাশার আগেই match হতে পারে।",
+    "**`within` আর `throughout` গুলিয়ে ফেলা**: `within` একটি temporal sequence-কে আরেকটির ভেতরে সীমাবদ্ধ রাখে; `throughout` একটি boolean condition-এর continuous validity চেক করে।",
+    "**`throughout`-এর বামপাশে full sequence লেখা**: যেমন `(a ##1 b) throughout seq` অবৈধ—LHS অবশ্যই একটি সাধারণ boolean expression হতে হবে।"
+  ],
+  "interviewNotes": [
+    "দুটি সমান দৈর্ঘ্যের sequence (যেমন `seq_c: m ##1 n` ও `seq_d: r ##1 s`) নিলে `and` এবং `intersect` দুটোই **একই cycle-এ (cycle 2) pass করে**—এদের পার্থক্য শুধু তখনই প্রকাশ পায় যখন operand দুটির end time আলাদা হয়।",
+    "`throughout`-এর বামপাশে কেন `(a ##1 b)` দেওয়া যায় না? কারণ `throughout` ডানপাশের sequence-এর প্রতিটি cycle-এ নতুন করে একটি single-cycle boolean condition যাচাই করে; বামপাশের নিজস্ব multi-cycle temporal span থাকার কথা নয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a protocol checker `bus_combo_chk` for a pipelined bus with signals `clk`, `reset`, `busy`, `req`, `gnt`, `ack`, `valid`, and parallel status signals `x`, `y`, `p`, `q`. The checker must combine concurrent events, enforce containment windows, and detect mid-transaction glitches.",
+    "tasks": [
+      "Compose two parallel multi-cycle sequences with unequal lengths using `and`, `intersect`, and `or`, and demonstrate on stimulus why the exact same trace yields different pass/fail outcomes and match cycles across those three operators.",
+      "Construct a second pair of equal-length parallel sequences to prove when `and` and `intersect` behave identically, plus a case where one branch of `or` never resolves yet the combined sequence still succeeds immediately.",
+      "Enforce a handshake sequence strictly contained inside a multi-cycle `busy` span (`within`) and verify both passing containment and boundary-overflow failure.",
+      "Guard a multi-cycle transaction with a continuous boolean condition (`throughout`) to catch a single-cycle mid-sequence `reset` glitch, while ensuring no multi-cycle sequence appears on the left-hand side of `throughout`."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Assertions Combining Sequences",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-combining-sequences",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

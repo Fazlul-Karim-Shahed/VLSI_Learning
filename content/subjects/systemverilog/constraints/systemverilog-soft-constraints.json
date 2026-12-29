@@ -1,0 +1,117 @@
+{
+  "id": "systemverilog-soft-constraints",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Soft Constraints",
+  "summary": "সাধারণ constraint-কে **hard constraint** বলা হয়, যা solver-কে সবসময় মানতেই হয়—না পারলে randomization fail করে। কিন্তু **`soft` constraint** হলো একটি default বা preference, যা higher-priority কোনো hard বা inline constraint-এর সাথে conflict করলে নীরবে yield করে, error দেয় না।",
+  "difficulty": "intermediate",
+  "tags": ["soft", "hard-constraint", "disable-soft", "inline-constraint", "inheritance", "svrndf", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "Hard constraint সবসময় satisfy করতে হয়; না পারলে `randomize()` fail করে (`SVRNDF`)।",
+    "`soft` keyword **পুরো constraint block নয়**, শুধু যে **নির্দিষ্ট expression-এর ঠিক আগে** লেখা হয় তার ওপর প্রযোজ্য।",
+    "একই constraint block-এ `soft` ও hard expression একসাথে থাকা বৈধ এবং প্রতিটির priority সম্পূর্ণ স্বাধীন।",
+    "`soft` constraint একাই কখনো `randomize()` fail করায় না; higher-priority hard বা inline constraint conflict করলে এটি yield করে।",
+    "Inline (`with { ... }`) constraint hard constraint-এর মতো আচরণ করে এবং conflicting `soft` rule-কে override করে।",
+    "Inherited `soft` default-কে নতুন `soft` rule দিয়ে পরিষ্কারভাবে replace করতে **`disable soft <var>;`** ব্যবহার করা উচিত।"
+  ],
+  "usage": "Testbench-এ random variable-এর জন্য যুক্তিসঙ্গত default value বা distribution নির্ধারণ করতে `soft` constraint ব্যবহার করা হয় (যেমন: 'বেশিরভাগ transaction হবে read'), যাতে নির্দিষ্ট test-এ inline constraint বা subclass hard constraint দিয়ে সহজেই তা override করা যায়।",
+  "sections": [
+    {
+      "heading": "Soft Constraint Example & Expression Scope",
+      "summary": "`soft` কেবল তার ঠিক পরের expression-টিকে negotiable করে; একই block-এর বাকি expression-গুলো hard-ই থাকে।",
+      "codeExamples": [
+        {
+          "title": "Mixing soft and hard expressions in one block",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0] data;\n  \n  // This constraint is defined as \"soft\"\n  constraint c_data { soft data >= 4;\n                     data <= 12; }\nendclass\n\nmodule tb;\n  ABC abc;\n  \n  initial begin\n    abc = new;\n    for (int i = 0; i < 5; i++) begin\n      abc.randomize();\n      $display (\"abc = 0x%0h\", abc.data);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nabc = 0x4\nabc = 0x8\nabc = 0x4\nabc = 0x7\nabc = 0x7\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "এখানে শুধু `data >= 4` হলো `soft`, কিন্তু `data <= 12` একটি hard constraint। কোনো conflict না থাকায় সব value `4` থেকে `12`-এর মধ্যেই এসেছে।"
+        },
+        {
+          "title": "Overriding soft constraint with a contradicting inline constraint",
+          "language": "systemverilog",
+          "code": "module tb;\n  ABC abc;\n  \n  initial begin\n    abc = new;\n    for (int i = 0; i < 5; i++) begin\n      abc.randomize() with { data == 2; };\n      $display (\"abc = 0x%0h\", abc.data);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nabc = 0x2\nabc = 0x2\nabc = 0x2\nabc = 0x2\nabc = 0x2\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Inline constraint `data == 2`-এর priority `soft data >= 4`-এর চেয়ে বেশি বলে `soft` rule নীরবে yield করেছে এবং প্রতিবার `0x2` তৈরি হয়েছে। আর hard অংশ `data <= 12`-কে `2` লঙ্ঘন করে না।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একই `ABC` class-এ `randomize() with { data == 15; };` কল করলে তা **fail** করবে, কারণ `15` hard constraint `data <= 12`-এর সাথে সরাসরি conflict করে।"
+      }
+    },
+    {
+      "heading": "How Soft Differs From Hard Constraints",
+      "summary": "`soft` বাদ দিলে একই conflicting inline constraint সরাসরি solver failure ঘটায় এবং variable আগের default মান (`0`)-এ থেকে যায়।",
+      "codeExamples": [
+        {
+          "title": "Same contradicting inline constraint against hard constraints",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0] data;\n\n  constraint c_data { data >= 4;\n                     data <= 12; }\nendclass\n\nmodule tb;\n  ABC abc;\n  \n  initial begin\n    abc = new;\n    for (int i = 0; i < 1; i++) begin\n      abc.randomize() with { data == 2; };\n      $display (\"abc = 0x%0h\", abc.data);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\n      abc.randomize() with { data == 2; };\n                  |\nncsim: *W,SVRNDF (./testbench.sv,14|18): The randomize method call failed. The unique id of the failed randomize call is 4.\nObserved simulation time : 0 FS + 0\nncsim: *W,RNDOCS: These constraints contribute to the set of conflicting constraints:\n\n  constraint c_data { data >= 4; (./testbench.sv,4)\n      abc.randomize() with { data == 2; }; (./testbench.sv,14)\nncsim: *W,RNDOCS: These variables contribute to the set of conflicting constraints:\n\nrand variables:\n       data [./testbench.sv, 2]\n\nabc = 0x0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`data >= 4` hard হওয়ায় এটি inline `data == 2`-এর কাছে yield করে না। তাই `SVRNDF` failure ঘটে এবং `data` `0x0`-ই থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Replacing an Inherited Soft Constraint With disable soft",
+      "summary": "Subclass-এ parent-এর `soft` default মুছে নতুন একটি `soft` default বসাতে চাইলে `disable soft` ব্যবহার করা হয়, নইলে দুটি `soft` constraint পরস্পরের সাথে compete করবে।",
+      "codeExamples": [
+        {
+          "title": "Using disable soft in a subclass",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [3:0] data;\n\n  constraint c_data { soft data >= 4;\n                     data <= 12; }\nendclass\n\nclass XYZ extends ABC;\n  constraint c_new {\n    disable soft data;             // Remove the inherited soft default entirely\n    soft data inside {0, 1, 2};    // This is now the only soft rule on 'data'\n  }\nendclass",
+          "explanation": "`disable soft data;` কেবল parent `ABC` থেকে আসা `soft data >= 4` default-টিকে সরিয়ে দেয়। Hard constraint `data <= 12` সম্পূর্ণ অক্ষুণ্ণ থাকে এবং `soft data inside {0, 1, 2}` এখন `data`-এর একমাত্র soft rule হয়।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "`disable soft data;` শুধু `data`-এর `soft` constraint-গুলো মুছে ফেলে; parent-এর **hard** constraint (`data <= 12`) আগের মতোই কার্যকর থাকে।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Hard vs Soft vs Inline Constraint",
+    "headers": ["Feature", "Hard Constraint", "Soft Constraint", "Inline Constraint (with)"],
+    "rows": [
+      ["Priority", "Mandatory (high)", "Default / preference (low)", "Acts like hard (overrides soft)"],
+      ["On conflict with higher/equal priority", "`randomize()` fails (`SVRNDF`)", "Yields silently without error", "Fails if conflicting with hard"],
+      ["Scope of keyword", "Entire block by default", "Single expression it precedes", "Per `randomize()` call"],
+      ["Removed by `disable soft`?", "No", "Yes", "No"]
+    ]
+  },
+  "commonMistakes": [
+    "**`soft` পুরো constraint block-এ কাজ করে ভাবা**: এটি কেবল ঠিক পরের একটি expression-এর ওপর প্রযোজ্য।",
+    "**`soft` constraint একাই `randomize()` fail করাতে পারে ভাবা**: Conflict হলে `soft` সবসময় yield করে; কেবল hard বা inline constraint failure ঘটায়।",
+    "**একই block-এ পাশে থাকা hard expression-কে ভুলে যাওয়া**: `soft data >= 4` override হলেও একই block-এর `data <= 12` পুরোপুরি কার্যকর থাকে।",
+    "**Inline ও `soft` constraint-এর priority সমান মনে করা**: Inline constraint hard-এর মতো কাজ করে এবং conflicting `soft` rule-কে override করে।",
+    "**পুরনো `soft` disable না করে দ্বিতীয় `soft` যোগ করা**: এতে দুটি `soft` constraint compete করে এবং solver-এর priority-এর ওপর ফল নির্ভর করে; তাই `disable soft` ব্যবহার করা নিরাপদ।"
+  ],
+  "interviewNotes": [
+    "একই class-এ `constraint c_default { soft len == 8; }` ও `constraint c_override { len == 3; }` থাকলে `len` সবসময় `3` হবে—conflicting hard rule inline হোক বা আলাদা named block, উভয় ক্ষেত্রেই `soft` yield করে।",
+    "Subclass-এ `disable soft` ব্যবহার করলে parent-এর hard constraint মুছে যায় কি? — না, শুধু ওই variable-এর `soft` constraint সরানো হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A verification environment defines a base bus transaction `BaseReq` (`addr`, `burst_len`, `is_write`) with default traffic preferences and strict protocol limits, and extends it with a derived class `SpecialReq` used by directed tests that selectively override traffic profiles without triggering solver conflicts.",
+    "tasks": [
+      "Mix default preferences and non-negotiable protocol limits inside the same constraint block so only the intended expressions can yield under conflict.",
+      "Verify that a conflicting inline constraint cleanly overrides a default preference while a conflicting inline constraint violating a sibling protocol limit fails randomization.",
+      "Compare the outcome of the exact same conflicting inline override when the original preference is converted into a mandatory rule.",
+      "In the derived class, replace an inherited default preference with a new competing default preference without leaving ambiguity, while proving the inherited mandatory boundary still holds.",
+      "Demonstrate the same override precedence using a separate named mandatory constraint block within the same class."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Soft Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-soft-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

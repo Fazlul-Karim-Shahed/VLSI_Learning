@@ -1,0 +1,158 @@
+{
+  "id": "systemverilog-cross-coverage",
+  "subjectId": "systemverilog",
+  "categoryId": "functional-coverage",
+  "title": "SystemVerilog Cross Coverage",
+  "summary": "একটি `coverpoint` কেবল বলে কোনো variable নির্দিষ্ট মান নিয়েছিল কি না; কিন্তু একাধিক মান **একসাথে** ঘটেছে কি না তা মাপে **Cross Coverage**। দুই বা ততোধিক coverpoint-এর bin combination track করে protocol ও corner-case interaction যাচাই করতে এটি অপরিহার্য।",
+  "difficulty": "intermediate",
+  "tags": ["cross-coverage", "binsof", "intersect", "illegal_bins", "ignore_bins", "synthesis-guard"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "`cross` অন্তত দুটি item নেয়—coverpoint নাম অথবা একই covergroup-এর plain variable (যার জন্য implicit coverpoint তৈরি হয়)।",
+    "Expression (যেমন `a + b`) সরাসরি `cross`-এ দেওয়া যায় না—আগে সেটিকে named coverpoint বানাতে হয়।",
+    "Cross-এর সব item একই `covergroup`-এর ভেতরে থাকতে হবে।",
+    "Automatic cross bin-এর সংখ্যা = অংশগ্রহণকারী coverpoint-গুলোর bin সংখ্যার **গুণফল** (যেমন 4 × 4 = 16)।",
+    "`intersect`-এর ডানদিকে সবসময় brace-enclosed value/range list থাকে (কখনো আরেকটি `binsof()` নয়); ভিন্ন coverpoint জোড়া দিতে `&&` বা `||` ব্যবহার হয়।",
+    "User-defined bin-এ না পড়া প্রতিটি cross product-এর জন্য automatic bin তৈরি হতেই থাকে; `illegal_bins` ও `ignore_bins` coverage total থেকে বাদ যায়।"
+  ],
+  "usage": "Protocol verification-এ প্রতিটি command বনাম প্রতিটি address region, opcode বনাম privilege mode, অথবা RTL FSM state বনাম input request যাচাই করতে cross coverage ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Cross Coverage Syntax & Rules",
+      "summary": "`covergroup`-এর ভেতরে `cross` keyword দিয়ে একাধিক coverpoint-এর combination ঘোষণা করা হয়।",
+      "bullets": [
+        "`label` (optional): cross-এর নাম ও custom bin-এর scope তৈরি করে; সব cross-এ label দেওয়া ভালো অভ্যাস।",
+        "`item1, item2 ...`: coverpoint নাম অথবা plain variable (দুটি বা ততোধিক)।",
+        "`iff (expression)` (optional): কেবল expression সত্য হলেই cross sample হয়।",
+        "Body-তে user-defined `bins`, `ignore_bins`, এবং `illegal_bins` লেখা যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Cross coverage syntax",
+          "language": "systemverilog",
+          "code": "[label :] cross item1, item2 [, itemN] [iff (expression)] [{\n    bins         bin_name = select_expression;\n    ignore_bins  bin_name = select_expression;\n    illegal_bins bin_name = select_expression;\n}];",
+          "explanation": "Optional `iff` condition ও custom/ignore/illegal bin body সহ `cross`-এর পূর্ণ syntax।"
+        }
+      ]
+    },
+    {
+      "heading": "Basic Cross Coverage Example",
+      "summary": "`master_id` ও `slave_id`-কে আলাদা coverpoint-এ দেখলে বোঝা যায় না master 0 আসলে slave 1-এর সাথে কথা বলেছে কি না—`cross` সেটিই নিশ্চিত করে।",
+      "codeExamples": [
+        {
+          "title": "4x4 master-slave automatic cross coverage",
+          "language": "systemverilog",
+          "code": "covergroup master_slave_interaction @(posedge clk);\n  master_id_cp: coverpoint master_id {\n    bins master0 = {0};\n    bins master1 = {1};\n    bins master2 = {2};\n    bins master3 = {3};\n  }\n  slave_id_cp: coverpoint slave_id {\n    bins slave0 = {0};\n    bins slave1 = {1};\n    bins slave2 = {2};\n    bins slave3 = {3};\n  }\n\n  ms_cross: cross master_id_cp, slave_id_cp; // Cross coverage declaration\nendgroup",
+          "explanation": "দুটি coverpoint-এ 4টি করে bin থাকায় `ms_cross` স্বয়ংক্রিয়ভাবে `4 × 4 = 16`টি cross product bin তৈরি করে (`<master0,slave0>` থেকে `<master3,slave3>`)। Label ছাড়া tool auto-name দেয় যা code থেকে reference করা যায় না।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "`master_id_cp`-এ 5টি এবং `slave_id_cp`-এ 3টি bin থাকলে automatic cross bin তৈরি হবে `5 × 3 = 15`টি।"
+      }
+    },
+    {
+      "heading": "Selecting Cross Products with binsof and intersect",
+      "summary": "Custom cross bin তৈরি করতে `binsof` একটি coverpoint-এর bin বাছাই করে, আর `intersect` সেই বাছাইকে নির্দিষ্ট value/range overlap-এ সংকুচিত করে।",
+      "table": {
+        "headers": ["Select expression", "Selects cross products where..."],
+        "rows": [
+          ["`binsof(cp.b)`", "`cp`-এর নির্দিষ্ট `b` bin combination-এর অংশ"],
+          ["`binsof(cp) intersect {[0:1]}`", "`cp`-এর bin-এ `0` থেকে `1`-এর মধ্যে অন্তত একটি মান আছে"],
+          ["`!binsof(cp) intersect {[0:1]}`", "`cp`-এর bin-এ `0` থেকে `1`-এর কোনো মানই নেই"],
+          ["`sel1 && sel2`", "উভয় selection সত্য"],
+          ["`sel1 || sel2`", "যেকোনো একটি selection সত্য"]
+        ]
+      },
+      "bullets": [
+        "`intersect` **overlap** চেক করে, containment নয়—তাই `{[0:7]}` bin-ও `intersect {3}` দ্বারা নির্বাচিত হবে। Exact bin চাইলে `binsof(cp.bin_name)` ব্যবহার করুন।"
+      ]
+    },
+    {
+      "heading": "User-Defined Cross Coverage Bins",
+      "summary": "এক বা একাধিক cross product-কে একটি নামে group করে custom cross bin বানানো যায়; বাকি product-গুলো স্বয়ংক্রিয়ভাবে automatic bin হয়ে থাকে।",
+      "codeExamples": [
+        {
+          "title": "Grouping specific combinations with binsof",
+          "language": "systemverilog",
+          "code": "covergroup master_slave_interaction_refined @(posedge clk);\n  master_id_cp: coverpoint master_id {\n    bins master0 = {0};\n    bins master1 = {1};\n    bins master2 = {2};\n    bins master3 = {3};\n  }\n  slave_id_cp: coverpoint slave_id {\n    bins slave0 = {0};\n    bins slave1 = {1};\n    bins slave2 = {2};\n    bins slave3 = {3};\n  }\n\n  ms_cross: cross master_id_cp, slave_id_cp {\n    bins master0_slave1    = binsof(master_id_cp.master0) && binsof(slave_id_cp.slave1);\n    bins any_master_slave3 = binsof(slave_id_cp.slave3);\n    // Selects <master0..3, slave3> : 4 cross products grouped into one bin\n  }\nendgroup",
+          "explanation": "`master0_slave1` কেবল `<master0,slave1>` (1টি) ধরে, আর `any_master_slave3` `<master0..3,slave3>` (4টি)-কে একটি bin-এ group করে। বাকি 11টি product (`16 - 1 - 4`) automatic bin হিসেবে থেকে যায়।"
+        },
+        {
+          "title": "Filtering with intersect",
+          "language": "systemverilog",
+          "code": "ms_cross: cross master_id_cp, slave_id_cp {\n  // master bins whose values overlap 0..1 (master0, master1), paired with slave3\n  bins low_masters_slave3 = binsof(master_id_cp) intersect {[0:1]} &&\n                            binsof(slave_id_cp) intersect {3};\n}",
+          "explanation": "`master0` ও `master1`-এর সাথে `slave3`-এর combination-গুলো `low_masters_slave3` bin-এ একত্রে সংগৃহীত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Illegal and Ignore Cross Products",
+      "summary": "অসম্ভব বা অপ্রয়োজনীয় combination বাদ না দিলে cross coverage কখনো 100% হতে পারে না—তাই `illegal_bins` ও `ignore_bins` ব্যবহার করা হয়।",
+      "bullets": [
+        "`illegal_bins`: যে combination কখনো ঘটা উচিত নয়; hit হলে run-time error দেয় এবং coverage total থেকে বাদ যায়।",
+        "`ignore_bins`: valid কিন্তু লক্ষ্যবস্তু নয় এমন combination; চুপচাপ coverage total থেকে বাদ যায়।",
+        "কোনো product **উভয়** `illegal_bins` ও `ignore_bins`-এ পড়লে সেটিকে **illegal** হিসেবে ধরে error রিপোর্ট করা হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Excluding invalid and irrelevant combinations",
+          "language": "systemverilog",
+          "code": "covergroup master_slave_interaction_with_exceptions @(posedge clk);\n  ...\n\n  ms_cross: cross master_id_cp, slave_id_cp {\n    bins master0_slave1 = binsof(master_id_cp.master0) && binsof(slave_id_cp.slave1);\n    bins any_master_slave3 = binsof(slave_id_cp.slave3);\n    illegal_bins bad_master_slave_config = binsof(master_id_cp.master0) && binsof(slave_id_cp.slave0); // Master 0 should not talk to Slave 0\n    ignore_bins unused_master_slave_combo = binsof(master_id_cp.master3) && binsof(slave_id_cp.slave2); // Valid, but not critical to cover\n  }\nendgroup",
+          "explanation": "মোট 16টি product থেকে 1টি `master0_slave1`, 4টি `any_master_slave3`, 1টি `illegal`, ও 1টি `ignore` বাদ দিলে বাকি 9টি automatic bin হয়। ফলে মোট counted bin = `2 user-defined + 9 automatic = 11`টি।"
+        }
+      ]
+    },
+    {
+      "heading": "Cross Coverage in Design (RTL) vs Verification",
+      "summary": "`covergroup` **non-synthesizable**। Testbench-এর monitor/subscriber-এ এর ব্যবহার সবচেয়ে সাধারণ, তবে synthesis guard বা `bind` দিয়ে RTL-এও (যেমন FSM state বনাম request, arbiter grant বনাম requester count) যোগ করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Embedding FSM cross coverage with synthesis guard",
+          "language": "systemverilog",
+          "code": "`ifndef SYNTHESIS\n  covergroup fsm_cg @(posedge clk);\n    state_cp : coverpoint state;      // enum-typed FSM state\n    req_cp   : coverpoint req;\n    state_x_req : cross state_cp, req_cp;\n  endgroup\n  fsm_cg fsm_cg_inst = new();\n`endif",
+          "explanation": "`ifndef SYNTHESIS দিয়ে ঘিরে রাখলে synthesis tool-এ error বা warning আসে না, আবার simulation-এ প্রতি state-এ প্রতিটি request এসেছে কি না যাচাই হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Cross Bin Types Comparison",
+    "headers": ["Bin Type", "Counts in Coverage Total?", "On Hit Behavior"],
+    "rows": [
+      ["`bins`", "হ্যাঁ", "Covered হিসেবে চিহ্নিত হয়"],
+      ["`ignore_bins`", "না (বাদ যায়)", "নীরবে উপেক্ষা করা হয়"],
+      ["`illegal_bins`", "না (বাদ যায়)", "Run-time error রিপোর্ট করে (`ignore_bins`-এর ওপর অগ্রাধিকার পায়)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Expression সরাসরি cross করা**: `cross` কেবল coverpoint বা plain variable নেয়; `mode + cfg`-এর জন্য আগে আলাদা coverpoint বানাতে হবে।",
+    "**`intersect`-কে exact containment ভাবা**: `intersect` overlap চেক করে, তাই `{[0:7]}` bin-ও `intersect {3}` দ্বারা selected হয়ে যায়।",
+    "**অবৈধ combination নিজে থেকে বাদ যাবে ভাবা**: Tool protocol জানে না; `illegal_bins` বা `ignore_bins` না দিলে coverage 100% পৌঁছাতে পারবে না।"
+  ],
+  "interviewNotes": [
+    "একটি product `illegal_bins` ও `ignore_bins` দুটোতেই ম্যাচ করলে কী হবে? — `illegal_bins` অগ্রাধিকার পায় এবং run-time error রিপোর্ট হয়।",
+    "`binsof(cp) intersect {3}` আর `binsof(cp.bin_name)`-এর পার্থক্য: `intersect` মানের overlap দেখে (বড় range bin-ও ধরে), আর `bin_name` কেবল নির্দিষ্ট bin-টি ধরে।",
+    "RTL module-এ covergroup রাখতে হলে কী আবশ্যক? — synthesis guard (ifndef SYNTHESIS) অথবা আলাদা `bind` file, কারণ covergroup synthesizable নয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying an interconnect fabric where multiple masters issue transactions to multiple slaves, while an RTL engineer also wants FSM state-versus-request cross visibility inside an arbiter module without breaking synthesis. Protocol rules forbid one specific master-slave pair and mark another pair as non-critical for sign-off.",
+    "tasks": [
+      "Build a labeled covergroup with labeled coverpoints for master ID and slave ID, declare a labeled cross between them, and show how an expression must first become its own coverpoint before crossing.",
+      "Define custom cross bins using both explicit `binsof(cp.bin)` selections with `&&`/`||` and `binsof(cp) intersect { ... }` syntax (including negation with `!`), and account for the remaining automatic cross bins.",
+      "Add `illegal_bins` for the forbidden pair and `ignore_bins` for the non-critical pair, verify how the total counted bins change, and clarify precedence if a combination matches both.",
+      "Embed an RTL-side cross coverage group pairing FSM state with input request inside a synthesis guard so synthesis tools remain clean."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Cross Coverage",
+      "url": "https://chipverify.com/systemverilog/systemverilog-cross-coverage",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

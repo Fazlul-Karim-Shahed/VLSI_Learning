@@ -1,0 +1,123 @@
+{
+  "id": "systemverilog-random-variables",
+  "subjectId": "systemverilog",
+  "categoryId": "randomization",
+  "title": "SystemVerilog Random",
+  "summary": "Class property-কে randomizable করতে SystemVerilog দুটি qualifier দেয়: `rand` এবং `randc`। উভয়ই scalar variable, static array, dynamic array, ও queue-তে একইভাবে কাজ করে—মূল পার্থক্য হলো repeated value কীভাবে handle করা হয়।",
+  "difficulty": "basic",
+  "tags": ["rand", "randc", "random-variables", "cyclic", "uniform-distribution", "solver-order"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "`rand` প্রতিটি কলে legal range জুড়ে uniformly distributed মান দেয়—যেকোনো মান পরপর repeat হতে পারে।",
+    "`randc` (random-cyclic) নতুন কোনো মান repeat হওয়ার আগে range-এর প্রতিটি legal মান ঠিক একবার করে শেষ করে।",
+    "একটি `randc` cycle শেষ হওয়ার পর নতুন একটি independently shuffled cycle শুরু হয়; তাই cycle boundary-তে একই মান পরপর আসা legal।",
+    "একই object-এর ভেতরে `randc` properties সবসময় অন্যান্য `rand` properties-এর **আগে** solve হয়।",
+    "Wide variable-এ পুরো permutation মনে রাখতে হয় বলে `randc` কেবল ছোট range-এর জন্য ব্যবহার করা উচিত।"
+  ],
+  "usage": "যখন একটি ছোট legal set-এর প্রতিটি মান নিশ্চিতভাবে কভার করতে হয়—যেমন round-robin arbiter-এ প্রতিটি requester ID-কে অন্তত একবার সুযোগ দেওয়া—তখন `randc` ব্যবহৃত হয়। সাধারণ বড় range-এর random stimulus-এর জন্য `rand` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "rand: Uniformly Distributed, Repeats Allowed",
+      "summary": "`rand` qualifier scalar, queue (`[$]`), এবং dynamic array (`[]`)-এ একইভাবে লেখা যায়। কোনো constraint না থাকলে `randomize()` প্রতিটি `rand` property-কে তার range-এর যেকোনো মান সমান সম্ভাবনায় (independent pick) দেয়, তাই repeat হওয়া স্বাভাবিক।",
+      "codeExamples": [
+        {
+          "title": "Declaring rand scalar, queue, and dynamic array",
+          "language": "systemverilog",
+          "code": "class Packet;\n\trand int   \t\tcount;\n\trand byte  \t\tmaster [$];\n\trand bit [7:0]  data [];\n\n\t...\nendclass",
+          "explanation": "`rand` keyword একইভাবে scalar (`count`), queue (`master [$]`), এবং dynamic array (`data []`) সবগুলোতেই প্রয়োগ করা যায়।"
+        },
+        {
+          "title": "Randomizing a 3-bit rand variable 10 times",
+          "language": "systemverilog",
+          "code": "class Packet;\n\trand bit [2:0] data;\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tPacket pkt = new ();\n\t\tfor (int i = 0 ; i < 10; i++) begin\n\t\t\tpkt.randomize ();\n\t\t\t$display (\"itr=%0d data=0x%0h\", i, pkt.data);\n\t\tend\n\tend\nendmodule",
+          "output": "run -all;\n# KERNEL: itr=0 data=0x7\n# KERNEL: itr=1 data=0x2\n# KERNEL: itr=2 data=0x2\n# KERNEL: itr=3 data=0x1\n# KERNEL: itr=4 data=0x2\n# KERNEL: itr=5 data=0x4\n# KERNEL: itr=6 data=0x0\n# KERNEL: itr=7 data=0x1\n# KERNEL: itr=8 data=0x5\n# KERNEL: itr=9 data=0x0\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.",
+          "explanation": "3-bit unsigned `data`-এর range `0` থেকে `7`; প্রতিবার যেকোনো মানের সম্ভাবনা 1/8। Output-এ `0x2` ও `0x1` একাধিকবার repeat হয়েছে (যেমন `itr=1` ও `itr=2`-এ পরপর `0x2`)।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একটি `rand` variable পরপর ৫ বার randomize করে একই মান পাওয়া গেলে কি solver নষ্ট? — না, `rand`-এ repeat নিষিদ্ধ নয়; প্রতিটি কল স্বাধীন ও uniformly distributed, তাই এটি কম সম্ভাবনার কিন্তু সম্পূর্ণ valid ফলাফল।"
+      }
+    },
+    {
+      "heading": "randc: Cycles Through Every Value Before Repeating",
+      "summary": "Declaration syntax একই, কেবল `rand`-এর বদলে `randc` লিখতে হয়। `randc` তার range-এর প্রতিটি legal মান একবার করে না দেওয়া পর্যন্ত কোনো মান repeat করে না এবং একই object-এ অন্য `rand` variable-গুলোর আগে solve হয়।",
+      "codeExamples": [
+        {
+          "title": "Declaring randc scalar, queue, and dynamic array",
+          "language": "systemverilog",
+          "code": "class Packet;\n\trandc int\t \t\tcount;\n\trandc byte \t \t\tmaster [$];\n\trandc bit [1:0] \tdata [];\n\n\t...\nendclass",
+          "explanation": "`rand`-এর মতোই `randc`-ও scalar, queue, ও dynamic array-এর declaration-এ সরাসরি ব্যবহার করা যায়।"
+        },
+        {
+          "title": "Randomizing a 3-bit randc variable 10 times",
+          "language": "systemverilog",
+          "code": "class Packet;\n\trandc bit [2:0] data;\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tPacket pkt = new ();\n\t\tfor (int i = 0 ; i < 10; i++) begin\n\t\t\tpkt.randomize ();\n\t\t\t$display (\"itr=%0d data=0x%0h\", i, pkt.data);\n\t\tend\n\tend\nendmodule",
+          "output": "run -all;\n# KERNEL: itr=0 data=0x6\n# KERNEL: itr=1 data=0x3\n# KERNEL: itr=2 data=0x4\n# KERNEL: itr=3 data=0x7\n# KERNEL: itr=4 data=0x0\n# KERNEL: itr=5 data=0x1\n# KERNEL: itr=6 data=0x5\n# KERNEL: itr=7 data=0x2\n# KERNEL: itr=8 data=0x5              // Start of a new sequence\n# KERNEL: itr=9 data=0x0\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.",
+          "explanation": "`itr=0` থেকে `itr=7` পর্যন্ত `0`..`3'h7`-এর ৮টি মানই ঠিক একবার করে এসেছে। `itr=8` থেকে নতুন cycle শুরু হয়েছে নতুন shuffle নিয়ে, তাই `0x5` আবার আসতে পেরেছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একটি `randc` cycle-এর শেষ মান আর পরের cycle-এর প্রথম মান কি একই হতে পারে? — হ্যাঁ। `randc` শুধু একই cycle-এর ভেতর repeat আটকায়; প্রতিটি cycle আলাদাভাবে shuffle হয়, তাই boundary-তে back-to-back repeat legal।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Watch randc Exhaust a Small Range",
+      "summary": "2-bit `randc` property চারবার randomize করলে প্রতিটি মান (`0x0`..`0x3`) যেকোনো ক্রমে ঠিক একবার করে আসবে।",
+      "codeExamples": [
+        {
+          "title": "Exhausting a 2-bit randc variable in 4 iterations",
+          "language": "systemverilog",
+          "code": "class Packet;\n\trandc bit [1:0] data;\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tPacket pkt = new ();\n\t\tfor (int i = 0 ; i < 4; i++) begin\n\t\t\tpkt.randomize ();\n\t\t\t$display (\"itr=%0d data=0x%0h\", i, pkt.data);\n\t\tend\n\tend\nendmodule",
+          "explanation": "মোট ৪টি legal মান থাকায় প্রথম ৪টি iteration-এ `0x0`, `0x1`, `0x2`, `0x3` প্রত্যেকে ঠিক একবার করে আসে—seed বদলালে শুধু ক্রম বদলায়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "rand vs randc",
+    "headers": ["Feature", "rand", "randc"],
+    "rows": [
+      ["Distribution", "Uniformly distributed over legal range", "Random-cyclic permutation over legal range"],
+      ["Repeats", "যেকোনো কলে repeat হতে পারে", "এক cycle শেষ না হওয়া পর্যন্ত repeat হয় না (cycle boundary-তে হতে পারে)"],
+      ["Solver priority", "`randc`-এর পরে solve হয়", "একই object-এর `rand` variable-গুলোর আগে solve হয়"],
+      ["Memory / width limit", "যেকোনো bit width-এ কার্যকর", "বড় bit width-এ পুরো permutation track করা impractical"],
+      ["Typical use", "Address, data, সাধারণ বড় range-এর stimulus", "ছোট ID, mode select, opcode, arbiter requester"]
+    ]
+  },
+  "commonMistakes": [
+    "**Wide variable-এ `randc` ব্যবহার করা**: Bit width বাড়লে solver-কে পুরো permutation মনে রাখতে হয়, যা wide bus বা বড় counter-এর জন্য impractical। `randc` কেবল ছোট field-এ ব্যবহার করতে হবে।",
+    "**`rand` back-to-back repeat করবে না ধরে নেওয়া**: `rand`-এর কোনো history memory নেই, তাই পরপর একই মান আসা স্বাভাবিক আচরণ—bug নয়।",
+    "**`rand` dynamic array বা queue-এর size unconstrained রাখা**: Size constraint না থাকলে length-ও random হয়ে যায়, ফলে এক run-এ empty array আর অন্য run-এ বিশাল array তৈরি হতে পারে।"
+  ],
+  "interviewNotes": [
+    "`rand` ও `randc`-এর মূল পার্থক্য কী? — `rand` repeat-সহ uniform pick করে; `randc` সব legal মান একবার করে শেষ না করা পর্যন্ত repeat করে না।",
+    "একই class-এ `rand` ও `randc` থাকলে কোনটি আগে solve হয়? — `randc` properties সবসময় অন্যান্য `rand` properties-এর আগে solve হয়।",
+    "কি `randc` cycle boundary-তে পরপর একই মান দিতে পারে? — হ্যাঁ, প্রতিটি cycle স্বাধীনভাবে shuffle হয়।",
+    "Wide 32-bit address bus-এ `randc` কেন ব্যবহার করা উচিত নয়? — পুরো legal set-এর permutation সংরক্ষণ ও track করতে solver-এর অতিরিক্ত memory/overhead লাগে।",
+    "`rand`/`randc` কি শুধু scalar-এর জন্য? — না, array, queue, এবং dynamic array-তেও একইভাবে কাজ করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying a round-robin bus arbiter with a small pool of requester channels using an `ArbiterReq` transaction class (carrying fields like `req_id`, `priority_mode`, and a wide `burst_addr`) where you must guarantee every requester gets serviced while keeping address traffic freely randomized.",
+    "tasks": [
+      "Choose the right randomization qualifier for each field based on coverage guarantees versus bit-width practicality, and justify why wide fields must not use cyclic tracking.",
+      "Demonstrate over multiple consecutive cycles that cyclic fields exhaust every legal value before repeating while standard random fields may repeat back-to-back.",
+      "Observe and explain what happens across a cycle boundary when a new independently shuffled cycle starts immediately after the previous one completes.",
+      "Add a dynamic payload structure to the transaction and explain the risk of leaving its length unconstrained during repeated randomization.",
+      "Describe the order in which the solver evaluates cyclic versus non-cyclic properties within the same object."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Random",
+      "url": "https://chipverify.com/systemverilog/systemverilog-random-variables",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

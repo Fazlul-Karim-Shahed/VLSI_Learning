@@ -1,0 +1,135 @@
+{
+  "id": "systemverilog-constraint-inside",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Constraint 'inside'",
+  "summary": "`inside` operator যাচাই করে কোনো মান নির্দিষ্ট একটি set বা inclusive range-এর ভেতরে আছে কি না। এটি `constraint` block-এর পাশাপাশি `if`, ternary এবং যেকোনো boolean conditional expression-এ একইভাবে কাজ করে।",
+  "difficulty": "basic",
+  "tags": ["inside", "inverted-inside", "range", "set-membership", "constraint", "address-partitioning"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "`[low:high]` range-টি উভয় প্রান্তেই **inclusive**—যেমন `[4:9]`-এ `4` এবং `9` দুটোই অন্তর্ভুক্ত।",
+    "Value list `{4, 7, 9}` শুধু ওই তিনটি নির্দিষ্ট মান মিলিয়ে দেখে, আর `{[4:9]}` 4 থেকে 9 পর্যন্ত সব মান মিলিয়ে দেখে।",
+    "Inverted `inside`-এ `!` পুরো expression-কে ঘিরে লিখতে হয়: `!(var inside {...})`; `var !inside {...}` syntax ভুল।",
+    "`inside` শুধু constraint-এ সীমাবদ্ধ নয়—`if`, ternary (`?:`) এবং যেকোনো boolean শর্তে ব্যবহার করা যায়।"
+  ],
+  "usage": "Valid opcode list, memory address window নির্ধারণ এবং reserved/illegal address range বাদ দিতে (inverted `inside`) লম্বা `||` chain-এর বদলে `inside` হলো SystemVerilog-এর standard ও readable উপায়।",
+  "sections": [
+    {
+      "heading": "Syntax & Set vs Range",
+      "summary": "`inside`-এর ভেতরে comma-separated value list অথবা `[low:high]` range দেওয়া যায়; পুরো expression-এর আগে `!` বসিয়ে উল্টো শর্ত তৈরি করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Basic and inverted inside syntax",
+          "language": "systemverilog",
+          "code": "<variable> inside {<values or range>}\n\n// Inverted \"inside\"\n!(<variable> inside {<values or range>})",
+          "explanation": "Set বা range-এ membership যাচাই ও সেটি negate করার সাধারণ syntax।"
+        },
+        {
+          "title": "Value list vs inclusive range",
+          "language": "systemverilog",
+          "code": "m_var inside {4, 7, 9} \t// Check if m_var is either 4, 7, or 9\nm_var inside {[10:100]} \t// Check if m_var is between 10 and 100 inclusive",
+          "explanation": "Square bracket `[...]` contiguous range নির্দেশ করে; না থাকলে শুধু তালিকাভুক্ত মানগুলো match হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "When Used in Conditional Statements",
+      "summary": "Constraint-এর বাইরেও ternary operator এবং `if`/`else` statement-এ `inside` একইভাবে `1` (true) বা `0` (false) রিটার্ন করে।",
+      "codeExamples": [
+        {
+          "title": "inside inside ternary and if-else",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit [3:0] \tm_data;\n\tbit \t\tflag;\n\n\tinitial begin\n\t\tfor (int i = 0; i < 10; i++) begin\n\t\t\tm_data = $random;\n\n\t\t\t// Used in a ternary operator\n\t\t\tflag = m_data inside {[4:9]} ? 1 : 0;\n\n\t\t\t// Used with \"if-else\" operators\n\t\t\tif (m_data inside {[4:9]})\n\t\t\t\t$display (\"m_data=%0d INSIDE [4:9], flag=%0d\", m_data, flag);\n\t\t\telse\n\t\t\t\t$display (\"m_data=%0d outside [4:9], flag=%0d\", m_data, flag);\n\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nm_data=4 INSIDE [4:9], flag=1\nm_data=1 outside [4:9], flag=0\nm_data=9 INSIDE [4:9], flag=1\nm_data=3 outside [4:9], flag=0\nm_data=13 outside [4:9], flag=0\nm_data=13 outside [4:9], flag=0\nm_data=5 INSIDE [4:9], flag=1\nm_data=2 outside [4:9], flag=0\nm_data=1 outside [4:9], flag=0\nm_data=13 outside [4:9], flag=0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Boundary মান `4` এবং `9` দুটোই `INSIDE [4:9]` হিসেবে `flag=1` দিয়েছে—এটি প্রমাণ করে range-টি inclusive।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`m_data = 9` হলে `m_data inside {[4:9]}` কি true হবে? — **হ্যাঁ**, `[4:9]` উভয় প্রান্তেই inclusive।"
+      }
+    },
+    {
+      "heading": "Used in Constraints",
+      "summary": "Constraint block-এ লম্বা `||` বা `>= && <=` লেখার চেয়ে `inside` অনেক সংক্ষিপ্ত ও পড়া সহজ।",
+      "codeExamples": [
+        {
+          "title": "Restricting m_var to [3:7]",
+          "language": "systemverilog",
+          "code": "class ABC;\n\trand bit [3:0] \tm_var;\n\n\t// Constrain m_var to be either 3,4,5,6 or 7\n\tconstraint c_var { m_var inside {[3:7]}; }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tABC abc = new();\n\t\trepeat (5) begin\n\t\t\tabc.randomize();\n\t\t\t$display(\"abc.m_var = %0d\", abc.m_var);\n\t\tend\n\n\tend\nendmodule",
+          "output": "ncsim> run\nabc.m_var = 7\nabc.m_var = 6\nabc.m_var = 6\nabc.m_var = 3\nabc.m_var = 4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রতিটি randomized মান `3, 4, 5, 6, 7`-এর মধ্যে পড়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Inverted inside",
+      "summary": "কোনো নির্দিষ্ট মান বা range **বাদ দিতে** পুরো `inside` expression-এর সামনে `!` বসাতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Excluding [3:7] with negated inside",
+          "language": "systemverilog",
+          "code": "class ABC;\n\trand bit [3:0] \tm_var;\n\n\t// Inverted inside: Constrain m_var to be outside 3 to 7\n\tconstraint c_var { !(m_var inside {[3:7]}); }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tABC abc = new();\n\t\trepeat (5) begin\n\t\t\tabc.randomize();\n\t\t\t$display(\"abc.m_var = %0d\", abc.m_var);\n\t\tend\n\n\tend\nendmodule",
+          "output": "ncsim> run\nabc.m_var = 1\nabc.m_var = 12\nabc.m_var = 0\nabc.m_var = 14\nabc.m_var = 10\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`3` থেকে `7` সম্পূর্ণ বাদ পড়েছে; ফলাফলগুলো সবই ওই range-এর বাইরের মান (যেমন `0, 1, 10, 12, 14`)।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Inverted constraint থাকা অবস্থায় `abc.m_var` কি কখনো `5` হতে পারবে? — **না**, কারণ `5` `[3:7]`-এর ভেতরে পড়ে।"
+      }
+    },
+    {
+      "heading": "Practical Examples: Memory Partitioning & Reserved Range",
+      "summary": "`0x4000`–`0x5FFF` memory-কে instruction ও data দুই ভাগে ভাগ করলে data অর্ধেকের address তৈরি করতে `inside` খুব স্বাভাবিক সমাধান। একইভাবে reserved region বাদ দিতে inverted `inside` ব্যবহৃত হয়।",
+      "codeExamples": [
+        {
+          "title": "Constraining address to the data half of memory",
+          "language": "systemverilog",
+          "code": "class Data;\n\trand bit [15:0] \tm_addr;\n\n\tconstraint c_addr \t{ m_addr inside {[16'h5000:16'h5fff]}; }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tData data = new();\n\t\trepeat (5) begin\n\t\t\tdata.randomize();\n\t\t\t$display (\"addr = 0x%0h\", data.m_addr);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\naddr = 0x58ef\naddr = 0x563f\naddr = 0x5612\naddr = 0x5249\naddr = 0x5cee\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "সব address `0x5000` থেকে `0x5FFF`-এর মধ্যেই থাকে—instruction half-এ কখনো যায় না।"
+        },
+        {
+          "title": "Practice pattern: excluding a reserved window",
+          "language": "systemverilog",
+          "code": "class DeviceAddr;\n  rand bit [15:0] addr;\n\n  constraint c_addr { !(addr inside {[16'h8000:16'h80FF]}); }\nendclass",
+          "explanation": "পুরো 16-bit space অনুমোদিত, কেবল reserved `0x8000`–`0x80FF` region-টি বাদে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Range endpoints exclusive ধরে নেওয়া**: `[4:9]`-এ `4` ও `9` দুটোই অন্তর্ভুক্ত; `inside` range সবসময় উভয় প্রান্তে inclusive।",
+    "**Inverted `inside`-এ `!`-এর ভুল অবস্থান**: সঠিক syntax হলো `!(m_var inside {[3:7]})`; `m_var !inside {[3:7]}` ভুল।",
+    "**Value list ও range গুলিয়ে ফেলা**: `{4, 7, 9}` শুধু ৩টি মান, আর `{[4:9]}` মোট ৬টি মান—square bracket ভুল করলে silently ভিন্ন range তৈরি হয়।",
+    "**`inside` শুধু constraint-এ কাজ করে মনে করা**: এটি একটি সাধারণ membership operator—`if` ও ternary-তেও একইভাবে ব্যবহার করা যায়।"
+  ],
+  "interviewNotes": [
+    "`m_var inside {[4:9]}` কি `4` ও `9`-কে include করে? — হ্যাঁ, range উভয় প্রান্তেই inclusive।",
+    "`inside` negate করার সঠিক syntax কী? — `!(m_var inside { ... })`; `inside`-এর আগে `!` বসে না।",
+    "`{4, 7, 9}` এবং `{[4:9]}`-এর পার্থক্য কী? — প্রথমটি explicit set (৩টি মান), দ্বিতীয়টি contiguous inclusive range (৪ থেকে ৯)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying an address decoder for a partitioned memory controller using a `MemAccess` transaction class (with essential fields like `addr`, `opcode`, and `in_data_win`) where legal accesses must hit discrete opcodes and the data region while never touching a reserved register hole.",
+    "tasks": [
+      "Constrain the transaction opcode using an explicit membership set while restricting the address to an inclusive memory partition without writing chained `||` comparisons.",
+      "Exclude a reserved address window from randomization using the proper negated membership syntax, verifying edge values right on both boundaries of the excluded and included regions.",
+      "Reuse the same membership operator procedurally inside a conditional branch and a ternary expression to flag whether an address falls inside the target partition.",
+      "Confirm the exact difference between an explicit value list and a bracketed range in how legal values are matched."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Constraint 'inside'",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraint-inside",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

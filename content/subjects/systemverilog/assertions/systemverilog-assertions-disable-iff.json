@@ -1,0 +1,103 @@
+{
+  "id": "systemverilog-assertions-disable-iff",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Assertions disable iff",
+  "summary": "Reset চলাকালীন বেশিরভাগ signal undefined বা transitioning অবস্থায় থাকে। একটি multi-cycle assertion মাঝপথে থাকতেই reset চলে এলে false/spurious failure দেখাতে পারে—`disable iff` সেই চলমান attempt-টিকে তাৎক্ষণিকভাবে abort করে এটি প্রতিরোধ করে।",
+  "difficulty": "intermediate",
+  "tags": ["assertions", "sva", "disable-iff", "reset", "property", "spurious-failure"],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [
+    "`disable iff (condition)` অবশ্যই clocking event-এর **ঠিক পরে** এবং property expression-এর বাকি অংশের **আগে** বসাতে হয়।",
+    "Property চলাকালীন **যেকোনো মুহূর্তে** `condition` true হলে সেই attempt তৎক্ষণাৎ abort হয়—এটি pass-ও নয়, fail-ও নয়।",
+    "Antecedent-এ `!rst && req` দেওয়া যথেষ্ট নয়, কারণ এটি কেবল নতুন attempt শুরু হওয়া আটকায়; আগে থেকেই শুরু হওয়া (in-flight) check abort করতে পারে না।",
+    "Technicalভাবে যেকোনো condition দেওয়া গেলেও বাস্তবে `disable iff` প্রায় একচেটিয়াভাবে **reset** (`rst` বা `!rst_n`)-এর জন্যই ব্যবহার হয়।"
+  ],
+  "usage": "বাস্তব testbench-এর প্রায় প্রতিটি concurrent assertion-এ `disable iff (!rst_n)` (বা active-high `disable iff (rst)`) ব্যবহার করা হয়, যাতে reset-এর অনির্ভরযোগ্য signal-এর কারণে misleading failure না আসে ও debug সময় নষ্ট না হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Placement",
+      "summary": "`disable iff (condition)` clocking event-এর ঠিক পরে বসানো হয় এবং property evaluation-এর পুরো সময় জুড়ে ক্রমাগত (continuously) চেক হতে থাকে।",
+      "codeExamples": [
+        {
+          "title": "Standard placement of disable iff in a property",
+          "language": "systemverilog",
+          "code": "property p_name;\n  @(posedge clk) disable iff (condition) antecedent |-> consequent;\nendproperty\n\nassert property (p_name);",
+          "explanation": "`condition` true হওয়ার সাথে সাথেই চলমান evaluation বাতিল হয়ে যায়—তা pass বা fail কোনো গণনাতেই যোগ হয় না। `disable iff`-কে অন্য কোনো জায়গায় বসানো syntax error।"
+        }
+      ]
+    },
+    {
+      "heading": "Why Gating the Antecedent Isn't Enough",
+      "summary": "`!rst && req |-> ##2 gnt` লিখলে মনে হতে পারে reset protection হলো, কিন্তু এটি কেবল **নতুন attempt** শুরু হতে দেয় না। আগের cycle-এ শুরু হয়ে যাওয়া এবং এখনো resolve হওয়ার অপেক্ষায় থাকা check-কে এটি মোটেই থামাতে পারে না—যেখানে `disable iff` মাঝপথে থাকা attempt-ও abort করতে পারে।"
+    },
+    {
+      "heading": "Aborting an In-Flight Check Mid-Flight",
+      "summary": "ধরা যাক `req` cycle 1-এ high হয় (ফলে cycle 3-এ `gnt` প্রত্যাশিত), কিন্তু cycle 2-এ reset assert হয় এবং cycle 3-এ `gnt=0` থাকে।",
+      "codeExamples": [
+        {
+          "title": "Property without disable iff (vulnerable to spurious failure)",
+          "language": "systemverilog",
+          "code": "// Without disable iff - vulnerable to a spurious failure if reset\n// happens to occur while a check is already in progress\nproperty p_no_disable;\n  @(posedge clk) req |-> ##2 gnt;\nendproperty\n\nassert property (p_no_disable);",
+          "explanation": "Cycle 1-এ শুরু হওয়া check reset-এর খবর জানে না; তাই cycle 3-এ `gnt=0` দেখে এটি একটি **spurious failure** রিপোর্ট করে, যদিও কোনো আসল protocol violation ঘটেনি।"
+        },
+        {
+          "title": "Property with disable iff (safely aborts on reset)",
+          "language": "systemverilog",
+          "code": "// With disable iff - the in-flight check from cycle 1 is safely\n// aborted the moment rst goes high at cycle 2\nproperty p_with_disable;\n  @(posedge clk) disable iff (rst) req |-> ##2 gnt;\nendproperty\n\nassert property (p_with_disable);",
+          "explanation": "Cycle 2-এ `rst` high হওয়া মাত্রই cycle 1-এ শুরু হওয়া check abort হয়ে যায় (no pass, no fail)। ফলে cycle 3-এ `gnt` যা-ই হোক না কেন false failure আসে না। এমনকি reset যদি ঠিক cycle 3-এও (যে cycle-এ `gnt` চেক হওয়ার কথা) assert হয়, তবুও `disable iff` ওই attempt abort করে false failure আটকায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Protecting a Data-Stability Check with Active-Low Reset",
+      "summary": "Handshake-এ `valid` high অথচ `ready` low থাকলে পরের cycle-এ `data` স্থির থাকা উচিত—কিন্তু reset হঠাৎ `data`-কে default value-তে নামালে `$stable(data)` false failure দিতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Data-stability property guarded by disable iff (!rst_n)",
+          "language": "systemverilog",
+          "code": "property p_data_stable;\n  @(posedge clk) disable iff (!rst_n)\n    (valid && !ready) |=> $stable(data);\nendproperty\n\nassert property (p_data_stable);",
+          "explanation": "`disable iff (!rst_n)` ঠিক clocking event-এর পরে বসানো হয়েছে। `valid && !ready` চলাকালীন reset assert হলে (`rst_n=0`), data reset হওয়ার কারণে `$stable(data)` ভেঙে গেলেও check-টি আগেভাগেই নিরাপদে abort হয়ে যায়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Antecedent Gating vs disable iff",
+    "headers": ["Feature", "`!rst && req |-> ...` (Gating)", "`disable iff (rst)`"],
+    "rows": [
+      ["Blocks new attempts during reset?", "Yes", "Yes"],
+      ["Aborts already in-flight attempts?", "No (spurious failure possible)", "Yes (immediately aborted)"],
+      ["When condition is checked", "Only at start of attempt", "Continuously throughout evaluation"],
+      ["Result when reset hits mid-check", "Evaluates to pass/fail as normal", "Neither pass nor fail (aborted)"]
+    ]
+  },
+  "commonMistakes": [
+    "**`disable iff`-এর বদলে antecedent gate করা**: `!rst && req |-> ...` চলমান (in-flight) check-কে reset-এর হাত থেকে বাঁচাতে পারে না।",
+    "**`disable iff` পুরোপুরি বাদ দেওয়া**: Reset-এর সময় অকারণ spurious failure তৈরি হয়ে আসল bug debug করার সময় নষ্ট করে।",
+    "**ভুল জায়গায় `disable iff` বসানো**: এটি অবশ্যই clocking event-এর ঠিক পরে এবং বাকি property expression-এর আগে থাকতে হবে—নয়তো syntax error।",
+    "**Reset ছাড়া অন্যান্য arbitrary condition-এ `disable iff` ব্যবহার করা**: অপ্রয়োজনীয়ভাবে assertion চুপ করিয়ে দেওয়ার বদলে মূল property-টিই পুনর্বিবেচনা করা উচিত।"
+  ],
+  "interviewNotes": [
+    "Reset যদি ঠিক consequent চেক করার cycle-এই (যেমন cycle 3-এ `gnt` check-এর সময়) assert হয়, তবে `disable iff (rst)` কি failure আটকাবে? — **হ্যাঁ**, কারণ `disable iff` পুরো evaluation জুড়ে ক্রমাগত চেক হয়।",
+    "Aborted attempt কি pass নাকি fail হিসেবে গণনা হয়? — **কোনোটিই নয়**; evaluation কেবল বাতিল হয়ে যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your verification team has a concurrent checker `rst_guard_chk` monitoring a handshake interface with `clk`, `rst`, `rst_n`, `req`, `gnt`, `valid`, `ready`, and `data`. Spurious failures are showing up whenever reset pulses arrive during active transfers.",
+    "tasks": [
+      "Contrast an antecedent-gated property against a properly placed `disable iff` property when reset asserts mid-flight between `req` and its delayed `gnt`.",
+      "Also test the edge case where reset asserts on the exact final cycle that the consequent is evaluated, verifying that the aborted attempt reports neither a pass nor a fail.",
+      "Add an active-low `disable iff (!rst_n)` guard to a `valid`/`ready` data-stability check using `$stable(data)` so reset forcing `data` to its default value never creates a misleading violation."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Assertions disable iff",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-disable-iff",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

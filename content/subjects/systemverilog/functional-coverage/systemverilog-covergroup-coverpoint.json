@@ -1,0 +1,121 @@
+{
+  "id": "systemverilog-covergroup-coverpoint",
+  "subjectId": "systemverilog",
+  "categoryId": "functional-coverage",
+  "title": "SystemVerilog Covergroup and Coverpoint",
+  "summary": "`coverpoint` হলো functional coverage-এর মূল একক যা একটি integral variable বা expression-এর কোন কোন legal value hit হয়েছে তা মাপে। আর `covergroup` হলো সেই container যা এক বা একাধিক `coverpoint`, cross coverage, sampling event ও configuration option একত্রে রাখে।",
+  "difficulty": "basic",
+  "tags": ["covergroup", "coverpoint", "get_inst_coverage", "sampling-event", "bins", "functional-coverage"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "`coverpoint` কখনো একা থাকে না—সবসময় একটি `covergroup`-এর ভেতরে থাকতে হয়।",
+    "`coverpoint` plain variable, bit-slice, single bit অথবা expression (যেমন `mode + cfg`) track করতে পারে।",
+    "`covergroup` একটি user-defined type যা `package`, `module`, `program`, `interface`, বা `class`-এ declare করা যায় এবং `new()` দিয়ে instantiate করতে হয়।",
+    "Optional label (`label : coverpoint ...`) দিলে report পড়া ও reference করা সহজ হয়।",
+    "`get_inst_coverage()` পুরো covergroup-এর সব coverpoint-এর aggregate (average) coverage percentage রিটার্ন করে।"
+  ],
+  "usage": "Verification-এ opcode, address range বা protocol state কতটা বৈচিত্র্যময়ভাবে exercised হয়েছে তা পরিমাপ করে sign-off সিদ্ধান্ত নিতে covergroup ও coverpoint ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Coverpoint Declaration & Syntax",
+      "summary": "প্রতিবার sample হলে `coverpoint` তার tracked variable বা expression-এর বর্তমান মান চেক করে সংশ্লিষ্ট bin-কে hit হিসেবে চিহ্নিত করে। Default-এ প্রতি legal value-এর জন্য একটি automatic bin তৈরি হয়।",
+      "codeExamples": [
+        {
+          "title": "Coverpoint syntax",
+          "language": "systemverilog",
+          "code": "[label :] coverpoint <variable_or_expression>;",
+          "explanation": "`label` ঐচ্ছিক নাম, আর `variable_or_expression` হলো সেই signal, bit-slice বা expression যা coverpoint পর্যবেক্ষণ করবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Covergroup Declaration & Contents",
+      "summary": "`covergroup` একটি class-এর মতোই একবার define করে `new()` দিয়ে একাধিকবার instantiate করা যায়।",
+      "bullets": [
+        "এক বা একাধিক `coverpoint`",
+        "Coverpoint-গুলোর মধ্যে **cross coverage**",
+        "Sampling trigger করার **event** (যেমন clock edge)",
+        "Coverage configure করার **options** (যেমন `weight`, `goal`)"
+      ],
+      "codeExamples": [
+        {
+          "title": "Covergroup skeleton syntax",
+          "language": "systemverilog",
+          "code": "covergroup <covergroup_name> [(arguments)] [@ (sampling_event)];\n\t[label :] coverpoint <variable_or_expression>;\n\t...\nendgroup\n\n// Instantiate the covergroup, similar to instantiating a class\n<covergroup_name> <instance_name> = new();",
+          "explanation": "`arguments` ও `@(sampling_event)` ঐচ্ছিক হলেও সাধারণত sampling event সবসময় দেওয়া হয়, এবং instance বানাতে `new()` কল করতে হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "A Single Coverpoint in Action",
+      "summary": "`negedge clk`-এ random মান দিয়ে `posedge clk`-এ sample করলে প্রতি cycle-এ নতুন মান cleanly capture হয়।",
+      "codeExamples": [
+        {
+          "title": "Single coverpoint tracking mode",
+          "language": "systemverilog",
+          "code": "module tb;\n  \n  // Declare some variables that can be \"sampled\" in the covergroup\n  bit [1:0] mode;\n  bit [2:0] cfg;\n  \n  // Declare a clock to act as an event that can be used to sample\n  // coverage points within the covergroup\n  bit clk;\n  always #20 clk = ~clk;\n  \n  // \"cg\" is a covergroup that is sampled at every posedge clk\n  covergroup cg @ (posedge clk);\n    coverpoint mode;\n  endgroup\n  \n  // Create an instance of the covergroup\n  cg  cg_inst;\n  \n  initial begin\n    // Instantiate the covergroup object similar to a class object\n    cg_inst= new();\n  \n    // Stimulus : Simply assign random values to the coverage variables\n    // so that different values can be sampled by the covergroup object\n    for (int i = 0; i < 5; i++) begin\n      @(negedge clk);\n      mode = $random;\n      cfg  = $random;\n      $display (\"[%0t] mode=0x%0h cfg=0x%0h\", $time, mode, cfg);\n    end\n  end\n  \n  // At the end of 500ns, terminate test and print collected coverage\n  initial begin\n    #500 $display (\"Coverage = %0.2f %%\", cg_inst.get_inst_coverage());\n    $finish;\n  end\nendmodule",
+          "output": "ncsim> run\n[40] mode=0x0 cfg=0x1\n[80] mode=0x1 cfg=0x3\n[120] mode=0x1 cfg=0x5\n[160] mode=0x1 cfg=0x2\n[200] mode=0x1 cfg=0x5\nCoverage = 50.00 %\nSimulation complete via $finish(1) at time 500 NS + 0",
+          "explanation": "2-bit `mode`-এর 4টি legal value (`0`–`3`) আছে; 5টি sample-এ কেবল `0x0` ও `0x1` আসায় 2/4 = **50.00%** coverage রিপোর্ট হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "একটি 3-bit variable-এর 8টি সম্ভাব্য মানের মধ্যে 5টি hit হলে coverage হবে **62.5%** (`5 / 8`)।"
+      }
+    },
+    {
+      "heading": "Multiple Coverpoints in One Covergroup",
+      "summary": "একই `covergroup`-এ একাধিক labeled coverpoint রেখে plain variable, bit-slice, single bit এবং expression একসাথে track করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Tracking variable, slices, single bit, and expression",
+          "language": "systemverilog",
+          "code": "module tb;\n  \n  bit [1:0] mode;\n  bit [2:0] cfg;\n  \n  bit clk;\n  always #20 clk = ~clk;\n  \n  // \"cg\" is a covergroup that is sampled at every posedge clk\n  // This covergroup has two coverage points, one to cover \"mode\"\n  // and the other to cover \"cfg\". Mode can take any value from\n  // 0 -> 3 and cfg can take any value from 0 -> 7\n  covergroup cg @ (posedge clk);\n  \n    // Coverpoints can optionally have a name before a colon \":\"\n    cp_mode    : coverpoint mode;\n    cp_cfg_10  : coverpoint cfg[1:0];\n    cp_cfg_lsb : coverpoint cfg[0];\n    cp_sum     : coverpoint (mode + cfg);\n  endgroup\n  \n  cg  cg_inst;\n  \n  initial begin\n    cg_inst= new();\n\n    for (int i = 0; i < 5; i++) begin\n      @(negedge clk);\n      mode = $random;\n      cfg  = $random;\n      $display (\"[%0t] mode=0x%0h cfg=0x%0h\", $time, mode, cfg);\n    end\n  end\n  \n  initial begin\n    #500 $display (\"Coverage = %0.2f %%\", cg_inst.get_inst_coverage());\n    $finish;\n  end\nendmodule",
+          "output": "ncsim> run\n[40] mode=0x0 cfg=0x1\n[80] mode=0x1 cfg=0x3\n[120] mode=0x1 cfg=0x5\n[160] mode=0x1 cfg=0x2\n[200] mode=0x1 cfg=0x5\nCoverage = 78.12 %\nSimulation complete via $finish(1) at time 500 NS + 0",
+          "explanation": "20 ns-এ প্রথম `posedge clk`-এ testbench মান বসানোর আগেই `mode=0, cfg=0` sample হয়েছে। ফলে `cp_mode` = 2/4 (50%), `cp_cfg_10` = 4/4 (100%), `cp_cfg_lsb` = 2/2 (100%), এবং `cp_sum` = 5/8 (`0,1,3,4,6` → 62.5%)। গড় coverage = `(50 + 100 + 100 + 62.5) / 4 = 78.125%`।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Coverpoint vs Covergroup",
+    "headers": ["Feature", "coverpoint", "covergroup"],
+    "rows": [
+      ["Purpose", "একটি variable বা expression-এর মান track করে", "একাধিক coverpoint ও cross-এর container"],
+      ["Standalone?", "না, সবসময় `covergroup`-এর ভেতরে থাকতে হয়", "হ্যাঁ, user-defined type; `new()` দিয়ে instantiate হয়"],
+      ["Sampling", "নিজস্ব event নেই; parent `covergroup`-এর event-এ sample হয়", "`@(event)` অথবা `sample()` দিয়ে trigger হয়"],
+      ["Allowed Scopes", "শুধুমাত্র `covergroup`-এর ভেতরে", "`package`, `module`, `program`, `interface`, `class`"]
+    ]
+  },
+  "commonMistakes": [
+    "**Sampling event ভুলে যাওয়া বা clock toggle না করা**: কোনো error ছাড়াই coverage চিরতরে `0%` দেখায়।",
+    "**High coverage মানেই bug-free design ভাবা**: Coverage কেবল stimulus diversity দেখায়; scoreboard বা checker না থাকলে ভুল output ধরা পড়ে না।",
+    "**Wide variable-এ automatic bin-এর ওপর নির্ভর করা**: 32-bit address-এর মতো wide signal-এ automatic bin billions of bins বানানোর চেষ্টা করে—সেখানে custom range bin দরকার।"
+  ],
+  "interviewNotes": [
+    "একটি `covergroup` কোথায় কোথায় define করা যায়? — `package`, `module`, `program`, `interface`, এবং `class`।",
+    "Simulation-এর প্রথম `posedge clk`-এ stimulus drive করার আগেই sample ঘটলে কী হয়? — Initial `0` মানও bin-এ রেকর্ড হয়ে coverage বাড়িয়ে দিতে পারে।",
+    "Multiple coverpoint থাকলে `get_inst_coverage()` কীভাবে হিসাব হয়? — প্রতিটি coverpoint-এর coverage-এর গড় (default equal weight-এ) রিটার্ন করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A verification engineer is building a cycle-sampled coverage monitor `cfg_cg` for a small bus configuration block carrying `mode` and `cfg` control signals driven before each active clock edge. The team wants to track the full fields, sub-fields, and a derived arithmetic expression, and understand why early clock edges distort raw aggregate coverage.",
+    "tasks": [
+      "Declare a labeled covergroup inside a testbench module triggered on a clock edge, and instantiate it explicitly before stimulus begins.",
+      "Include separate labeled coverpoints covering a full signal, a multi-bit slice, a single LSB bit, and a sum expression.",
+      "Drive randomized stimulus on the opposite clock edge so values settle cleanly before sampling, while checking whether an initial unassigned clock edge introduces unintended zero-value hits.",
+      "Report the aggregate coverage percentage using the built-in instance coverage method and verify the exact manual average across all coverpoints.",
+      "Explain why high reported coverage does not substitute for checkers/scoreboards and why wide address signals cannot rely on default automatic bins."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Covergroup and Coverpoint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-covergroup-coverpoint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "id": "assertions-assert-assume-cover",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "Assertions assert, assume & cover",
+  "summary": "Simulation, functional coverage ও formal verification flow-এ তিনটি প্রধান SVA statement ব্যবহৃত হয়: `assert` (সঠিকতা যাচাই করে), `assume` (formal-এ constraint, simulation-এ check), এবং `cover` (property কতবার সফলভাবে exercised হলো তা গোনে)। `restrict` কেবল formal-only হওয়ায় simulator তা উপেক্ষা করে।",
+  "difficulty": "advanced",
+  "tags": ["assertions", "sva", "assert", "assume", "cover", "formal", "functional-coverage"],
+  "addedDate": "2026-12-29",
+  "order": 11,
+  "keyRules": [
+    "`assert property`: যাচাই করে property সর্বদা সত্য কি না; মিথ্যা হলে failure রিপোর্ট করে।",
+    "`cover property`: failure ফ্ল্যাগ না করে কেবল কতবার property সত্যিই সফল হয়েছে তা functional coverage হিসেবে গোনে।",
+    "`assume property`: formal tool-এ input state space সীমিত করার **constraint** হিসেবে কাজ করে; কিন্তু simulation-এ এটি সাধারণত `assert`-এর মতোই চেক হয় এবং ভাঙলে failure দেয়।",
+    "\"একবারও fail করেনি\" মানেই \"বাস্তবে test হয়েছে\" নয়—antecedent কখনো না ঘটলে `assert` কেবল vacuous success দেয়, আর `cover` তা ধরে ফেলে।",
+    "একই temporal logic বারবার না লিখে named `property` হিসেবে একবার ঘোষণা করে `assert`, `assume` ও `cover`-এ পুনর্ব্যবহার করা উচিত।"
+  ],
+  "usage": "Formal verification team প্রায়ই simulation-এর named `property` পুনর্ব্যবহার করে environment input constraint হিসেবে `assume` যোগ করে এবং scenario সত্যিই ঘটেছে কি না নিশ্চিত করতে `cover` যুক্ত করে।",
+  "sections": [
+    {
+      "heading": "assert property: Checking a Property Holds",
+      "summary": "`assert property` হলো সবচেয়ে পরিচিত statement—এটি নিশ্চিত করে যে দেওয়া property সত্য থাকে এবং লঙ্ঘন হলে error/failure রিপোর্ট করে।",
+      "codeExamples": [
+        {
+          "title": "Basic concurrent assertion",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) req |=> gnt);",
+          "explanation": "প্রতিটি `req`-এর পরের cycle-এ `gnt` high থাকা বাধ্যতামূলক; না হলে simulation failure রিপোর্ট করবে।"
+        }
+      ]
+    },
+    {
+      "heading": "cover property: Tracking How Often a Property Is Exercised",
+      "summary": "`cover property` একই ধরনের property নেয়, কিন্তু failure রিপোর্ট করার বদলে কতবার property-টি **সফলভাবে ঘটেছে** তা গোনে এবং আলাদা functional coverage report-এ যোগ করে।",
+      "codeExamples": [
+        {
+          "title": "Tracking burst request–acknowledge coverage",
+          "language": "systemverilog",
+          "code": "property p_burst;\n  @(posedge clk) $rose(burst_req) ##[1:8] burst_ack;\nendproperty\n\ncover property (p_burst);",
+          "explanation": "পুরো regression-এ `burst_req` থেকে 1–8 cycle-এর মধ্যে `burst_ack` কতবার ঘটেছে তা ট্র্যাক করে। Count যদি শূন্য থাকে, তবে বুঝবেন scenario-টি কখনোই test হয়নি—যদিও `assert property (p_burst)` কখনোই fail না করে (কারণ vacuous success)!"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Note on restrict",
+        "content": "SVA-তে চতুর্থ statement হিসেবে `restrict`-ও আছে, তবে সেটি কেবল formal-only এবং simulator তা সম্পূর্ণ উপেক্ষা করে; তাই simulation + coverage + formal flow-এ মূলত `assert`, `assume`, ও `cover`-ই গুরুত্ব পায়।"
+      }
+    },
+    {
+      "heading": "assume property: A Constraint for Formal, a Check for Simulation",
+      "summary": "`assume property`-এর দ্বৈত আচরণ আছে: formal tool একে সত্য ধরে নিয়ে input space সীমিত করে, আর simulator সাধারণত একে `assert`-এর মতোই যাচাই করে।",
+      "codeExamples": [
+        {
+          "title": "Assuming valid inputs are never unknown (X)",
+          "language": "systemverilog",
+          "code": "assume property (@(posedge clk) disable iff (!rst_n) req_valid !== 1'bx);",
+          "explanation": "Formal tool শুধু সেই input combination explore করবে যেখানে `req_valid` X নয়। আর simulation-এ যদি testbench কখনো `req_valid` X drive করে, তবে `assume` fail করবে—যা সংকেত দেয় যে formal proof-এর assumption এবং বাস্তব testbench-এর আচরণ মিলছে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Reusing One Named Property Across Statements",
+      "summary": "একই temporal logic আলাদা আলাদাভাবে তিনবার লেখার চেয়ে একবার named `property` হিসেবে ঘোষণা করে `assert`, `assume` ও `cover`-এ ব্যবহার করলে definition কখনো drift (অমিল) হবে না।",
+      "codeExamples": [
+        {
+          "title": "Declaring once and reusing with assert and cover",
+          "language": "systemverilog",
+          "code": "property p_check;\n  @(posedge clk) disable iff (!rst_n) req |=> ack;\nendproperty\n\n// Check it in simulation\nassert property (p_check);\n\n// Track how often it's actually exercised\ncover property (p_check);",
+          "explanation": "`assert` এবং `cover` উভয়ই হুবহু একই `p_check` ব্যবহার করছে—ফলে ভবিষ্যতে protocol বদলালে কেবল এক জায়গায় আপডেট করলেই উভয়ই consistent থাকবে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "assert vs assume vs cover",
+    "headers": ["Statement", "Role in Simulation", "Role in Formal Verification", "Reports Failure?"],
+    "rows": [
+      ["`assert property`", "Verifies property holds", "Proves property holds for all legal inputs", "Yes"],
+      ["`assume property`", "Typically checked like `assert`", "Constrains input state space (treated as given fact)", "Yes (in simulation)"],
+      ["`cover property`", "Counts successful occurrences (functional coverage)", "Proves reachability of scenario", "No (tracks hit count only)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Simulation-এ `assume` কিছু করে না ধরে নেওয়া**: `assume` simulation-এও চেক হয়; এর failure মানে testbench formal constraint ভঙ্গ করছে, যা গুরুত্বের সাথে তদন্ত করা দরকার।",
+    "**`cover`-কে `assert`-এর ওপর নির্ভরশীল ভাবা**: এরা সম্পূর্ণ স্বাধীন—কোনো property শুধু `cover` হতে পারে `assert` ছাড়াই, আবার উল্টোটাও হতে পারে।",
+    "**\"Never failed\" আর \"actually exercised\" গুলিয়ে ফেলা**: Antecedent না ঘটলে `assert` কোনো real verification না করেই pass দেখাতে পারে; কেবল `cover` নিশ্চিত করে scenario সত্যিই ঘটেছে।",
+    "**একই temporal logic বারবার duplicate করা**: এক named `property` থেকে `assert`, `assume`, ও `cover` কল করলে রক্ষণাবেক্ষণ সহজ ও ত্রুটিমুক্ত থাকে।"
+  ],
+  "interviewNotes": [
+    "একটি test-এ `p_check: req |=> ack` তিনবার `req` দেখেছে—দুবার `ack` এসেছে, একবার আসেনি। `assert property(p_check)` এবং `cover property(p_check)` কী রিপোর্ট করবে? — `assert` রিপোর্ট করবে **1 টি failure**, আর `cover` রিপোর্ট করবে **coverage count = 2** (failed occurrence cover-এ negative event নয়, শুধু count হয় না)।",
+    "Simulation-এ `assert property(p_burst)` কখনোই fail না করলে কি বলা যায় যে `p_burst` যাচাই হয়েছে? — **না**; হতে পারে `burst_req` কখনো rise-ই করেনি (vacuous pass)। `cover property(p_burst)` দেখে সেটি নিশ্চিত করতে হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are preparing a reusable SVA module `proto_verif_wrap` for both simulation regression and formal verification on an interface containing `clk`, `rst_n`, `req_valid`, `req`, `ack`, `burst_req`, and `burst_ack`. The team wants consistent checks, input constraints, and proof that scenarios actually executed.",
+    "tasks": [
+      "Define a single named protocol property (with active-low reset protection) and reuse it for both correctness checking (`assert`) and functional coverage (`cover`) without duplicating its temporal logic.",
+      "Add an input constraint with `assume` prohibiting unknown (`X`) valid signaling during active operation, and explain/demonstrate how a simulation violation exposes a mismatch with formal verification assumptions.",
+      "Create a burst coverage scenario (`$rose(burst_req) ##[1:8] burst_ack`) showing the difference between \"zero assertion failures\" (vacuous pass) and a non-zero coverage hit count, and test a mixed pass/fail run to confirm `assert` and `cover` count independently."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Assertions assert, assume & cover - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/assertions-assert-assume-cover",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

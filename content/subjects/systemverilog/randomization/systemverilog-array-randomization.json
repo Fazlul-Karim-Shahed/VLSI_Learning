@@ -1,0 +1,123 @@
+{
+  "id": "systemverilog-array-randomization",
+  "subjectId": "systemverilog",
+  "categoryId": "randomization",
+  "title": "SystemVerilog Array Randomization in Class",
+  "summary": "Class-এর ভেতরে static array, dynamic array, এবং queue—তিন ধরনের array structure-ই `rand` বা `randc` দিয়ে randomize করা যায়। Static array-র size স্থির থাকে বলে শুধু element-গুলো random হয়, কিন্তু dynamic array ও queue-এর size-ও implicit random variable হিসেবে আচরণ করে।",
+  "difficulty": "advanced",
+  "tags": ["array-randomization", "static-array", "dynamic-array", "queue", "size-constraint", "foreach"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "Static array `rand` declare করলেই scalar-এর মতো সরাসরি randomize হয়—এর size declaration-এ স্থির বলে `.size()` constraint লাগে না।",
+    "Dynamic array (`[]`) ও queue (`[$]`)-এর length নিজেই একটি **implicit random variable**, তাই predictable length পেতে `.size()` constraint দেওয়া জরুরি।",
+    "Dynamic array বা queue-এর `.size()` unconstrained রাখলে solver `0` (empty array)-সহ যেকোনো legal size বেছে নিতে পারে।",
+    "Constraint block-এ প্রতিটি element-কে index বা অন্য element-এর সাথে সম্পর্কিত করতে `foreach (array[i])` ব্যবহার করতে হয়।",
+    "Array বা queue-এর সব element একসাথে প্রিন্ট করতে `%p` format specifier সুবিধাজনক।"
+  ],
+  "usage": "Variable-length packet payload এবং burst transaction তৈরিতে dynamic array ও queue randomization ব্যবহৃত হয়—`.size()` দিয়ে legal burst length ঠিক করে `foreach` দিয়ে payload element-গুলোর শর্ত দেওয়া হয়।",
+  "sections": [
+    {
+      "heading": "Randomizing Static Arrays",
+      "summary": "Static array-র size declaration-এর সময়ই স্থির থাকে, তাই `rand` qualifier দিলেই প্রতিটি element স্বাধীনভাবে তার range থেকে নতুন random মান পায়—বাড়তি কোনো syntax লাগে না।",
+      "codeExamples": [
+        {
+          "title": "Static array randomization",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [3:0] \ts_array [7]; \t// Declare a static array with \"rand\"\nendclass\n\nmodule tb;\n  Packet pkt;\n  \n  // Create a new packet, randomize it and display contents\n  initial begin\n    pkt = new();\n    pkt.randomize();\n    $display(\"queue = %p\", pkt.s_array);\n  end\nendmodule",
+          "output": "ncsim> run\nqueue = '{'hf, 'hf, 'h2, 'h9, 'he, 'h4, 'ha}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`s_array`-এর size ৭ fixed; তাই `pkt.randomize()` কল করলেই ৭টি 4-bit element (`0`..`15`) স্বাধীনভাবে random মান পেয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Randomizing Dynamic Arrays",
+      "summary": "Dynamic array-তে empty bracket `[]` থাকায় এর length declaration-এ fixed নয়—ফলে solver length-কেও implicit random variable হিসেবে ধরে। তাই সাধারণত `.size()` দিয়ে length এবং `foreach` দিয়ে প্রতিটি element constrain করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Constraining dynamic array size and elements with foreach",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [3:0] \td_array []; \t// Declare a dynamic array with \"rand\"\n  \n  // Constrain size of dynamic array between 5 and 10  \n  constraint c_array { d_array.size() > 5; d_array.size() < 10; }\n  \n  // Constrain value at each index to be equal to the index itself\n  constraint c_val   { foreach (d_array[i])\n    \t\t\t\t\td_array[i] == i;\n                     }\n  \n  // Utility function to display dynamic array contents\n  function void display();\n    foreach (d_array[i])\n      $display (\"d_array[%0d] = 0x%0h\", i, d_array[i]);\n  endfunction\nendclass\n\nmodule tb;\n  Packet pkt;\n  \n  // Create a new packet, randomize it and display contents\n  initial begin\n    pkt = new();\n    pkt.randomize();\n    pkt.display();\n  end\nendmodule",
+          "output": "ncsim> run\nd_array[0] = 0x0\nd_array[1] = 0x1\nd_array[2] = 0x2\nd_array[3] = 0x3\nd_array[4] = 0x4\nd_array[5] = 0x5\nd_array[6] = 0x6\nd_array[7] = 0x7\nd_array[8] = 0x8\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`c_array` (`> 5` এবং `< 10`) মেনে size `9` হয়েছে, আর `c_val`-এর `foreach` শর্ত অনুযায়ী প্রতিটি element তার নিজের index-এর সমান (`0x0`..`0x8`) হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Always Constrain .size()",
+        "content": "Dynamic array বা queue-এর `.size()` constrain না করলে solver `0` (empty array)-সহ যেকোনো legal size বেছে নিতে পারে—তাই predictable length চাইলে অবশ্যই `.size()` constraint লিখতে হবে।"
+      }
+    },
+    {
+      "heading": "Randomizing Queues",
+      "summary": "Queue (`[$]`)-ও dynamic array-র মতোই কাজ করে—`rand` declare করে নির্দিষ্ট length দরকার হলে `.size()` constraint দিতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Fixed-size queue randomization",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [3:0] \tqueue [$]; \t// Declare a queue with \"rand\"\n  \n  // Constrain size of queue to exactly 4  \n  constraint c_array { queue.size() == 4; }\nendclass\n\nmodule tb;\n  Packet pkt;\n  \n  // Create a new packet, randomize it and display contents\n  initial begin\n    pkt = new();\n    pkt.randomize();\n  \n    // Tip : Use %p to display arrays\n    $display(\"queue = %p\", pkt.queue);\n  end\nendmodule",
+          "output": "ncsim> run\nqueue = '{'hf, 'hf, 'h2, 'h9}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`c_array` queue-এর size ঠিক `4`-এ আটকে রেখেছে, তাই প্রতিবার `randomize()`-এ length `4` থাকে এবং শুধু element-গুলোর মান বদলায়। `%p` দিয়ে পুরো queue এক লাইনে প্রিন্ট করা যায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Dynamic array-র উদাহরণ থেকে `c_array` constraint পুরোপুরি মুছে দিলে কী হবে? — `d_array`-র size unconstrained হয়ে যাবে, তাই solver `0` (empty array)-ও বেছে নিতে পারে; `c_val`-এর `foreach` constraint তখন নির্বাচিত size অনুযায়ীই প্রযোজ্য থাকবে।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Constrain a Queue to Even Values",
+      "summary": "Queue-এর size নির্দিষ্ট রেখে `foreach` constraint দিয়ে প্রতিটি element-কে index-এর দ্বিগুণ (`0, 2, 4`) বানানোর উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Queue with fixed size and foreach element constraint",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] data_q [$];\n\n  constraint c_size { data_q.size() == 3; }\n\n  constraint c_val {\n    foreach (data_q[i])\n      data_q[i] == i * 2;\n  }\nendclass\n\nmodule tb;\n  Packet pkt;\n\n  initial begin\n    pkt = new();\n    pkt.randomize();\n    $display(\"data_q = %p\", pkt.data_q);\n  end\nendmodule",
+          "explanation": "`c_size` length ঠিক `3` রাখে এবং `c_val` প্রতিটি element-কে `i * 2` করে—তাই queue `rand` হলেও প্রতিবার `{0, 2, 4}` উৎপন্ন হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Static Array vs Dynamic Array vs Queue Randomization",
+    "headers": ["Feature", "Static Array (`[N]`)", "Dynamic Array (`[]`)", "Queue (`[$]`)"],
+    "rows": [
+      ["Size at declaration", "Fixed (`N`)", "Variable (unfixed)", "Variable (unfixed)"],
+      ["Needs `.size()` constraint?", "না", "হ্যাঁ (predictable length পেতে)", "হ্যাঁ (predictable length পেতে)"],
+      ["Risk if unconstrained", "শুধু element random হয়; size fixed থাকে", "Empty array (`size == 0`) বা অপ্রত্যাশিত বড় size হতে পারে", "Empty queue (`size == 0`) বা অপ্রত্যাশিত বড় size হতে পারে"],
+      ["Per-element constraint", "`foreach` ব্যবহার করা যায়", "`foreach` ব্যবহার করা যায়", "`foreach` ব্যবহার করা যায়"]
+    ]
+  },
+  "commonMistakes": [
+    "**Dynamic array বা queue-এর `.size()` unconstrained রাখা**: Length নিজেই random হওয়ায় কোনো run-এ empty array তৈরি হতে পারে, যা পরের loop-এ চুপচাপ zero iteration চালিয়ে bug লুকিয়ে রাখে।",
+    "**`foreach` ছাড়া per-element constraint লেখা**: Constraint block-এ `d_array[i] == i;` সরাসরি লিখলে `i` অনির্ধারিত থাকে—অবশ্যই `foreach (d_array[i])` দিয়ে wrap করতে হবে।",
+    "**Static array-র জন্য বাড়তি randomization syntax দরকার ভাবা**: Static array-র size declaration-এ জানা থাকায় শুধু `rand` লিখলেই এটি scalar-এর মতোই randomize হয়।"
+  ],
+  "interviewNotes": [
+    "Dynamic array ও queue-কে randomize করার সময় তাদের length কীভাবে handle হয়? — Length একটি implicit random variable; `.size()` constraint না দিলে `0`-সহ যেকোনো size আসতে পারে।",
+    "Array-এর প্রতিটি element-কে তার index-এর সাথে constraint দিয়ে বাঁধার উপায় কী? — Constraint block-এর ভেতর `foreach (arr[i])` ব্যবহার করে।",
+    "Static array randomize করতে কি `.size()` constraint লাগে? — না, এর size declaration-এ আগেই fixed।",
+    "Simulation-এ পুরো array বা queue একসাথে দেখানোর সহজ format specifier কোনটি? — `%p`।",
+    "যদি `.size()` constraint সরিয়ে দেওয়া হয় কিন্তু `foreach` থাকে তবে কী হবে? — Solver যেকোনো size (এমনকি `0`) বেছে নেবে এবং `foreach` সেই নির্বাচিত size-এর ওপরই চলবে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are modeling a variable-length DMA burst packet in a `BurstTxn` class containing a fixed-width header word array (`hdr_words`), a variable-length payload buffer (`payload`), and an ordered tag queue (`tags`) so your testbench can generate legal burst traffic without silently dropping empty transfers.",
+    "tasks": [
+      "Declare all three array-like structures for randomization and explain which ones require explicit size constraints versus which already have fixed dimensions.",
+      "Bound the variable-length payload within a legal non-empty range and pin the tag queue to a consistent burst count across repeated randomization calls.",
+      "Apply per-element constraints tying elements to their index positions so every generated payload and tag sequence obeys a deterministic structural rule while keeping the header words freely randomized.",
+      "Predict and explain what breaks downstream if the size constraint on the dynamic buffer or queue is removed while the per-element constraint remains in place.",
+      "Display all randomized array structures cleanly and verify why omitting iteration syntax inside a per-element constraint causes a failure."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Array Randomization in Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-array-randomization",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

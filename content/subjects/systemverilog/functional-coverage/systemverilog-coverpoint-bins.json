@@ -1,0 +1,134 @@
+{
+  "id": "systemverilog-coverpoint-bins",
+  "subjectId": "systemverilog",
+  "categoryId": "functional-coverage",
+  "title": "SystemVerilog Coverpoint Bins",
+  "summary": "`bins` construct দিয়ে আপনি নিজেই নিয়ন্ত্রণ করতে পারেন একটি `coverpoint`-এর মানগুলো কীভাবে bin-এ ভাগ হবে—একক মানের manual bin, range-এর প্রতি মানের array bin (`[]`), fixed সংখ্যক automatic bin (`[N]`), কিংবা অবশিষ্ট মান ধরার `default` bin।",
+  "difficulty": "intermediate",
+  "tags": ["bins", "array-bins", "fixed-bins", "default-bin", "coverpoint", "functional-coverage"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "`bins name = {val};` একটি single manual bin তৈরি করে; `bins name = {[0:7]};` পুরো range-কে **একটিই** bin বানায়।",
+    "`bins name[] = {[0:$]};` প্রতি মানের জন্য **আলাদা** automatic bin (array bin) তৈরি করে।",
+    "`bins name[N] = {list};` মোট মানকে `N`টি bin-এ ভাগ করে; অসমান ভাগ হলে প্রথম `N-1`টি bin সমান (floor-divided) share পায় এবং **শেষ bin** বাকি সব আইটেম নেয়।",
+    "`bins others = default;` অন্য কোনো explicit bin-এ না পড়া বাকি legal value-গুলোকে একটি bin-এ জমা করে (এটি error detection নয়)।",
+    "Coverage percentage সবসময় হিসাব হয়: **bins hit ÷ total bins**।"
+  ],
+  "usage": "32-bit address-এর মতো wide signal-এ প্রতি মানের automatic bin অসম্ভব; তাই custom bins দিয়ে `low_region`, `high_region`, `reserved`-এর মতো অর্থবহ window তৈরি করা হয়।",
+  "sections": [
+    {
+      "heading": "Bin Syntax Reference",
+      "summary": "একটি `coverpoint`-এর ভেতরে বিভিন্ন ধরনে `bins` ঘোষণা করা যায়। নিচের চারটি উদাহরণে 3-bit `mode` (মান `0`–`7`) একই 5টি sample-এ (`4, 1, 1, 3, 5`) পরীক্ষা করা হয়েছে।",
+      "codeExamples": [
+        {
+          "title": "All major bin declaration forms",
+          "language": "systemverilog",
+          "code": "coverpoint mode {\n\t// Manually create a separate bin for each value\n\tbins zero = {0};\n\tbins one  = {1};\n\n\t// Allow SystemVerilog to automatically create separate bins for each value\n\t// Values from 0 to maximum possible value is split into separate bins\n\tbins range[] = {[0:$]};\n\n\t// Create automatic bins for both the given ranges\n\tbins c[] = { [2:3], [5:7]};\n\n\t// Use fixed number of automatic bins. Entire range is broken up into 4 bins\n\tbins range[4] = {[0:$]};\n\n\t// If the number of bins cannot be equally divided for the given range, then\n\t// the last bin will include remaining items; Here there are 13 values to be\n\t// distributed into 4 bins which yields:\n\t// [1,2,3] [4,5,6] [7,8,9] [10, 1, 3, 6]\n\tbins range[4] = {[1:10], 1, 3, 6};\n\n\t// A single bin to store all other values that don't belong to any other bin\n\tbins others = default;\n}",
+          "explanation": "এখানে manual single bin, full-range array bin (`[]`), multi-range array bin, fixed-count even/uneven bin এবং catch-all `default` bin একসাথে দেখানো হয়েছে; `$` মানে variable-এর সর্বোচ্চ legal মান।"
+        }
+      ]
+    },
+    {
+      "heading": "Manually Declaring Individual Bins",
+      "summary": "নির্দিষ্ট কিছু মানের প্রতিটির জন্য আলাদা নাম দিয়ে একটি করে manual bin ঘোষণা করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Manual single-value bins with explicit sample()",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [2:0] mode;\n  \n  // This covergroup does not get sample automatically because\n  // the sample event is missing in declaration\n  covergroup cg;\n    coverpoint mode {\n    \tbins one = {1};\n    \tbins five = {5};\n    }\n  endgroup\n  \n  // Stimulus : Simply randomize mode to have different values and\n  // manually sample each time\n  initial begin\n    cg cg_inst = new();\n    for (int i = 0; i < 5; i++) begin\n\t  #10 mode = $random;\n      $display (\"[%0t] mode = 0x%0h\", $time, mode);\n      cg_inst.sample();\n    end\n    $display (\"Coverage = %0.2f %%\", cg_inst.get_inst_coverage());\n  end\n\nendmodule",
+          "output": "ncsim> run\n[10] mode = 0x4\n[20] mode = 0x1\n[30] mode = 0x1\n[40] mode = 0x3\n[50] mode = 0x5\nCoverage = 100.00 %\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`one` (মান `1`) ও `five` (মান `5`) দুটি bin-ই sample-এ আসায় coverage 2/2 = **100.00%**।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "উপরের উদাহরণে `bins nine = {9};` যোগ করলে 3-bit `mode`-এ `9` কখনো আসবে না; তখন 3টি bin-এর মধ্যে 2টি hit হওয়ায় coverage হবে **66.67%**।"
+      }
+    },
+    {
+      "heading": "Automatic Bins Across a Full Range (bins name[])",
+      "summary": "Bin নামের পরে খালি `[]` দিলে SystemVerilog নির্ধারিত range-এর প্রতিটি মানের জন্য আলাদা bin তৈরি করে।",
+      "codeExamples": [
+        {
+          "title": "One automatic bin per value using []",
+          "language": "systemverilog",
+          "code": "covergroup cg;\n  coverpoint mode {\n  \n    // Declares a separate bin for each values -> Here there will 8 bins\n    bins range[] = {[0:$]};\n  }\nendgroup",
+          "output": "ncsim> run\n[10] mode = 0x4\n[20] mode = 0x1\n[30] mode = 0x1\n[40] mode = 0x3\n[50] mode = 0x5\nCoverage = 50.00 %\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "মোট 8টি bin (`0`–`7`)-এর মধ্যে `0x4`, `0x1`, `0x3`, `0x5` অর্থাৎ 4টি hit হওয়ায় coverage = 4/8 = **50.00%**।"
+        }
+      ]
+    },
+    {
+      "heading": "A Fixed Number of Automatic Bins (bins name[N])",
+      "summary": "প্রতি মানের আলাদা bin না চাইলে `[N]` দিয়ে নির্দিষ্ট সংখ্যক bin তৈরি করে range-কে ভাগ করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Even split into 4 automatic bins",
+          "language": "systemverilog",
+          "code": "covergroup cg;\n  coverpoint mode {\n  \n    // Declares 4 bins for the total range of 8 values\n    // So bin0->[0:1] bin1->[2:3] bin2->[4:5] bin3->[6:7]\n    bins range[4] = {[0:$]};\n  }\nendgroup",
+          "output": "ncsim> run\n[10] mode = 0x4\n[20] mode = 0x1\n[30] mode = 0x1\n[40] mode = 0x3\n[50] mode = 0x5\nCoverage = 75.00 %\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`6` বা `7` না আসায় `[6:7]` bin unhit, বাকি 3টি bin (`[0:1]`, `[2:3]`, `[4:5]`) hit হওয়ায় coverage = 3/4 = **75.00%**।"
+        }
+      ]
+    },
+    {
+      "heading": "Uneven Split Across a Custom Value List",
+      "summary": "মোট মানের সংখ্যা `N` দ্বারা সমানভাবে বিভাজ্য না হলে প্রথম `N-1`টি bin সমান (floor-divided) share পায়, আর শেষ bin-এ অবশিষ্ট সব মান জমা হয়।",
+      "codeExamples": [
+        {
+          "title": "Splitting 5 values into 3 bins",
+          "language": "systemverilog",
+          "code": "covergroup cg;\n  coverpoint mode {\n  \n    // Defines 3 bins\n    // 5 total values (1,2,3,4 from the range, plus 7) split across 3 bins:\n    // the first 2 bins get 1 value each, and the last bin absorbs the rest\n    // bin1->1 bin2->2, bin3->[3,4,7]\n    bins range[3] = {[1:4], 7};\n  }\nendgroup",
+          "output": "ncsim> run\n[10] mode = 0x4\n[20] mode = 0x1\n[30] mode = 0x1\n[40] mode = 0x3\n[50] mode = 0x5\nCoverage = 66.67 %\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "5টি মান 3টি bin-এ ভাগ হয়ে `1`, `2`, এবং `[3,4,7]` হয়েছে। Sample-এ `1`, `3`, `4` আসায় `bin1` ও `bin3` hit হলেও `bin2` (`2`) miss—তাই coverage = 2/3 = **66.67%**।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Bracket Trap",
+        "content": "3-bit variable-এ `bins range[] = {[0:$]};` তৈরি করে **8টি** আলাদা bin; কিন্তু `bins range = {[0:$]};` (bracket ছাড়া) তৈরি করে মাত্র **1টি** bin যা 0–7 যেকোনো মানেই 100% hit হয়।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Coverpoint Bin Styles Comparison",
+    "headers": ["Syntax", "Bins Created (for 3-bit 0..7)", "Behavior"],
+    "rows": [
+      ["`bins b = {1};`", "1 bin (`{1}`)", "কেবল `1` এলে hit হয়"],
+      ["`bins b = {[0:$]};`", "1 bin (`{0..7}`)", "যেকোনো একটি মান এলেই hit হয়"],
+      ["`bins b[] = {[0:$]};`", "8 bins (1 per value)", "প্রতিটি আলাদা মান hit হওয়া লাগে"],
+      ["`bins b[4] = {[0:$]};`", "4 bins (`[0:1],[2:3],[4:5],[6:7]`)", "প্রতি pair-এ অন্তত একটি মান এলে hit হয়"],
+      ["`bins o = default;`", "1 catch-all bin", "অন্য explicit bin-এ না পড়া বাকি legal মান ধরে"]
+    ]
+  },
+  "commonMistakes": [
+    "**`[]` দিতে ভুলে যাওয়া**: `bins name = {[0:7]};` 8টি নয় বরং পুরো range-এর জন্য মাত্র 1টি bin তৈরি করে।",
+    "**Fixed bin সবসময় সমান ভাগ হবে ভাবা**: অসমান ভাগে প্রথম `N-1`টি bin floor-divided share পায়, আর শেষ bin-এ সব অবশিষ্ট মান জমা হয়।",
+    "**`default` bin-কে error catch ভাবা**: `bins others = default;` শুধু অবশিষ্ট legal মান সংগ্রহ করে; অবৈধ মান ধরতে `illegal_bins` ব্যবহার করতে হয়।"
+  ],
+  "interviewNotes": [
+    "`bins range[4] = {[1:10], 1, 3, 6};`-এ 13টি মান কীভাবে ভাগ হয়? — `[1,2,3]`, `[4,5,6]`, `[7,8,9]`, এবং শেষ bin `[10, 1, 3, 6]`।",
+    "`bins name[]` ও `bins name`-এর পার্থক্য: প্রথমটি প্রতি মানের আলাদা bin (array bin), দ্বিতীয়টি পুরো range-এর জন্য একটি একক bin।",
+    "Legal value-এর বাইরে (যেমন 3-bit variable-এ `{9}`) একটি bin লিখলে তা কখনো hit না হয়ে coverage percentage কমিয়ে দেয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A memory-controller verification team wants to write a coverpoint for a multi-bit transaction `mode` field and an address-region tag without generating impractical one-bin-per-value tables on wide signals. Different stakeholder checks require tracking exact key values, per-value histograms, fixed-count buckets, and leftover legal values.",
+    "tasks": [
+      "Declare manual single-value bins for selected critical modes alongside a full-range catch-all default bin, ensuring the difference between default collection and illegal-value error checking is clear.",
+      "Compare a single range bin (without brackets) against an automatic array bin (`[]`) over the same full range using `$` as the upper bound.",
+      "Create fixed-count automatic bins covering both an evenly divisible full range and a mixed list of ranges and discrete values whose count does not divide evenly, verifying which values fall into the final bin.",
+      "Include an unreachable out-of-range bin and explain its exact effect on the calculated coverage percentage under explicit `sample()` calls."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Coverpoint Bins",
+      "url": "https://chipverify.com/systemverilog/systemverilog-coverpoint-bins",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

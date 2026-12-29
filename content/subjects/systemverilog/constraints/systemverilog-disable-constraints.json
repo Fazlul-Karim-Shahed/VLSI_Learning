@@ -1,0 +1,105 @@
+{
+  "id": "systemverilog-disable-constraints",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Disable Constraints",
+  "summary": "Default-এ class-এর সব constraint enabled থাকে এবং প্রতিটি `randomize()` কলে solver সেগুলো বিবেচনা করে। Runtime-এ **`constraint_mode()`** built-in method ব্যবহার করে কোনো constraint বন্ধ (disable), চালু (enable) অথবা তার বর্তমান অবস্থা যাচাই করা যায়।",
+  "difficulty": "intermediate",
+  "tags": ["constraint_mode", "disable-constraint", "enable-constraint", "notclm", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [
+    "`constraint_mode()` একটি **built-in method**—এটি subclass-এ override করা যায় না।",
+    "**Task** হিসেবে argument (`0` বা `1`) দিলে constraint-এর state পরিবর্তন হয় (কিছু return করে না)।",
+    "**Function** হিসেবে argument ছাড়া কল করলে বর্তমান state (`0` = OFF, `1` = ON) `int` হিসেবে return করে।",
+    "Constraint disable করলে variable কোনো fallback value পায় না; বরং তার data type-এর **সম্পূর্ণ natural range** উন্মুক্ত হয়ে যায়।",
+    "অস্তিত্বহীন constraint নামে `constraint_mode()` কল করলে runtime নয়, **compile-time error (`NOTCLM`)** দেয়।"
+  ],
+  "usage": "কোনো নির্দিষ্ট directed test-এ আলাদা subclass তৈরি না করেই সাময়িকভাবে normal legality rule শিথিল করতে (যেমন: out-of-range বা illegal value দিয়ে DUT behavior test করতে) `constraint_mode()` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Arguments",
+      "summary": "`constraint_mode()` task এবং function—উভয় রূপেই ব্যবহার করা যায়।",
+      "table": {
+        "headers": ["Value", "Meaning", "Description"],
+        "rows": [
+          ["`0`", "OFF", "Disables the constraint"],
+          ["`1`", "ON", "Enables the constraint"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Calling constraint_mode() as a task and as a function",
+          "language": "systemverilog",
+          "code": "// Called as a task\nclass_obj.const_name.constraint_mode(0); \t\t\t// Turn off the constraint\nclass_obj.const_name.constraint_mode(1); \t\t\t// Turn on the constraint\n\n// Called as a function\nstatus = class_obj.const_name.constraint_mode(); \t// status is an int variable to hold return value",
+          "explanation": "Argument (`0`/`1`) সহ কল করলে state সেট হয়, আর argument ছাড়া কল করলে বর্তমান state `int` variable-এ return করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Enabled vs Disabled Behavior",
+      "summary": "Constraint disable করলে শুধু সেই নির্দিষ্ট সীমাবদ্ধতা উঠে যায়; variable তখন নিজের bit-width-এর যেকোনো মান নিতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Checking and randomizing with constraint enabled",
+          "language": "systemverilog",
+          "code": "class Fruits;\n  rand bit[3:0]  num; \t\t\t\t// Declare a 4-bit variable that can be randomized\n  \n  constraint c_num { num > 4;  \t\t// Constraint is by default enabled, and applied\n                    num < 9; }; \t// during randomization giving num a value between 4 and 9\nendclass\n\nmodule tb;\n  initial begin\n    Fruits f = new ();\n  \n\t// 1. Print value of num before randomization\n    $display (\"Before randomization num = %0d\", f.num);\n  \n    // 2. Call \"constraint_mode\" as a function, the return type gives status of constraint\n    if (f.c_num.constraint_mode ())\n      $display (\"Constraint c_num is enabled\");\n    else\n      $display (\"Constraint c_num is disabled\");\n  \n    // 3. Randomize the class object\n    f.randomize ();\n  \n    // 4. Display value of num after randomization\n    $display (\"After randomization num = %0d\", f.num);  \n  end\nendmodule",
+          "output": "ncsim> run\nBefore randomization num = 0\nConstraint c_num is enabled\nAfter randomization num = 8\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Default-এ `c_num` enabled থাকে বলে `f.c_num.constraint_mode()` সত্য (`1`) return করে এবং `num` `(4, 9)` range-এর মধ্যে `8` হয়।"
+        },
+        {
+          "title": "Disabling constraint with constraint_mode(0)",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    Fruits f = new ();\n    $display (\"Before randomization num = %0d\", f.num);\n  \n    // Disable constraint\n    f.c_num.constraint_mode(0);\n  \n    if (f.c_num.constraint_mode ())\n      $display (\"Constraint c_num is enabled\");\n    else\n      $display (\"Constraint c_num is disabled\");\n  \n    // Randomize the variable and display\n    f.randomize ();\n    $display (\"After randomization num = %0d\", f.num);  \n  end\nendmodule",
+          "output": "ncsim> run\nBefore randomization num = 0\nConstraint c_num is disabled\nAfter randomization num = 15\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`c_num` disable করার পর solver 4-bit `bit [3:0]`-এর পুরো range (`0..15`) থেকে মান বেছে নিতে পারে—তাই `15` এসেছে।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Re-enabling a Constraint",
+        "content": "এরপর `f.c_num.constraint_mode(1)` কল করে আবার `randomize()` করলে `num` আবার আগের `(4, 9)` range-এ ফিরে আসবে—যেন এটি কখনো বন্ধই হয়নি।"
+      }
+    },
+    {
+      "heading": "Calling constraint_mode() on a Nonexistent Constraint",
+      "summary": "Constraint-এর নামে typo হলে বা সেটি class-এ না থাকলে compilation stage-এই error ধরা পড়ে।",
+      "codeExamples": [
+        {
+          "title": "Compile-time NOTCLM error on missing constraint name",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tFruits f = new();\n\t\tf.c_does_not_exist.constraint_mode(1);\n\tend\nendmodule",
+          "output": "\tf.c_does_not_exist.constraint_mode (1);\n                     |\nncvlog: *E,NOTCLM (testbench.sv,11|21): c_does_not_exist is not a class item.",
+          "explanation": "`c_does_not_exist` `Fruits` class-এর কোনো সদস্য নয় বলে `ncvlog` compile-time-এ `NOTCLM` error দেখায়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`constraint_mode()`-এর দুটি রূপ গুলিয়ে ফেলা**: Task form (`(0)`/`(1)`) state সেট করে ও কিছু return করে না; function form (`()`) কোনো argument নেয় না এবং current state return করে।",
+    "**Disabled constraint কোনো fallback মান দেয় ভাবা**: এটি কেবল restriction সরিয়ে দেয়; variable তখন তার type-এর সম্পূর্ণ natural range-এ randomize হয়।",
+    "**Typo-যুক্ত constraint নাম runtime-এ fail করবে ভাবা**: এটি compile-time error (`NOTCLM`) দেয়।",
+    "**`constraint_mode()` override করার চেষ্টা করা**: এটি built-in language method, তাই subclass-এ redefine করা যায় না।"
+  ],
+  "interviewNotes": [
+    "একটি 6-bit variable `rand bit [5:0] val;` এবং `constraint c_val { val inside {[20:30]}; }` থাকলে disable করার আগে range `20..30`, আর `constraint_mode(0)` করার পরে পূর্ণ 6-bit range `0..63`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A directed error-injection test reuses a normal protocol transaction `FrameCfg` (`payload_sz`) whose default constraint keeps sizes inside a legal window, and needs to temporarily inject illegal sizes before restoring normal operation without subclassing.",
+    "tasks": [
+      "Query and print the constraint's default active state before randomizing normally to confirm legal sizing.",
+      "Disable the constraint at runtime, verify the updated status via return value, and confirm randomization now spans the variable's full natural type range.",
+      "Re-enable the constraint and verify normal legal bounds are restored identically.",
+      "Explain (or demonstrate separately) what happens at compile time when toggling a misspelled constraint name and why `constraint_mode()` cannot be overridden in a derived class."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Disable Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

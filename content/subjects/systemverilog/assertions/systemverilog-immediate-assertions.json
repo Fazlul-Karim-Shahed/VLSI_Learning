@@ -1,0 +1,123 @@
+{
+  "id": "systemverilog-immediate-assertions",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Immediate Assertions",
+  "summary": "**Immediate assertions** simulation event semantics মেনে চলে এবং এগুলো অবশ্যই procedural block (`always`, `initial` ইত্যাদি)-এর ভেতরে লিখতে হয়। `if` statement-এর মতোই statement-টি execute হওয়ার মুহূর্তে expression সত্য (`1`) হলে pass করে, আর মিথ্যা (`0`, `X`, বা `Z`) হলে fail করে।",
+  "difficulty": "basic",
+  "tags": ["immediate assertion", "assert", "randomize", "procedural", "simulation", "severity", "fatal"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Immediate assertion শুধুমাত্র **procedural block**-এর ভেতরে লেখা যায় এবং এটি `if` statement-এর মতো তাৎক্ষণিকভাবে evaluate হয়।",
+    "Expression সত্য হলে pass করে; `0`, `X`, বা `Z` হলে fail করে।",
+    "এগুলো কেবল **simulation-only**—formal verification-এ ব্যবহারযোগ্য নয়।",
+    "RTL design এবং testbench উভয় জায়গাতেই ব্যবহার করা যায়।",
+    "Default severity হলো **`$error`**, তাই failure হলে error রিপোর্ট করে কিন্তু simulation থামায় না; থামাতে চাইলে `else` ব্লকে **`$fatal`** দিতে হয়।"
+  ],
+  "usage": "Design-এ বিদ্যমান `if` শর্ত পুনর্ব্যবহার করে তাৎক্ষণিক protocol violation ধরতে এবং testbench-এ প্রতিটি `randomize()` কল wrap করতে immediate assertion অপরিহার্য। এর ফলে নীরব randomization failure-কে এড়িয়ে যাওয়া অসম্ভব হয়।",
+  "sections": [
+    {
+      "heading": "Syntax",
+      "summary": "Immediate assertion তিনভাবে লেখা যায়: শুধু expression সহ, pass/fail action block সহ, অথবা একটি optional নাম (label) দিয়ে।",
+      "codeExamples": [
+        {
+          "title": "Three forms of immediate assertions",
+          "language": "systemverilog",
+          "code": "// Simple assert statement\nassert(<expression>);\n\n// Assert statement with statements to be executed for pass/fail conditions\nassert(<expression>) begin\n\t// If condition is true, execute these statements\nend else begin\n\t// If condition is false, execute these statements\nend\n\n// Optionally give name for the assertion\n[assert_name] : assert(<expression>);",
+          "explanation": "Optional `assert_name` দিলে failure লগে generated নামের বদলে সহজবোধ্য নাম দেখায়। `begin ... end` এবং `else begin ... end` দিয়ে pass/fail action যোগ করা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Immediate Assertion in Design",
+      "summary": "FIFO full থাকা অবস্থায় `push` অথবা empty থাকা অবস্থায় `pop` হচ্ছে কি না, তা `if` কন্ডিশনের ভেতরেই immediate assertion দিয়ে চেক করা যায়।",
+      "codeExamples": [
+        {
+          "title": "FIFO push/pop immediate assertions in RTL",
+          "language": "systemverilog",
+          "code": "module my_des (my_if _if);\n  \n  always @ (posedge _if.clk) begin\n    if (_if.push) begin\n    \t// Immediate assertion and ensures that\n    \t// fifo is not full when push is 1\n    \ta_push: assert (!_if.full) begin\n      \t\t$display(\"[PASS] push when fifo not full\");\n    \tend else begin\n      \t\t$display(\"[FAIL] push when fifo full !\");\n    \tend\n  \tend\n  \n    if (_if.pop) begin\n    \t// Immediate assertion to ensure that fifo is not\n    \t// empty when pop is 1\n    \ta_pop: assert (!_if.empty) begin\n      \t\t$display (\"[PASS] pop when fifo not empty\");\n    \tend else begin\n      \t\t$display (\"[FAIL] pop when fifo empty !\");\n    \tend\n    end\n  end\nendmodule",
+          "explanation": "এখানে আলাদাভাবে `push` বা `pop` শর্ত আবার লিখতে হয়নি—চারপাশের `if (_if.push)` ও `if (_if.pop)` flow পুনর্ব্যবহার করেই ঠিক সেই মুহূর্তে `a_push` ও `a_pop` যাচাই করা হচ্ছে।"
+        },
+        {
+          "title": "Interface and testbench driving the FIFO signals",
+          "language": "systemverilog",
+          "code": "interface my_if(input bit clk);\n  logic pop;\n  logic push;\n  logic empty;\n  logic full;\nendinterface\n\nmodule tb;\n  bit clk;\n  always #10 clk <= ~clk;\n  \n  my_if _if (clk);  \n  my_des u0 (.*);\n  \n  initial begin\n    for (int i = 0; i < 5; i++) begin\n      _if.push  <= $random;\n      _if.pop   <= $random;\n      _if.empty <= $random;\n      _if.full  <= $random;\n      $strobe(\"[%0t] push=%0b full=%0b pop=%0b empty=%0b\",\n              $time, _if.push, _if.full, _if.pop, _if.empty);\n      @(posedge clk);\n    end\n    #10 $finish;\n  end  \nendmodule",
+          "output": "ncsim> run\n[0] push=0 full=1 pop=1 empty=1\nncsim: *E,ASRTST (./design.sv,13): (time 10 NS) Assertion tb.u0.a_pop has failed\n[FAIL] pop when fifo empty !\n[10] push=1 full=0 pop=1 empty=1\n[PASS] push when fifo not full\nncsim: *E,ASRTST (./design.sv,13): (time 30 NS) Assertion tb.u0.a_pop has failed\n[FAIL] pop when fifo empty !\n[30] push=1 full=1 pop=1 empty=0\nncsim: *E,ASRTST (./design.sv,5): (time 50 NS) Assertion tb.u0.a_push has failed\n[FAIL] push when fifo full !\n[PASS] pop when fifo not empty\n[50] push=1 full=0 pop=0 empty=1\n[PASS] push when fifo not full\n[70] push=1 full=1 pop=0 empty=1\nncsim: *E,ASRTST (./design.sv,5): (time 90 NS) Assertion tb.u0.a_push has failed\n[FAIL] push when fifo full !\nSimulation complete via $finish(1) at time 100 NS + 0\n./testbench.sv:25     #10 $finish;\nncsim> exit",
+          "explanation": "প্রথম posedge (`10ns`)-এ `0ns`-এ drive হওয়া মানগুলো চেক হয় (`pop=1`, `empty=1` হওয়ায় `a_pop` fail করে, আর `push=0` হওয়ায় `if (_if.push)` ব্লক execute হয় না)। প্রতিটি failure-এ simulator নিজেই `*E,ASRTST` সহ সময় ও লাইন নম্বর দেখায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "50ns-এ একই clock edge-এ `a_push` fail অথচ `a_pop` pass হলো কেন? — কারণ দুটি সম্পূর্ণ স্বাধীন check আলাদা signal pair (`push`/`full` এবং `pop`/`empty`) যাচাই করে।"
+      }
+    },
+    {
+      "heading": "Immediate Assertion in Testbench (Randomization Check)",
+      "summary": "Constraint conflict হলে `m_pkt.randomize()` কেবল একটি warning দেয়, যা সহজেই চোখ এড়িয়ে যেতে পারে। তাই `assert(m_pkt.randomize())` দিয়ে wrap করলে failure সাথে সাথে স্পষ্ট error হিসেবে ধরা পড়ে।",
+      "codeExamples": [
+        {
+          "title": "Unwrapped randomize() failure only prints a warning",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] addr;\n  \n  constraint c_addr { addr > 5; addr < 3; }\nendclass\n\nmodule tb;\n  initial begin\n    Packet m_pkt = new();\n  \n    m_pkt.randomize();\n  end\nendmodule",
+          "output": "ncsim> run\n    m_pkt.randomize();\n                  |\nncsim: *W,SVRNDF (./testbench.sv,11|18): The randomize method call failed. The unique id of the failed randomize call is 0.\nObserved simulation time : 0 FS + 0\nncsim: *W,RNDOCS: These constraints contribute to the set of conflicting constraints:\n\n  constraint c_addr { addr > 5; addr < 3; } (./testbench.sv,4)\nncsim: *W,RNDOCS: These variables contribute to the set of conflicting constraints:\n\nrand variables:\n       addr [./testbench.sv, 2]\n\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "`addr > 5; addr < 3;` অসম্ভব constraint হওয়ায় randomization সবসময় fail করে, কিন্তু কেবল `*W,SVRNDF` warning দিয়ে simulation চুপচাপ শেষ হয়ে যায়।"
+        },
+        {
+          "title": "Wrapping randomize() in an immediate assertion",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] addr;\n  \n  constraint c_addr { addr > 5; addr < 3; }\nendclass\n\nmodule tb;\n  initial begin\n    Packet m_pkt = new();\n  \n    assert(m_pkt.randomize());\n  end\nendmodule",
+          "output": "ncsim> run\n    assert(m_pkt.randomize());\n                         |\nncsim: *W,SVRNDF (./testbench.sv,11|25): The randomize method call failed. The unique id of the failed randomize call is 0.\nObserved simulation time : 0 FS + 0\nncsim: *W,RNDOCS: These constraints contribute to the set of conflicting constraints:\n\n  constraint c_addr { addr > 5; addr < 3; } (./testbench.sv,4)\nncsim: *W,RNDOCS: These variables contribute to the set of conflicting constraints:\n\nrand variables:\n       addr [./testbench.sv, 2]\n\nncsim: *E,ASRTST (./testbench.sv,11): (time 0 FS) Assertion tb.unmblk1.__assert_1 has failed\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "`randomize()` সফল হলে `1`, ব্যর্থ হলে `0` রিটার্ন করে। `assert(...)`-এ wrap করায় এখন `*E,ASRTST` error জেনারেট হয় (নাম না দেওয়ায় simulator `tb.unmblk1.__assert_1` নাম তৈরি করেছে)।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Default Severity & Satisfiable Constraints",
+        "content": "Constraint valid হলে (যেমন `addr > 5; addr < 10;`) `assert(m_pkt.randomize());` কখনোই fail করবে না। আর failure হলেও default severity `$error` হওয়ায় simulation নিজে থেকে থামে না; থামাতে `else $fatal(...)` লিখতে হয়।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Mutual Exclusion Check",
+      "summary": "একই clock edge-এ দুটি control signal (`wr_en` ও `rd_en`) একসাথে high হতে পারবে না—এটি named immediate assertion দিয়ে চেক করার প্যাটার্ন।",
+      "codeExamples": [
+        {
+          "title": "Checking wr_en and rd_en mutual exclusion",
+          "language": "systemverilog",
+          "code": "always @ (posedge clk) begin\n  a_mutex: assert (!(wr_en && rd_en)) begin\n    // Passed - nothing to do\n  end else begin\n    $display (\"[FAIL] wr_en and rd_en both high!\");\n  end\nend",
+          "explanation": "`!(wr_en && rd_en)` কেবল তখনই false হয় যখন দুটি signal একসাথে `1` থাকে; `a_mutex` নাম থাকায় failure লগ দ্রুত চেনা যায়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Immediate assertion-কে formal verification-এ ব্যবহার করা**: এগুলো procedural execution order-এর ওপর নির্ভরশীল এবং simulation-only; formal-এ concurrent assertion দরকার।",
+    "**Procedural block-এর বাইরে immediate assertion লেখা**: `if` statement-এর মতোই এটি `always`, `initial` ইত্যাদি block-এর ভেতরেই লিখতে হয়।",
+    "**`randomize()` কলকে assertion ছাড়া ছেড়ে দেওয়া**: Conflict হলে শুধু warning আসে এবং variable-এ আগের বা default মান থেকেই false pass হতে পারে।",
+    "**Assertion fail করলেই simulation থামবে মনে করা**: Default severity শুধু error রিপোর্ট করে; simulation থামাতে `else` ব্লকে স্পষ্টভাবে `$fatal` কল করতে হয়।"
+  ],
+  "interviewNotes": [
+    "Immediate assertion কোন কোন value পেলে fail করে? — `0`, `X`, বা `Z`।",
+    "Production testbench-এ `randomize()`-কে `assert(...)`-এ wrap করা বাধ্যতামূলক কেন? — নীরব warning এড়িয়ে failed randomization-কে সরাসরি error হিসেবে ধরার জন্য।",
+    "Immediate assertion fail হলে কি simulation নিজে থেকে বন্ধ হয়? — না, default severity `$error`; বন্ধ করতে `else $fatal(...)` দিতে হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are debugging a synchronous buffer controller (`buf_if` with `clk`, `push`, `pop`, `full`, `empty`, `wr_en`, `rd_en`) alongside a stimulus generator class (`BufTxn` with a randomized `addr` field). Last week a silent constraint conflict caused the testbench to reuse stale addresses while illegal buffer accesses slipped past without halting the regression.",
+    "tasks": [
+      "Add named immediate assertions inside the existing procedural control flow to guard against pushing when full, popping when empty, and simultaneous mutually exclusive control strobes, with clear pass/fail diagnostics.",
+      "Wrap transaction randomization so a conflicting constraint triggers an unmistakable assertion failure instead of an easy-to-miss warning, and verify that satisfiable constraints never trigger false failures.",
+      "Distinguish checks that should merely log an error and continue running from a critical violation that must halt simulation immediately using the right severity task.",
+      "Explain why these immediate checks cannot live outside a procedural block, what logic values count as failures, and why they are unsuitable for formal verification."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Immediate Assertions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-immediate-assertions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

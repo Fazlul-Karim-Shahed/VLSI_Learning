@@ -1,0 +1,135 @@
+{
+  "id": "systemverilog-assertions-property-implication",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Assertions Property Implication",
+  "summary": "বাস্তব প্রায় সব assertion-এর গঠন একই: কোনো একটি ঘটনা ঘটলে (`antecedent`) তারপর আরেকটি শর্ত (`consequent`) মানতে হবে। SystemVerilog এটি দুটি implication operator দিয়ে প্রকাশ করে: `|->` (**overlapping**) এবং `|=>` (**non-overlapping**)—ভুলটি বেছে নিলে সঠিক design-ও প্রতিটি cycle-এ fail করতে পারে।",
+  "difficulty": "intermediate",
+  "tags": ["assertions", "sva", "implication", "overlapping", "non-overlapping", "vacuous-success"],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [
+    "Implication-এ `antecedent` মিথ্যা হলে `consequent` একেবারেই evaluate করা হয় না এবং property স্বয়ংক্রিয়ভাবে সত্য ধরা হয়—একে **vacuous success** বলে।",
+    "`antecedent |-> consequent` (**overlapping**): `antecedent`-এর match **শেষ হওয়ার সেই একই cycle** থেকে `consequent` শুরু হয়।",
+    "`antecedent |=> consequent` (**non-overlapping**): `antecedent` শেষ হওয়ার **ঠিক পরের cycle** (স্বয়ংক্রিয় 1-cycle gap) থেকে `consequent` শুরু হয়।",
+    "Multi-cycle antecedent-এ \"overlap point\" হলো তার **শেষ cycle**, প্রথম cycle নয়।",
+    "`a |=> b` হুবহু `a |-> ##1 b`-এর সমতুল্য; তাই একই ভিত্তিতে `a |-> ##2 b` বা `a |-> ##[1:4] b` লেখা যায়।"
+  ],
+  "usage": "Protocol assertion-এ \"request হলে নির্দিষ্ট cycle-এ/পরে acknowledge আসতে হবে\" জাতীয় সম্পর্ক লিখতে implication অপরিহার্য। সঠিক operator বা explicit delay বেছে নেওয়াই assertion-কে অর্থবহ ও false-failure মুক্ত রাখে।",
+  "sections": [
+    {
+      "heading": "Vacuous Success: When the Antecedent Is False",
+      "summary": "`antecedent |-> consequent` (বা `|=>`) ফর্মে কোনো cycle-এ `antecedent` false হলে `consequent` কখনোই চেক হয় না; ওই attempt-টি নিঃশব্দে সত্য হিসেবে ধরা হয়।",
+      "callout": {
+        "type": "note",
+        "title": "Vacuous Pass vs Real Testing",
+        "content": "Vacuous success সম্পূর্ণ স্বাভাবিক—যে cycle-এ `req` low, সেখানে `req |-> gnt`-এর কিছু চেক করার নেই। তবে পুরো test-এ যদি `antecedent` একবারও সত্য না হয়, তাহলে assertion-টি কখনোই বাস্তবে exercise হয়নি—তা আলাদাভাবে `cover` দিয়ে ধরা উচিত।"
+      }
+    },
+    {
+      "heading": "Overlapping Implication: |->",
+      "summary": "`|->` চায় `antecedent` যেই cycle-এ match সম্পন্ন করবে, **ঠিক সেই একই cycle-এই** `consequent` সত্য হতে হবে—কোনো delay ছাড়াই।",
+      "codeExamples": [
+        {
+          "title": "Same-cycle check using overlapping implication",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) req |-> gnt);",
+          "explanation": "যখনই `req` high হবে, কোনো delay ছাড়া **একই clock cycle-এ** `gnt` ও high থাকতে হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Non-Overlapping Implication: |=>",
+      "summary": "`|=>` একই সম্পর্ক চেক করে, তবে স্বয়ংক্রিয়ভাবে **1-cycle gap** যোগ করে—অর্থাৎ `antecedent` শেষ হওয়ার পরের cycle-এ `consequent` যাচাই করে।",
+      "codeExamples": [
+        {
+          "title": "Next-cycle check using non-overlapping implication",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) req |=> gnt);",
+          "explanation": "যখনই `req` high হবে, ঠিক **পরের clock cycle-এ** `gnt` high থাকতে হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Comparing |-> and |=> on the Same Trace",
+      "summary": "একটি সাধারণ সঠিক design-এ `gnt` সবসময় `req`-এর ঠিক 1 cycle পরে আসে:",
+      "table": {
+        "headers": ["Cycle", "1", "2", "3", "4", "5", "6"],
+        "rows": [
+          ["req", "1", "0", "1", "0", "1", "0"],
+          ["gnt", "0", "1", "0", "1", "0", "1"]
+        ]
+      },
+      "bullets": [
+        "**`req |-> gnt` (same cycle)**: Cycle 1 (`req=1, gnt=0` → FAIL), Cycle 3 (`req=1, gnt=0` → FAIL), Cycle 5 (`req=1, gnt=0` → FAIL)।",
+        "**`req |=> gnt` (next cycle)**: Cycle 1 (checks cycle 2: `gnt=1` → PASS), Cycle 3 (checks cycle 4: `gnt=1` → PASS), Cycle 5 (checks cycle 6: `gnt=1` → PASS)।"
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Diagnostic Clue",
+        "content": "কোনো assertion যদি তার antecedent সত্য হওয়ার **প্রতিটি বারই ব্যতিক্রম ছাড়া fail করে**, তাহলে design bug ভাবার আগে প্রথমেই যাচাই করুন ভুল implication operator (`|->` vs `|=>`) বা ভুল cycle delay লেখা হয়েছে কি না।"
+      }
+    },
+    {
+      "heading": "Overlap Point for a Multi-Cycle Antecedent",
+      "summary": "Antecedent যদি একাধিক cycle জুড়ে চলে, তবে `|->`-এর overlap হয় তার **শেষ cycle-এর সাথে**, প্রথম cycle-এর সাথে নয়।",
+      "codeExamples": [
+        {
+          "title": "Multi-cycle antecedent overlapping on its final cycle",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) (req ##1 mid) |-> gnt);",
+          "explanation": "Cycle 1-এ `req=1` ও cycle 2-এ `mid=1` হলে antecedent-এর match cycle 2-এ সম্পন্ন হয়। তাই `|->` অনুযায়ী `gnt` **cycle 2-এ** (cycle 1 নয়) high হতে হবে। এখানে `|=>` দিলে `gnt` চেক হতো **cycle 3-এ** (antecedent শেষ হওয়ার 1 cycle পরে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Equivalence and Generalized Delays",
+      "summary": "`a |=> b` আসলে `a |-> ##1 b`-এর সংক্ষিপ্ত রূপ মাত্র। এই সম্পর্ক বুঝলে যেকোনো fixed বা range delay-তে (`##2`, `##[1:4]`) সহজেই expand করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Explicit 2-cycle delay using overlapping implication",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) req |-> ##2 gnt);",
+          "explanation": "যদি `req` cycle 1 ও 4-এ এবং `gnt` cycle 3 ও 6-এ আসে (2-cycle delay), তবে `req |-> gnt` ও `req |=> gnt` **দুটোই fail করবে**। তখন `req |-> ##2 gnt` সঠিকভাবে cycle 3 এবং 6-এ `gnt=1` যাচাই করে pass করবে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Implication Forms At a Glance",
+    "headers": ["Form", "Type", "When Consequent Starts", "Equivalent Form"],
+    "rows": [
+      ["`a |-> b`", "Overlapping", "Same cycle `a` completes", "`a |-> ##0 b`"],
+      ["`a |=> b`", "Non-overlapping", "1 cycle after `a` completes", "`a |-> ##1 b`"],
+      ["`a |-> ##n b`", "Overlapping with explicit delay", "`n` cycles after `a` completes", "Generalizes to `##[n:m]`"]
+    ]
+  },
+  "commonMistakes": [
+    "**`req |-> gnt` ব্যবহার করা যখন design-এ 1-cycle latency (`|=>`) দরকার**: এতে সঠিক design-ও প্রতিটি `req`-এ fail করবে।",
+    "**Vacuous success-কে bug বা সন্দেহজনক ভাবা**: Antecedent false থাকলে trivial pass হওয়া স্বাভাবিক; তবে পুরো test-এ কখনো antecedent fire না হলে তা `cover` দিয়ে ধরা দরকার।",
+    "**Multi-cycle antecedent-এ প্রথম cycle-এ overlap হবে ধরে নেওয়া**: `(req ##1 mid) |-> gnt` চেক করে `mid`-এর cycle-এ, `req`-এর cycle-এ নয়।",
+    "**`a |=> b` যে আসলে `a |-> ##1 b` তা ভুলে যাওয়া**: এতে `##2` বা `##[1:4]`-এর মতো general delay pattern বুঝতে অসুবিধা হয়।"
+  ],
+  "interviewNotes": [
+    "`a |=> b` এবং `a |-> ##1 b`-এর মধ্যে কোনো semantic পার্থক্য আছে কি? — না, এরা সম্পূর্ণ সমতুল্য।",
+    "`(req ##1 mid) |=> gnt`-এ `req` cycle 1-এ এবং `mid` cycle 2-এ হলে `gnt` কোন cycle-এ চেক হবে? — **Cycle 3-এ** (antecedent-এর completion cycle-এর 1 cycle পরে)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying a request-grant handshake interface `req_gnt_chk` with signals `clk`, `req`, `mid`, and `gnt`, supporting both immediate, next-cycle, multi-cycle-antecedent, and fixed-latency responses. Misaligned checks have been producing constant failures on a known-good DUT.",
+    "tasks": [
+      "Evaluate overlapping (`|->`) and non-overlapping (`|=>`) properties against a 1-cycle latency trace to prove why one fails on every antecedent hit while the other passes cleanly.",
+      "Demonstrate vacuous success on cycles where `req` is inactive, and contrast it with a real antecedent-driven check.",
+      "Verify a multi-cycle antecedent `(req ##1 mid)` under both `|->` and `|=>`, pinpointing the exact cycle where `gnt` is sampled in each case.",
+      "Handle a 2-cycle response latency by rewriting it using the generalized `|-> ##n` equivalence and showing why neither plain `|->` nor `|=>` matches that timing."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Assertions Property Implication",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-property-implication",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "id": "systemverilog-bus-protocol-constraints",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "Bus Protocol Constraints",
+  "summary": "AMBA AXI, WishBone, বা OCP-এর মতো bus protocol-এ একটি master transaction তৈরি করার সময় class-level **alignment** rule এবং inline **slave address window + burst span** constraint একসাথে কাজ করে, যাতে পুরো burst-এর কোনো byte target memory-এর বাইরে না যায়।",
+  "difficulty": "advanced",
+  "tags": ["bus-protocol", "axi", "burst", "address-alignment", "inline-constraint", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 13,
+  "keyRules": [
+    "Inline (`with { ... }`) constraint class-level constraint-কে **replace করে না**, বরং তার সাথে যোগ হয়ে একসাথে solve হয়।",
+    "Burst transaction-এ শুধু starting address (`m_addr`) সীমিত রাখাই যথেষ্ট নয়—**পুরো burst span** (`(m_burst + 1) * (m_length + 1)`) যোগ করে `slave_end` চেক করতে হয়।",
+    "অনেক protocol-এ burst ও length field **off-by-one** encoding ব্যবহার করে (`0` মানে `1` byte / `1` transfer), তাই span হিসাবের সময় **`+ 1`** যোগ করা জরুরি।",
+    "বাস্তব protocol stimulus-এ alignment, start range, এবং burst span—একাধিক constraint একসাথে কাজ করে।"
+  ],
+  "usage": "AXI, APB, WishBone ইত্যাদি memory-mapped peripheral verify করার সময় generated burst transaction যাতে decoded slave window-এর বাইরে spillover না করে, সেজন্য এই pattern-টি standard।",
+  "sections": [
+    {
+      "heading": "Modeling a Bus Transaction",
+      "summary": "Class-এ address alignment constraint রাখা হয় যাতে পরবর্তী যেকোনো test/inline rule যোগ হলেও alignment অটুট থাকে, এবং `m_burst` ও `m_length` off-by-one encoding ব্যবহার করে।",
+      "codeExamples": [
+        {
+          "title": "BusTransaction class with 4-byte alignment constraint",
+          "language": "systemverilog",
+          "code": "// Burst [ 0 -> 1 byte, 1 -> 2 bytes, 2 -> 3 bytes, 3 -> 4 bytes]\n// Length -> max 8 transactions per burst\n// Protocol expects to send only first addr, and slave should calculate all\n// other addresses from burst and length properties\n\nclass BusTransaction;\n  rand int \t\t\tm_addr;\n  rand bit [31:0]\tm_data;\n  rand bit [1:0] \tm_burst; \t// Size of a single transaction in bytes (4 bytes max)\n  rand bit [2:0] \tm_length; \t// Total number of transactions\n  \n  constraint c_addr { m_addr % 4 == 0; } // Always aligned to 4-byte boundary\n  \n  function void display(int idx = 0);\n    $display (\"------ Transaction %0d------\", idx);\n    $display (\" Addr \t= 0x%0h\", m_addr);\n    $display (\" Data \t= 0x%0h\", m_data);\n    $display (\" Burst \t= %0d bytes/xfr\", m_burst + 1);\n    $display (\" Length  = %0d\", m_length + 1);\n  endfunction\nendclass",
+          "explanation": "2-bit `m_burst` `1..4` bytes এবং 3-bit `m_length` `1..8` transfers বোঝাতে এক কম করে encoded করা হয়েছে—এতে `0` byte বা `0` transfer-এর পেছনে encoding নষ্ট হয় না। `c_addr` প্রতিটি transaction-কে 4-byte aligned রাখে।"
+        }
+      ]
+    },
+    {
+      "heading": "Constraining a Transaction to a Slave's Address Window",
+      "summary": "Starting address সীমাবদ্ধ করার পাশাপাশি তৃতীয় inline constraint নিশ্চিত করে যে burst-এর শেষ byte-টিও `slave_end`-এর নিচেই থাকে।",
+      "codeExamples": [
+        {
+          "title": "Inline constraints for slave range and full burst span",
+          "language": "systemverilog",
+          "code": "module tb;\n  int \t\t\t\tslave_start;\n  int  \t\t\t\tslave_end;\n  BusTransaction\tbt;\n  \n  // Assume we are targeting a slave with addr range 0x200 to 0x800\n  initial begin\n  \tslave_start = 32'h200;\n    slave_end \t= 32'h800;\n    bt = new;\n  \n    bt.randomize() with { m_addr >= slave_start;\n                          m_addr < slave_end;\n                         (m_burst + 1) * (m_length + 1) + m_addr < slave_end;\n                        };\n    bt.display();\n  end\nendmodule",
+          "output": "ncsim> run\n------ Transaction 0------\n Addr \t= 0x6e0\n Data \t= 0xbbe5ea58\n Burst \t= 4 bytes/xfr\n Length  = 5\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`0x6e0` (1760) `slave_start` (512) ও `slave_end` (2048)-এর ভেতরে এবং 4-byte aligned (`c_addr` inline-এ না লিখলেও active)। Burst span = `4 × 5 = 20` bytes, ফলে শেষ address `1760 + 20 = 1780 < 2048`—window-এর ভেতরেই আছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Why Start Bound Alone Fails",
+        "content": "`m_addr = 2040` একাই `slave_end` (2048)-এর কম, কিন্তু `4 bytes/xfr × 5 transfers = 20 bytes` হলে `2040 + 20 = 2060`, যা `slave_end` ছাড়িয়ে যাবে—তাই তৃতীয় burst-span constraint-টি অপরিহার্য।"
+      }
+    }
+  ],
+  "commonMistakes": [
+    "**Class-level constraint ভুলে যাওয়া**: Inline constraint শুধু নতুন শর্ত যোগ করে; `c_addr`-এর 4-byte alignment নিয়মটি সবসময় চালু থাকে।",
+    "**শুধু starting address সীমাবদ্ধ রাখা**: Burst একাধিক byte জুড়ে চলে, তাই span চেক না করলে শেষের byte-গুলো window ছাড়িয়ে যেতে পারে।",
+    "**Burst/length-এর off-by-one encoding ভুলে যাওয়া**: Raw মান নয়, `(m_burst + 1)` ও `(m_length + 1)` দিয়ে আসল span হিসাব করতে হয়।",
+    "**একটি সরল range constraint-কে যথেষ্ট ভাবা**: বাস্তব protocol-এ alignment, start bound ও span—সব শর্ত একসাথে প্রয়োজন।"
+  ],
+  "interviewNotes": [
+    "Slave range `[0x100, 0x400)` (`256..1024`)-এ: **Candidate A** (`addr=900, burst=2, len=4`) span=`8`, শেষ=`908 < 1024` → **pass**। **Candidate B** (`addr=1010, burst=4, len=8`) span=`32`, শেষ=`1042 >= 1024` → **fail**।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A verification testbench models a memory-mapped bus master issuing burst transactions (`BusReq` with address, data, encoded beat size, and encoded burst length) to multiple slaves having distinct decoded address windows.",
+    "tasks": [
+      "Enforce word-boundary alignment as a reusable class-level rule and represent beat size and transfer count using zero-based (off-by-one) hardware encoding.",
+      "Target a specific slave address window using inline constraints that bound both the starting address and the full byte span of the burst without dropping the class-level alignment rule.",
+      "Hand-check boundary cases where a transaction's starting address sits inside the slave window yet its full burst span spills past the upper limit.",
+      "Show how a testbench verifies randomized results against all three constraints simultaneously, accounting for decoded rather than raw encoded burst fields."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Bus Protocol Constraints - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/systemverilog-bus-protocol-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

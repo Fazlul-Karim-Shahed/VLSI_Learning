@@ -1,0 +1,162 @@
+{
+  "id": "systemverilog-concurrent-assertions",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Concurrent Assertions",
+  "summary": "**Concurrent assertions** সময়ের সাথে চলা (time-spanning) design আচরণ বর্ণনা করে এবং কেবল clock tick-এ evaluate হয়। Variable-গুলোর মান **preponed region**-এ sample হয়ে **observed region**-এ evaluate হয় বলে এগুলো race-free এবং simulation ও formal উভয় ক্ষেত্রেই ব্যবহারযোগ্য।",
+  "difficulty": "basic",
+  "tags": ["concurrent assertion", "preponed region", "observed region", "sampled value", "formal", "assert property"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "Test expression প্রতিটি clock edge-এ **sampled values** দিয়ে evaluate হয়।",
+    "Variable sampling হয় simulation scheduler-এর **preponed region**-এ (clock edge-এর ঠিক আগে), আর evaluation হয় **observed region**-এ।",
+    "এটি procedural block, `module`, `interface`, অথবা `program` block—সব জায়গায় বসানো যায়।",
+    "Immediate assertion-এর বিপরীতে concurrent assertion **dynamic simulation** এবং **formal verification** উভয়েই কাজ করে।",
+    "Failure লগের `Offending` লাইন ঠিক কোন expression বা অংশটি ব্যর্থ হয়েছে তা দেখায়।"
+  ],
+  "usage": "বড় protocol sequence assertion-এর পাশাপাশি প্রতিটি clock-এ হালকা single-cycle sanity check (যেমন mutually exclusive control signals বা request/ack তুলনা) চালাতে concurrent assertion বহুল ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Example #1: AND (a & b)",
+      "summary": "পুরো simulation জুড়ে প্রতিটি positive clock edge-এ `a` এবং `b` দুটিই high (`1`) আছে কি না তা যাচাই করা হচ্ছে।",
+      "codeExamples": [
+        {
+          "title": "Concurrent assertion checking a & b on every posedge clk",
+          "language": "systemverilog",
+          "code": "module tb;\n    bit a, b;\n    bit clk;\n\n    always #10 clk = ~clk;\n\n    initial begin\n        for (int i = 0; i < 10; i++) begin\n            @(posedge clk);\n            a <= $random;\n            b <= $random;\n            $display(\"[%0t] a=%0b b=%0b\", $time, a, b);\n        end\n        #10 $finish;\n    end\n  \n  // This assertion runs for entire duration of simulation\n  // Ensure that both signals are high at posedge clk\n  assert property (@(posedge clk) a & b);  \n\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Dec 11 14:46 2019\n[10] a=0 b=0\ntestbench.sv\", 24: tb.unnamed$$_4: started at 10ns failed at 10ns\n\tOffending '(a & b)'\n[30] a=0 b=1\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 30ns failed at 30ns\n\tOffending '(a & b)'\n[50] a=1 b=1\n[70] a=1 b=1\n[90] a=1 b=0\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 90ns failed at 90ns\n\tOffending '(a & b)'\n[110] a=1 b=1\n[130] a=0 b=1\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 130ns failed at 130ns\n\tOffending '(a & b)'\n[150] a=1 b=0\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 150ns failed at 150ns\n\tOffending '(a & b)'\n[170] a=1 b=0\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 170ns failed at 170ns\n\tOffending '(a & b)'\n[190] a=1 b=0\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 190ns failed at 190ns\n\tOffending '(a & b)'\n$finish called from file \"testbench.sv\", line 14.\n$finish at simulation time                  200",
+          "explanation": "যেহেতু sampling preponed region-এ হয়, clock edge-এর ঠিক একই মুহূর্তে কোনো signal `0` থেকে `1`-এ বদলালেও assertion সেই edge-এ পুরোনো মান (`0`) দেখবে। তাই কেবল `50ns`, `70ns`, `110ns`-এ pass করেছে, বাকি সব cycle-এ fail।"
+        }
+      ],
+      "table": {
+        "headers": ["Time (ns)", "a", "b", "Result"],
+        "rows": [
+          ["10", "0", "0", "FAIL"],
+          ["30", "0", "1", "FAIL"],
+          ["50", "1", "1", "PASS"],
+          ["70", "1", "1", "PASS"],
+          ["90", "1", "0", "FAIL"],
+          ["110", "1", "1", "PASS"],
+          ["130", "0", "1", "FAIL"],
+          ["150", "1", "0", "FAIL"],
+          ["170", "1", "0", "FAIL"],
+          ["190", "1", "0", "FAIL"]
+        ]
+      },
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`a`-কে non-blocking (`<=`) না লিখে blocking assignment দিয়ে clock edge-এর একই delta cycle-এ `0->1` করলে assertion কী দেখবে? — তবুও পুরোনো মান **`0`** দেখবে, কারণ preponed region সবসময় clock edge-এর ঠিক আগের মানই নেয়।"
+      }
+    },
+    {
+      "heading": "Example #2: OR (a | b)",
+      "summary": "একই testbench ও একই stimulus ব্যবহার করে শুধু operator `&`-এর বদলে `|` দিলে কমপক্ষে একটি signal high থাকলেই pass হয়।",
+      "codeExamples": [
+        {
+          "title": "Concurrent assertion checking a | b on every posedge clk",
+          "language": "systemverilog",
+          "code": "module tb;\n    bit a, b;\n    bit clk;\n\n    always #10 clk = ~clk;\n\n    initial begin\n        for (int i = 0; i < 10; i++) begin\n            @(posedge clk);\n            a <= $random;\n            b <= $random;\n            $display(\"[%0t] a=%0b b=%0b\", $time, a, b);\n        end\n        #10 $finish;\n    end\n  \n  // This assertion runs for entire duration of simulation\n  // Ensure that atleast 1 of the two signals is high on every clk\n  assert property (@(posedge clk) a | b);  \n\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Dec 11 15:13 2019\n[10] a=0 b=0\ntestbench.sv\", 24: tb.unnamed$$_4: started at 10ns failed at 10ns\n\tOffending '(a | b)'\n[30] a=0 b=1\n[50] a=1 b=1\n[70] a=1 b=1\n[90] a=1 b=0\n[110] a=1 b=1\n[130] a=0 b=1\n[150] a=1 b=0\n[170] a=1 b=0\n[190] a=1 b=0\n$finish called from file \"testbench.sv\", line 14.",
+          "explanation": "শুধুমাত্র `10ns`-এ (`a=0, b=0`) fail করেছে; `90ns`-এর মতো `a=1, b=0` ক্ষেত্রে AND fail করলেও OR ঠিকই pass করে।"
+        }
+      ],
+      "table": {
+        "headers": ["Time (ns)", "a", "b", "Result"],
+        "rows": [
+          ["10", "0", "0", "FAIL"],
+          ["30", "0", "1", "PASS"],
+          ["50", "1", "1", "PASS"],
+          ["70", "1", "1", "PASS"],
+          ["90", "1", "0", "PASS"],
+          ["110", "1", "1", "PASS"],
+          ["130", "0", "1", "PASS"],
+          ["150", "1", "0", "PASS"],
+          ["170", "1", "0", "PASS"],
+          ["190", "1", "0", "PASS"]
+        ]
+      }
+    },
+    {
+      "heading": "Example #3: XOR (Written as Negated XNOR)",
+      "summary": "Expression `!(!a ^ b)` আসলে boolean algebra অনুযায়ী `a != b` বা সরল `a ^ b` (XOR)-এর সমতুল্য—অর্থাৎ `a` ও `b` ভিন্ন হলেই pass করে।",
+      "codeExamples": [
+        {
+          "title": "Concurrent assertion checking !(!a ^ b)",
+          "language": "systemverilog",
+          "code": "module tb;\n    bit a, b;\n    bit clk;\n\n    always #10 clk = ~clk;\n\n    initial begin\n        for (int i = 0; i < 10; i++) begin\n            @(posedge clk);\n            a <= $random;\n            b <= $random;\n            $display(\"[%0t] a=%0b b=%0b\", $time, a, b);\n        end\n        #10 $finish;\n    end\n  \n  // This assertion runs for entire duration of simulation\n  // Ensure that atleast 1 of the two signals is high on every clk\n  assert property (@(posedge clk) !(!a ^ b));  \n\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Dec 11 15:26 2019\n[10] a=0 b=0\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 10ns failed at 10ns\n\tOffending '(!((!a) ^ b))'\n[30] a=0 b=1\n[50] a=1 b=1\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 50ns failed at 50ns\n\tOffending '(!((!a) ^ b))'\n[70] a=1 b=1\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 70ns failed at 70ns\n\tOffending '(!((!a) ^ b))'\n[90] a=1 b=0\n[110] a=1 b=1\n\"testbench.sv\", 24: tb.unnamed$$_4: started at 110ns failed at 110ns\n\tOffending '(!((!a) ^ b))'\n[130] a=0 b=1\n[150] a=1 b=0\n[170] a=1 b=0\n[190] a=1 b=0\n$finish called from file \"testbench.sv\", line 14.\n$finish at simulation time                  200",
+          "explanation": "`(0,0)` ও `(1,1)` সমান হওয়ায় `10ns`, `50ns`, `70ns`, `110ns`-এ fail করেছে; বাকি cycle-এ `a != b` হওয়ায় pass। বাস্তব কোডে জটিল `!(!a ^ b)`-এর বদলে সরাসরি `a ^ b` লেখা উচিত।"
+        }
+      ],
+      "table": {
+        "headers": ["Time (ns)", "a", "b", "Expression !(!a ^ b)", "Result"],
+        "rows": [
+          ["10", "0", "0", "0", "FAIL"],
+          ["30", "0", "1", "1", "PASS"],
+          ["50", "1", "1", "0", "FAIL"],
+          ["70", "1", "1", "0", "FAIL"],
+          ["90", "1", "0", "1", "PASS"],
+          ["110", "1", "1", "0", "FAIL"],
+          ["130", "0", "1", "1", "PASS"],
+          ["150", "1", "0", "1", "PASS"],
+          ["170", "1", "0", "1", "PASS"],
+          ["190", "1", "0", "1", "PASS"]
+        ]
+      }
+    },
+    {
+      "heading": "Practice Trace: NAND Property !(a & b)",
+      "summary": "একই stimulus-এ `assert property (@(posedge clk) !(a & b));` দিলে এটি AND-এর ঠিক বিপরীত ফল দেয়—শুধু উভয় signal `1` হলে fail করে।",
+      "table": {
+        "headers": ["Time (ns)", "a", "b", "AND (a & b)", "NAND !(a & b)"],
+        "rows": [
+          ["10", "0", "0", "FAIL", "PASS"],
+          ["30", "0", "1", "FAIL", "PASS"],
+          ["50", "1", "1", "PASS", "FAIL"],
+          ["90", "1", "0", "FAIL", "PASS"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Immediate vs Concurrent Assertions",
+    "headers": ["Feature", "Immediate Assertion", "Concurrent Assertion"],
+    "rows": [
+      ["Evaluation timing", "Procedural statement-এ পৌঁছালে তাৎক্ষণিক", "প্রতিটি clock tick-এ"],
+      ["Sampling region", "Live value at execution point", "Preponed region (evaluated in Observed)"],
+      ["Where allowed", "Procedural block only (`always`, `initial`, ইত্যাদি)", "Procedural, `module`, `interface`, `program`"],
+      ["Formal verification", "No (simulation-only)", "Yes (simulation + formal)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Concurrent assertion post-edge নতুন মান sample করে মনে করা**: Sampling হয় preponed region-এ, তাই clock edge-এর একই delta cycle-এ বদলানো মান পরের edge-এ ধরা পড়ে।",
+    "**Concurrent assertion-কে শুধু simulation-only ভাবা**: এটি dynamic simulation ও formal verification উভয়ের মূল ভিত্তি।",
+    "**অকারণে জটিল boolean expression লেখা**: `!(!a ^ b)` এবং `a ^ b` সমতুল্য হলেও সহজ expression code review ও debug-এ অনেক নির্ভরযোগ্য।",
+    "**`Offending` সবসময় একটি signal নাম বোঝাবে মনে করা**: Simple boolean check-এ এটি পুরো expression দেখায়, আর multi-part sequence-এ ঠিক যে অংশটি ভেঙেছে সেটি দেখায়।"
+  ],
+  "interviewNotes": [
+    "Concurrent assertion কোন region-এ sample ও কোন region-এ evaluate হয়? — **Preponed region**-এ sample এবং **Observed region**-এ evaluate।",
+    "`!(!a ^ b)`-কে সহজ করে কীভাবে লেখা যায়? — `a ^ b` (বা `a != b`)।",
+    "Concurrent assertion কোথায় কোথায় declare করা যায়? — Procedural block, `module`, `interface`, এবং `program` block-এ।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are adding a lightweight single-cycle sanity-check layer inside a bus arbiter interface (`arb_if` with `clk`, `req`, `ack`, `sel_a`, `sel_b`) to catch illegal control combinations on every clock edge during both simulation and formal verification.",
+    "tasks": [
+      "Write concise concurrent properties covering required simultaneous assertion, at-least-one-active check, strict difference between two signals (in simplified algebraic form rather than double-negated form), and forbidden simultaneous assertion.",
+      "Trace how a signal driven with a blocking assignment on the exact same clock edge delta cycle affects the sampled evaluation inside the preponed region versus the observed region.",
+      "Predict which cycles report `Offending` annotations across identical stimulus when switching boolean operators, and explain why the annotation prints the full expression in single-cycle checks.",
+      "State where these concurrent assertions can be legally placed and why they work for formal verification while immediate assertions do not."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Concurrent Assertions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-concurrent-assertions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

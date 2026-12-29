@@ -1,0 +1,136 @@
+{
+  "id": "systemverilog-disable-randomization",
+  "subjectId": "systemverilog",
+  "categoryId": "randomization",
+  "title": "SystemVerilog Disable Randomization",
+  "summary": "SystemVerilog-এর built-in `rand_mode()` method দিয়ে কোনো class object-এর একটি নির্দিষ্ট `rand`/`randc` variable অথবা পুরো object-এর সব random variable-এর randomization চালু বা বন্ধ করা যায়। Randomization বন্ধ থাকলে variable-টি solver এড়িয়ে যায় এবং তার আগের মান ধরে রাখে।",
+  "difficulty": "intermediate",
+  "tags": ["rand-mode", "disable-randomization", "constraint-mode", "per-instance"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "`rand` বা `randc` দিয়ে declare করা প্রতিটি variable default-ভাবে randomization **enabled** (`1`) থাকে।",
+    "Task form: `obj.var.rand_mode(0)` disable করে, `obj.var.rand_mode(1)` enable করে; পুরো object-এ `obj.rand_mode(0/1)` সব `rand`/`randc` property একসাথে নিয়ন্ত্রণ করে।",
+    "Function form (argument ছাড়া): `obj.var.rand_mode()` বর্তমান অবস্থা `1` (enabled) বা `0` (disabled) return করে।",
+    "Disabled variable reset হয় না—পরের `randomize()` কলেও সেটি নিজের আগের মান ধরে রাখে।",
+    "`rand_mode()` প্রতিটি object instance-এর জন্য আলাদাভাবে tracked হয় এবং এটি `constraint_mode()` (যা constraint block বন্ধ করে) থেকে ভিন্ন।"
+  ],
+  "usage": "একই object একাধিকবার randomize করার সময় তার একটি অংশ স্থির (freeze) রাখতে—যেমন প্রথমবার randomize করার পর packet-এর protocol version বা destination ID লক করে শুধু payload randomize করা—অথবা কোনো constraint failure debug করতে `rand_mode()` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax: rand_mode()",
+      "summary": "`rand_mode()` task হিসেবে state পরিবর্তন করতে এবং argument ছাড়া function হিসেবে বর্তমান state পড়তে ব্যবহৃত হয়। এটি `constraint_mode()`-এর মতো হলেও `rand_mode()` variable-কে আর `constraint_mode()` constraint block-কে target করে।",
+      "bullets": [
+        "**`0`**: target-এর randomization disable করে (task form)।",
+        "**`1`**: target-এর randomization enable করে (task form)।",
+        "**কোনো argument না দিলে**: বর্তমান অবস্থা `1` (enabled) বা `0` (disabled) return করে (function form)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Syntax: enabling and disabling rand_mode()",
+          "language": "systemverilog",
+          "code": "// Disables randomization of variable [variable_name] inside [class_object] class\n[class_object].[variable_name].rand_mode (0);  \n\n// Enables randomization of variable [variable_name] inside [class_object] class\n[class_object].[variable_name].rand_mode (1);  ",
+          "explanation": "নির্দিষ্ট object handle ও variable-এর ওপর `rand_mode(0)` বা `rand_mode(1)` কল করে তার randomization বন্ধ বা চালু করা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Randomization Enabled by Default",
+      "summary": "`rand` বা `randc` দিয়ে declare করা প্রতিটি property-র জন্য default-ভাবে `rand_mode()` `1` থাকে।",
+      "codeExamples": [
+        {
+          "title": "Checking default rand_mode() state on Fruits",
+          "language": "systemverilog",
+          "code": "// Create a class that contains random variables\nclass Fruits;\n  rand bit [3:0] var1;\n  rand bit [1:0] var2;\nendclass\n\nmodule tb;\n  initial begin\n  \t// Instantiate an object of the class\n    Fruits f = new();\n  \n    // Print values of those variables before randomization\n    $display (\"Before randomization var1=%0d var2=%0d\", f.var1, f.var2);\n  \n    // rand_mode() is called as a function which returns the state of the given variable\n    // If it is enabled, then print a statement\n    if (f.var1.rand_mode())\n    \tif (f.var2.rand_mode())\n      \t\t$display (\"Randomization of all variables enabled\");\n  \n    // Randomize the class object which in turn randomizes all internal variables\n    // declared using rand/randc keywords\n    f.randomize();\n  \n    // Print the value of these variables after randomization\n    $display (\"After randomization var1=%0d var2=%0d\", f.var1, f.var2);\n  end\nendmodule",
+          "output": "ncsim> run\nBefore randomization var1=0 var2=0\nRandomization of all variables enabled\nAfter randomization var1=15 var2=3\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "কোনো `rand_mode()` সেট না করায় দুটি variable-ই enabled (`1`) ছিল এবং `f.randomize()` কল করার পর `var1=15` ও `var2=3` পেয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Disabling a Single Variable",
+      "summary": "শুধু একটি variable-এ `rand_mode(0)` কল করলে solver সেটি যেন `rand` নয় এমনভাবে আচরণ করে; বাকি enabled variable-গুলো স্বাভাবিকভাবে randomize হয়।",
+      "codeExamples": [
+        {
+          "title": "Disabling var1 while keeping var2 randomized",
+          "language": "systemverilog",
+          "code": "// Create a class that contains random variables\nclass Fruits;\n  rand bit [3:0] var1;\n  rand bit [1:0] var2;\nendclass\n\nmodule tb;\n  initial begin\n    Fruits f = new();\n    $display (\"Before randomization var1=%0d var2=%0d\", f.var1, f.var2);\n  \n    // Turn off randomization for var1\n    f.var1.rand_mode (0);\n  \n    // Print if var1 has randomization enabled/disabled\n    if (f.var1.rand_mode())\n      $display (\"Randomization of var1 enabled\");\n    else\n      $display (\"Randomization of var1 disabled\");\n  \n    f.randomize();\n  \n    $display (\"After randomization var1=%0d var2=%0d\", f.var1, f.var2);\n  end\nendmodule",
+          "output": "ncsim> run\nBefore randomization var1=0 var2=0\nRandomization of var1 disabled\nAfter randomization var1=0 var2=3\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`f.var1.rand_mode(0)` করার পর `f.randomize()` চলাকালীন `var1` তার আগের মান `0`-তেই রয়ে গেছে, আর `var2` নতুন random মান `3` পেয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`f.var1.rand_mode(0)` কল করে `f.randomize()` চালালে `var1`-এর মান কী হবে? — `f.randomize()`-এর আগে `var1`-এ যা ছিল ঠিক সেই মানই থাকবে; এটি `0` বা default মানে reset হয় না।"
+      }
+    },
+    {
+      "heading": "Disabling All Variables in an Object",
+      "summary": "Variable-এর নাম ছাড়া সরাসরি object handle-এ `rand_mode(0)` কল করলে ওই object-এর ভেতরের সব `rand`/`randc` property একসাথে disable হয়ে যায়।",
+      "codeExamples": [
+        {
+          "title": "Object-level f.rand_mode(0)",
+          "language": "systemverilog",
+          "code": "// Create a class that contains random variables\nclass Fruits;\n  rand bit [3:0] var1;\n  rand bit [1:0] var2;\nendclass\n\nmodule tb;\n\n  initial begin\n    Fruits f = new();\n    $display (\"Before randomization var1=%0d var2=%0d\", f.var1, f.var2);\n  \n    // Turns off randomization for all variables\n    f.rand_mode (0);  \n  \n    if (! f.var1.rand_mode())\n      if (! f.var2.rand_mode())\n        $display (\"Randomization of all variables disabled\");\n  \n    f.randomize();\n  \n    $display (\"After randomization var1=%0d var2=%0d\", f.var1, f.var2);\n  end\nendmodule",
+          "output": "ncsim> run\nBefore randomization var1=0 var2=0\nRandomization of all variables disabled\nAfter randomization var1=0 var2=0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "সব property disabled থাকা সত্ত্বেও `f.randomize()` সফলভাবে return করে, কিন্তু `var1` ও `var2` কোনোটিই পরিবর্তিত হয় না।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Disable var2 Instead",
+      "summary": "একই `Fruits` class-এ শুধু `var2`-এর randomization বন্ধ রেখে `var1`-কে randomize করার বিপরীত উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Disabling only var2",
+          "language": "systemverilog",
+          "code": "class Fruits;\n  rand bit [3:0] var1;\n  rand bit [1:0] var2;\nendclass\n\nmodule tb;\n  initial begin\n    Fruits f = new();\n    $display (\"Before randomization var1=%0d var2=%0d\", f.var1, f.var2);\n\n    // Turn off randomization for var2 this time\n    f.var2.rand_mode (0);\n\n    f.randomize();\n\n    $display (\"After randomization var1=%0d var2=%0d\", f.var1, f.var2);\n  end\nendmodule",
+          "explanation": "`var2` তার আগের মানেই (`0`) স্থির থাকে, আর `var1` স্বাধীনভাবে `0` থেকে `15`-এর মধ্যে নতুন random মান পায়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "rand_mode() vs constraint_mode()",
+    "headers": ["Feature", "rand_mode()", "constraint_mode()"],
+    "rows": [
+      ["Target", "একটি `rand`/`randc` variable বা পুরো object-এর সব variable", "একটি constraint block বা object-এর সব constraint block"],
+      ["Effect of `0`", "Solver variable-টিকে modify করা বন্ধ করে (আগের মান রাখে)", "Constraint block-টি enforce করা বন্ধ করে"],
+      ["Effect on the other", "ওই variable-কে refer করা constraint remove করে না", "Variable-এর randomization বন্ধ করে না"],
+      ["Scope", "নির্দিষ্ট object instance অনুযায়ী আলাদা", "নির্দিষ্ট object instance অনুযায়ী আলাদা"],
+      ["Query form", "`rand_mode()` returns `1` (enabled) বা `0` (disabled)", "`constraint_mode()` returns `1` (enabled) বা `0` (disabled)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Disabled variable reset হয়ে যাবে ভাবা**: `rand_mode(0)` variable-টিকে clear বা `0` করে না; disable করার সময় যে মান ছিল (default বা আগের randomization-এর মান) সেটিই অপরিবর্তিত থাকে।",
+    "**`rand_mode()` পুরো class-এ প্রভাব ফেলে ধরে নেওয়া**: এটি একটি নির্দিষ্ট object handle-এ (যেমন `f.var1.rand_mode(0)`) কাজ করে; অন্য `Fruits` instance-এর state এতে বদলায় না।",
+    "**`rand_mode()` আর `constraint_mode()` গুলিয়ে ফেলা**: `rand_mode()` variable-এর randomization বন্ধ করে, আর `constraint_mode()` constraint block বন্ধ করে—একটি অন্যটির বিকল্প নয়।"
+  ],
+  "interviewNotes": [
+    "`rand_mode()`-এর দুই রূপ কী? — Argument-সহ (`0`/`1`) task হিসেবে state সেট করে; argument ছাড়া function হিসেবে `1` বা `0` return করে।",
+    "একটি object-এর সব `rand`/`randc` variable একসাথে disable করার উপায় কী? — `obj.rand_mode(0);`।",
+    "এক object-এ `rand_mode(0)` কল করলে কি একই class-এর অন্য object প্রভাবিত হয়? — না, এটি per-instance state।",
+    "Disabled variable-এ কি constraint block নিষ্ক্রিয় হয়ে যায়? — না, `rand_mode(0)` কেবল variable-টিকে modify হওয়া থেকে আটকায়; constraint বন্ধ করতে `constraint_mode(0)` লাগে।",
+    "সব variable disabled রেখে `randomize()` কল করলে কী হয়? — কলটি সফল হয়, কিন্তু কোনো variable-এর মান পরিবর্তিত হয় না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are running a directed-plus-random stress test on a network switch using a `SwitchPkt` class (with essential fields like `proto_ver`, `dst_id`, and `payload`) where you want to reuse the same packet object across multiple transactions—locking the header fields after the first valid randomization while regenerating fresh payloads—and separately run a frozen replay instance.",
+    "tasks": [
+      "Verify and report the default randomization-enable state of every random property on a newly constructed packet before modifying any mode.",
+      "Selectively lock the header fields after an initial randomize call, randomize again, and prove those locked fields retain their prior non-zero values rather than resetting while the payload updates.",
+      "Create a second packet instance and demonstrate that disabling randomization on the first handle has zero effect on the sibling instance.",
+      "Disable randomization at the whole-object level on one packet and observe whether `randomize()` still succeeds and how its properties behave.",
+      "Clearly distinguish what changes if you disable a property's randomization mode versus disabling a constraint block that references that property."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Disable Randomization",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable-randomization",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

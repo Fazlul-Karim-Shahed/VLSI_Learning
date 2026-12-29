@@ -1,0 +1,126 @@
+{
+  "id": "systemverilog-sequence-repetition-operator",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Sequence Repetition Operator",
+  "summary": "বারবার `a ##1 a ##1 a` লেখার বদলে SystemVerilog তিনটি repetition operator দেয়: `[*n]` (**consecutive**), `[->n]` (**goto**), এবং `[=n]` (**non-consecutive**)। এর মধ্যে `[->n]` ও `[=n]` দেখতে কাছাকাছি হলেও match point কোথায় শেষ হয় তার ভিত্তিতে একই signal trace-এ আলাদা রেজাল্ট দিতে পারে।",
+  "difficulty": "intermediate",
+  "tags": ["assertions", "sva", "sequence", "repetition", "consecutive", "goto", "non-consecutive", "range"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "`expr[*n]` অর্থ `expr` টানা `n` টি consecutive clock cycle ধরে সত্য থাকতে হবে (`req2[*3]` ≡ `req2 ##1 req2 ##1 req2`)।",
+    "`[*n:m]` দিয়ে `n` থেকে `m` cycle-এর range এবং `[*n:$]` দিয়ে ন্যূনতম `n` cycle (upper limit ছাড়া) বোঝানো হয়।",
+    "`expr[->n]` (**goto**) মাঝে gap থাকলেও মোট `n` তম বার `expr` সত্য হওয়া পর্যন্ত অপেক্ষা করে এবং **ঠিক সেই `n` তম cycle-এই** match শেষ করে।",
+    "`expr[=n]` (**non-consecutive**) মোট `n` বার সত্য হওয়ার পর `expr` মিথ্যা থাকা অবস্থায় পরের যেকোনো cycle পর্যন্ত নিজের match point slide করতে পারে।",
+    "সবসময় সবচেয়ে restrictive operator ব্যবহার করুন যা আপনার check-এর সাথে মিলে; অপ্রয়োজনীয় নমনীয়তা ভুল trace-কে pass করিয়ে দিতে পারে।"
+  ],
+  "usage": "Reset pulse width বা data-valid window-এর মতো টানা duration check করতে `[*n]` ব্যবহার হয়। কোনো completion signal আসার আগে নির্দিষ্ট সংখ্যক event (যেমন acknowledge pulse) মাঝে gap-সহ ঘটতে হলে `[->n]` বা `[=n]` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Consecutive Repetition: [*n]",
+      "summary": "`expr[*n]` চায় `expr` যেন পরপর `n` টি clock cycle-এ বিরতিহীনভাবে true থাকে। উদাহরণস্বরূপ, `req2[*3]` লেখা এবং `req2 ##1 req2 ##1 req2` লেখা হুবহু একই কাজ করে।",
+      "codeExamples": [
+        {
+          "title": "Checking req2 stays high for 3 consecutive cycles after req1",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit req1, req2;\n  bit clk;\n\n  always #10 clk = ~clk;\n\n  // Once req1 is seen, req2 must stay high for 3 consecutive\n  // cycles starting the very next cycle\n  sequence s_consec;\n    @(posedge clk) req1 ##1 req2[*3];\n  endsequence\n\n  assert property (s_consec)\n    $display (\"[%0t] Match: req2 held high for 3 consecutive cycles\", $time);\n\n  initial begin\n    req1 <= 1; req2 <= 0;\n    @(posedge clk);                 // 10ns: req1=1\n\n    req1 <= 0; req2 <= 1;\n    @(posedge clk);                 // 30ns: req2's 1st consecutive cycle\n\n    @(posedge clk);                 // 50ns: req2's 2nd consecutive cycle\n\n    @(posedge clk);                 // 70ns: req2's 3rd consecutive cycle - match completes\n\n    req2 <= 0;\n    @(posedge clk);                 // 90ns\n\n    #20 $finish;\n  end\nendmodule",
+          "explanation": "10ns-এ `req1=1` পাওয়ার পর `req2` টানা 30ns, 50ns এবং 70ns—এই তিনটি cycle-এ high থাকে, তাই 70ns-এ sequence সম্পন্ন হয়ে action block-এ `\"Match: req2 held high for 3 consecutive cycles\"` প্রিন্ট হয়। 30ns, 50ns, 70ns ও 90ns-এ শুরু হওয়া বাকি প্রতিটি independent attempt `req1=0` হওয়ায় সঙ্গে সঙ্গেই fail করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Range Repetition: [*n:m] and [*n:$]",
+      "summary": "নির্দিষ্ট সংখ্যার বদলে consecutive cycle-এর সীমা (range) দিতে `[*n:m]` এবং open-ended ন্যূনতম সীমা দিতে `[*n:$]` ব্যবহার করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Consecutive repetition with finite and unbounded ranges",
+          "language": "systemverilog",
+          "code": "req2[*2:4]    // req2 true for anywhere between 2 and 4 consecutive cycles\nreq2[*2:$]    // req2 true for 2 or more consecutive cycles, with no upper limit",
+          "explanation": "`req2[*2:4]` মেনে নেয় যদি `req2` টানা 2, 3 বা 4 cycle true থাকে; `req2[*2:$]` মেনে নেয় 2 বা তার বেশি যেকোনো consecutive cycle-এ। আগের উদাহরণে `req2` মাত্র 2 cycle (30ns ও 50ns) high থেকে 70ns-এ drop করলে `[*3]` fail করবে, কিন্তু `[*2:3]` pass করবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Goto Repetition: [->n]",
+      "summary": "`expr[->n]` মোট `n` বার `expr` true হওয়া পর্যন্ত অপেক্ষা করে (মাঝে gap থাকতে পারে)। এর মূল বৈশিষ্ট্য হলো, sequence-এর match point **ঠিক `n` তম occurrence-এর cycle-এই** স্থির থাকে—পরে সরার কোনো সুযোগ নেই।",
+      "codeExamples": [
+        {
+          "title": "Goto repetition anchors the match at the exact nth occurrence",
+          "language": "systemverilog",
+          "code": "sequence s_goto;\n  @(posedge clk) a[->2] ##1 b;\nendsequence",
+          "explanation": "মাঝে যেকোনো gap রেখে `a` দুবার true হতে হবে, এবং সেই **দ্বিতীয় occurrence-এর ঠিক পরের cycle-এ** (`##1`) `b` অবশ্যই true হতে হবে—তার পরে হলে হবে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Non-Consecutive Repetition: [=n]",
+      "summary": "`expr[=n]`-ও gap-সহ মোট `n` বার `expr` true হওয়া পর্যন্ত অপেক্ষা করে। তবে `[->n]`-এর বিপরীতে এর match point `n` তম occurrence-এ আটকে থাকে না—যতক্ষণ `expr` false থাকে, পরের যেকোনো cycle-এ match point slide করতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Non-consecutive repetition allows trailing false cycles before match end",
+          "language": "systemverilog",
+          "code": "sequence s_nonconsec;\n  @(posedge clk) a[=2] ##1 b;\nendsequence",
+          "explanation": "`[=n]`-এর match point অতিরিক্ত false cycle ধরে সামনে slide করতে পারে বলে এটি কার্যকরভাবে একাধিক candidate placement সমান্তরালে evaluate করে—যেকোনো একটি বৈধ placement-এ বাকি sequence মিললেই property pass করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Comparing Goto [->n] and Non-Consecutive [=n] on the Same Trace",
+      "summary": "নিচের trace-এ `a` cycle 1 ও 3-এ ঘটে (cycle 2-এ gap), আর `b` আসে cycle 5-এ (cycle 2 ও 4-এ `a=0` ও `b=0`)।",
+      "table": {
+        "headers": ["Cycle", "1", "2", "3", "4", "5"],
+        "rows": [
+          ["a", "1", "0", "1", "0", "0"],
+          ["b", "0", "0", "0", "0", "1"]
+        ]
+      },
+      "bullets": [
+        "**`a[->2] ##1 b` (goto) → FAIL**: `a`-এর 2nd occurrence cycle 3-এ, তাই goto match ঠিক cycle 3-এই শেষ হয়। `##1 b` চায় cycle 4-এ `b=1`, কিন্তু সেখানে `b=0`।",
+        "**`a[=2] ##1 b` (non-consecutive) → PASS**: `[=2]`-এর match point cycle 3-এর বদলে cycle 4 পর্যন্ত slide করতে পারে (কারণ cycle 4-এ `a=0`)। ফলে `##1 b` তখন cycle 5-এ `b` চেক করে এবং `b=1` পাওয়ায় pass করে।"
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Simulator Semantics Check",
+        "content": "একই trace-এ `[->n]` ও `[=n]`-এর ভিন্ন ফলাফল SVA-এর অন্যতম সূক্ষ্ম দিক। কোনো critical check-এ এই পার্থক্য গুরুত্বপূর্ণ হলে শুধু ধারণা নয়, নিজের simulator-এ বাস্তব trace দিয়ে যাচাই করে নেওয়া উচিত—কারণ repetition matching semantics-এ production tool-গুলোর মধ্যেও সূক্ষ্ম পার্থক্য থাকতে পারে।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "SVA Repetition Operators Comparison",
+    "headers": ["Operator", "Name", "Gaps Allowed?", "Where Match Ends"],
+    "rows": [
+      ["`[*n]`", "Consecutive repetition", "No (must be back-to-back)", "After the `n`-th consecutive cycle"],
+      ["`[*n:m]` / `[*n:$]`", "Range repetition", "No (back-to-back within range)", "After `n` to `m` (or `>= n`) consecutive cycles"],
+      ["`[->n]`", "Goto repetition", "Yes", "Strictly on the exact `n`-th occurrence cycle"],
+      ["`[=n]`", "Non-consecutive repetition", "Yes", "On the `n`-th occurrence or any later cycle while `expr` stays false"]
+    ]
+  },
+  "commonMistakes": [
+    "**`[*n]` আর `[->n]` গুলিয়ে ফেলা**: `[*n]` টানা consecutive cycle চায়, `[->n]` মাঝে gap allow করে। Gap expected থাকা সত্ত্বেও `[*n]` দিলে সামান্য ড্রপেই assertion fail করবে।",
+    "**Goto ও non-consecutive repetition-কে একই মনে করা**: `[->n]`-এর match `n`-তম occurrence-এ fixed, কিন্তু `[=n]` অতিরিক্ত false cycle পর্যন্ত slide করতে পারে—ফলে পরের `##1` অংশ ভিন্ন cycle চেক করে।",
+    "**Range-এর minimum বাধ্যতামূলক এটা ভুলে যাওয়া**: `[*2:4]` দিলে condition যদি মাত্র 1 cycle স্থায়ী হয়ে drop করে, তবে তা range-এর নিচে হওয়ায় fail করবে।",
+    "**`[*n]` যথেষ্ট হলেও অকারণে `[=n]` বা `[->n]` ব্যবহার করা**: বেশি নমনীয় operator এমন trace-ও pass করিয়ে দেয় যা consecutive check সঠিকভাবে reject করত।"
+  ],
+  "interviewNotes": [
+    "একই trace-এ যদি `b` cycle 4-এ (অর্থাৎ `a`-এর 2nd occurrence cycle 3-এর ঠিক পরের cycle-এ) high থাকে, তাহলে `a[->2] ##1 b` ও `a[=2] ##1 b` **দুটোই pass করবে**; পার্থক্য শুধু তখনই দেখা যায় যখন সঠিক match পরের false cycle-এ slide করার ওপর নির্ভর করে।",
+    "Trace-এ `a` যদি cycle 1, 3, 5-এ (মাঝে 2 ও 4-এ gap) হয় এবং `b` শুধু cycle 7-এ high থাকে (cycle 6-এ `a=0, b=0`), তাহলে `a[->3] ##1 b` **fail** করবে (cycle 6-এ `b=0`), আর `a[=3] ##1 b` **pass** করবে (match point cycle 6-এ slide করে cycle 7-এ `b=1` পায়)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying an arbitration and completion monitor `arb_rep_mon` with signals `clk`, `req1`, `busy`, `ack`, and `done`. Different protocol phases require checking fixed and variable hold durations as well as counting scattered acknowledge pulses before completion.",
+    "tasks": [
+      "Verify a strict consecutive hold window where `busy` remains active for an exact number of cycles immediately after `req1`, and contrast it with flexible finite and open-ended consecutive duration bounds—including why dropping below the minimum fails.",
+      "Model a completion check that waits for multiple scattered `ack` pulses (with gaps allowed) followed immediately by `done`, using both goto and non-consecutive repetition operators.",
+      "Build targeted stimulus traces demonstrating (a) a trace where goto and non-consecutive disagree, (b) a trace where both pass, and (c) why choosing an overly permissive operator accepts invalid consecutive-violation behavior."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Sequence Repetition Operator",
+      "url": "https://chipverify.com/systemverilog/systemverilog-sequence-repetition-operator",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

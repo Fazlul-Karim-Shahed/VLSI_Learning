@@ -1,0 +1,112 @@
+{
+  "id": "systemverilog-inline-constraints",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Inline Constraints",
+  "summary": "`randomize() with { ... }` দিয়ে class-এর মূল code পরিবর্তন না করেই শুধুমাত্র নির্দিষ্ট একটি `randomize()` call-এ অতিরিক্ত constraint যোগ করা যায়। মনে রাখা জরুরি যে inline constraint সবসময় class-এর বিদ্যমান constraint-এর **পাশাপাশি (additive)** কাজ করে—কখনোই সেগুলোকে override বা replace করে না।",
+  "difficulty": "intermediate",
+  "tags": ["inline-constraint", "with", "randomize", "constraint-mode", "conflict", "stale-value", "uvm"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "`randomize() with { ... }` শুধুমাত্র ওই এক call-এর জন্য অতিরিক্ত constraint যোগ করে; class-এর original constraint-গুলোও তখন active থাকে।",
+    "Inline constraint এবং class constraint পরস্পরবিরোধী (incompatible) হলে `randomize()` fail করে ও `0` রিটার্ন করে।",
+    "Randomization fail হলে variable-এ কোনো স্পষ্ট sentinel/invalid মান বসে না—আগের stale মানই (যেমন default `0`) থেকে যায়।",
+    "বিদ্যমান class constraint-কে সত্যিই **প্রতিস্থাপন বা বাতিল** করতে হলে আগে `constraint_mode(0)` দিয়ে সেটি বন্ধ করতে হয়।"
+  ],
+  "usage": "Individual test case-এ reusable transaction class-কে নতুন subclass না বানিয়ে নির্দিষ্ট একটি compatible scenario-তে চালনা করতে inline constraint বহুল ব্যবহৃত হয় (যেমন UVM `start_item`/`finish_item`-এ)।",
+  "sections": [
+    {
+      "heading": "Basic Inline Constraint",
+      "summary": "Class-এর `c_id` constraint (`id < 25`) এবং inline constraint (`id == 10`) উভয়ই একসাথে সত্য হতে পারে বলে solver সফলভাবে `10` তৈরি করে।",
+      "codeExamples": [
+        {
+          "title": "Compatible inline constraint with randomize() with",
+          "language": "systemverilog",
+          "code": "class Item;\n  rand bit [7:0] id;\n  \n  constraint c_id { id < 25; }\n  \nendclass\n\nmodule tb;\n  \n  initial begin\n    Item itm = new ();\n    itm.randomize() with { id == 10; }; \t\t// In-line constraint using with construct\n    $display (\"Item Id = %0d\", itm.id);\n  end\nendmodule",
+          "output": "run -all;\n# KERNEL: Item Id = 10\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.",
+          "explanation": "`id == 10` এবং `id < 25` দুটোই একই সময়ে সত্য হওয়ায় randomization সফল হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একই class-এ `itm.randomize() with { id == 30; };` দিলে কি সফল হবে? — **না**, যদিও `30` একটি valid 8-bit মান, এটি `c_id` (`id < 25`)-এর সাথে conflict করে।"
+      }
+    },
+    {
+      "heading": "When Inline and Class Constraints Conflict",
+      "summary": "Class constraint যদি `id == 25` fix করে রাখে এবং inline constraint যদি `id < 10` অথবা `id == 10` চায়, তবে solver ব্যর্থ হয় এবং `id` তার আগের মান (`0`)-এ থেকে যায়।",
+      "codeExamples": [
+        {
+          "title": "Range conflict: c_id (id == 25) vs inline (id < 10)",
+          "language": "systemverilog",
+          "code": "class Item;\n  rand bit [7:0] id;\n  \n  constraint c_id { id == 25; }\nendclass\n\nmodule tb;\n  initial begin\n    Item itm = new ();\n    if (! itm.randomize() with { id < 10; })\n    \t$display (\"Randomization failed\");\n    $display (\"Item Id = %0d\", itm.id);\n  end\nendmodule",
+          "output": "ncsim> run\n    if (! itm.randomize() with { id < 10; })\n                      |\nncsim: *W,SVRNDF (./testbench.sv,10|22): The randomize method call failed.\nObserved simulation time : 0 FS + 0\nncsim: *W,RNDOCS: These constraints contribute to the set of conflicting constraints:\n\n  constraint c_id { id == 25; }; (./testbench.sv,4)\n    if (! itm.randomize() with { id < 10; }) (./testbench.sv,10)\nncsim: *W,RNDOCS: These variables contribute to the set of conflicting constraints:\n\nrand variables:\n       id [./testbench.sv, 2]\n\nRandomization failed\nItem Id = 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`id` একসাথে `25` এবং `< 10` হতে পারে না; simulator conflict report করে এবং `itm.id` আগের default মান `0`-তেই থেকে যায়।"
+        },
+        {
+          "title": "Exact-value conflict: c_id (id == 25) vs inline (id == 10)",
+          "language": "systemverilog",
+          "code": "...\nif (! itm.randomize() with { id == 10; })\n...",
+          "output": "ncsim> run\n    if (! itm.randomize() with { id == 10; })\n                      |\nncsim: *W,SVRNDF (./testbench.sv,10|22): The randomize method call failed.\nObserved simulation time : 0 FS + 0\nncsim: *W,RNDOCS: These constraints contribute to the set of conflicting constraints:\n\n  constraint c_id { id == 25; }; (./testbench.sv,4)\n    if (! itm.randomize() with { id == 10; }) (./testbench.sv,10)\nncsim: *W,RNDOCS: These variables contribute to the set of conflicting constraints:\n\nrand variables:\n       id [./testbench.sv, 2]\n\nRandomization failed\nItem Id = 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "দুটো মানই আলাদাভাবে valid হলেও একই সাথে `25` ও `10` হওয়া অসম্ভব—তাই inline constraint override করে না, বরং failure ঘটায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "যদি `c_id` হতো `id inside {20, 25, 30};` এবং inline হতো `id == 25;`, তবে কি সফল হতো? — **হ্যাঁ**, কারণ `25` উভয় constraint-ই অনুমোদন করে।"
+      }
+    },
+    {
+      "heading": "Inline Constraints Add To, Never Replace",
+      "summary": "যদি কোনো test-এ সত্যিই একটি class constraint-কে অতিক্রম বা replace করতে হয়, তবে শুধু inline constraint যথেষ্ট নয়—আগে `constraint_mode(0)` দিয়ে original rule বন্ধ করতে হবে।",
+      "codeExamples": [
+        {
+          "title": "Disabling c_id before applying conflicting inline constraint",
+          "language": "systemverilog",
+          "code": "// If a test genuinely needs to REPLACE c_id rather than add to it:\nitm.c_id.constraint_mode(0);              // disable the original constraint first\nitm.randomize() with { id < 10; };        // now this alone governs id\nitm.c_id.constraint_mode(1);              // re-enable it afterward, if needed",
+          "explanation": "`c_id` disable করে inline constraint চালিয়ে প্রয়োজন শেষে আবার `constraint_mode(1)` দিয়ে চালু করা হয়েছে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Inline Constraint (with) vs constraint_mode()",
+    "headers": ["Feature", "`randomize() with { ... }`", "`constraint_mode(0/1)`"],
+    "rows": [
+      ["Effect on existing rules", "Add-only (সব active rule-এর সাথে AND হয়)", "নির্দিষ্ট named rule বন্ধ বা চালু করে"],
+      ["Can override conflicting rule?", "না — conflict হলে fail করে", "হ্যাঁ — আগে disable করে নতুন inline rule দেওয়া যায়"],
+      ["Duration", "শুধু ওই একটি `randomize()` call-এর জন্য", "আবার পরিবর্তন না করা পর্যন্ত বহাল থাকে"]
+    ]
+  },
+  "commonMistakes": [
+    "**Inline constraint class constraint-কে override করবে ভাবা**: এটি শুধু যোগ হয়; conflict হলে solve fail করে।",
+    "**Inline call-এ `randomize()`-এর return value চেক না করা**: Class-এর অন্য কোথাও থাকা constraint চুপচাপ inline শর্তের সাথে conflict করতে পারে।",
+    "**Failure-এর পর অবশ্যই invalid sentinel মান আসবে ভাবা**: Default `0`-এর মতো stale মান থেকে যায়, যা দেখতে valid মনে হতে পারে।",
+    "**কোনো rule বন্ধ করতে inline constraint ব্যবহার করা**: Rule bypass করতে `constraint_mode(0)` ব্যবহার করতে হবে।"
+  ],
+  "interviewNotes": [
+    "Class constraint `id == 25` থাকা অবস্থায় `randomize() with { id == 10; }` দিলে কী হয়? — Solver conflict করে `randomize()` ব্যর্থ হয় (`0` রিটার্ন) এবং `id` আগের stale মানেই থেকে যায়।",
+    "Conflicting class constraint থাকা সত্ত্বেও inline constraint পাস করানোর উপায় কী? — কল করার আগে `obj.c_id.constraint_mode(0);` দিয়ে মূল constraint বন্ধ করে পরে প্রয়োজন হলে `1` করে দিতে হবে।",
+    "Failed `randomize()`-এর পর variable-এ `0` দেখলে কী ভুল হতে পারে? — Return value চেক না করলে এটিকে বৈধ randomized মান ভেবে ভুল হতে পারে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are writing a directed-corner test on top of a shared `BusItem` sequence item (with essential fields like `id` and `addr`) that already carries strict base constraints for normal traffic, and a single test needs both a narrowed legal case and an intentionally out-of-range error-injection case.",
+    "tasks": [
+      "Steer the shared transaction toward a specific valid corner using an inline constraint without modifying or subclassing the base class.",
+      "Trigger both a range conflict and an exact-value conflict against the base constraint, capturing the return status to prove that failed calls leave stale values (which can look legitimately valid) rather than overriding the base rule.",
+      "Re-run the out-of-range error-injection case successfully by explicitly disabling the conflicting base constraint beforehand and restoring it afterward so subsequent normal traffic remains protected."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Inline Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-inline-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

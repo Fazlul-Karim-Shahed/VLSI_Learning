@@ -1,0 +1,164 @@
+{
+  "id": "systemverilog-constraint-examples",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Constraint Examples",
+  "summary": "SystemVerilog constraint block-এ সাধারণ relational expression, মান fix করা (`==`), `inside` / inverted `inside`, weighted distribution (`:=` বনাম `:/`), এবং একাধিক block-এর simultaneous (bidirectional) সমাধান—এই সবগুলো pattern বাস্তব verification code-এ নিয়মিত ব্যবহৃত হয়।",
+  "difficulty": "advanced",
+  "tags": ["constraint-examples", "inside", "dist", "weighted-distribution", "bidirectional", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 12,
+  "keyRules": [
+    "প্রতিটি relational expression-এ **একটি** relational operator (`<`, `<=`, `>`, `>=`) লিখুন; chain করলে (`0 < min < typ < max`) ভুল ফলাফল দেয়।",
+    "Constraint block-এ assignment (`=`) চলে না; কোনো variable-এর মান fix করতে **`==`** ব্যবহার করুন।",
+    "`inside {[low:high]}` inclusive range থেকে সমান probability-তে মান নেয়; **`!(x inside {...})`** ওই range বাদ দেয়।",
+    "`dist`-এ **`:=`** range-এর প্রতিটি মানকে আলাদাভাবে ওই weight দেয়; **`:/`** একটি weight পুরো range-এ সমানভাবে ভাগ করে।",
+    "সব active constraint block **একসাথে (simultaneously)** সমাধান হয়—লেখার ক্রম (top-to-bottom) কোনো প্রভাব ফেলে না।"
+  ],
+  "usage": "একই object-এর একটি field অন্য field থেকে mathematically derived রাখতে (যেমন Celsius থেকে Fahrenheit) বা বাস্তব traffic weight (`dist`) ও একাধিক শর্তের intersection তৈরি করতে এই pattern-গুলো ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Simple Expressions & Fixing Values",
+      "summary": "Chained comparison left-associative হয়ে `0`/`1` এর সাথে পরের variable তুলনা করে; তাই প্রতিটি তুলনা আলাদা expression হিসেবে লিখতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Valid separate expressions vs chained error & == fixing",
+          "language": "systemverilog",
+          "code": "class MyClass;\n\trand bit [7:0] min, typ, max;\n\n\t// Valid expression\n\tconstraint my_range { 0 < min;\n\t                      typ < max;\n\t                      typ > min;\n\t                      max < 128; }\n  \n\t// Legal, but parsed as ((((0 < min) < typ) < max) < 128): each < yields 0 or 1\n\tconstraint my_error { 0 < min < typ < max < 128; }\n\n\t// This will set min to 16 and randomize all others\n\tconstraint my_min {  min == 16; }\n\n\t// This will set max to a random value greater than or equal to 64\n\tconstraint my_max {  max >= 64; }\nendclass",
+          "explanation": "`my_range`-এ চারটি তুলনাই আলাদাভাবে লিখে implicit AND করা হয়েছে। কিন্তু `my_error` compile হলেও প্রতিটি `<` `0` বা `1` return করায় অর্থহীন তুলনা তৈরি করে।"
+        },
+        {
+          "title": "Derived mathematical expression with ==",
+          "language": "systemverilog",
+          "code": "constraint my_min { min == temp.low * 9/5 + 32; }",
+          "explanation": "Procedural assignment `=` ছাড়া `==` ব্যবহার করে `min`-কে অন্য object-এর (`temp.low`) মান থেকে derived রাখা হয়েছে।"
+        },
+        {
+          "title": "Complete worked example with fixed and ranged fields",
+          "language": "systemverilog",
+          "code": "class myClass;\n     rand bit [3:0] min, typ, max;\n     rand bit [3:0] fixed;\n  \n     constraint my_range { 3 < min;\n                           typ < max;\n                           typ > min;\n                           max < 14; }\n  \n     constraint c_fixed { fixed == 5; }\n  \n     function string display ();\n       return $sformatf (\"min=%0d typ=%0d max=%0d fixed=%d\", min, typ, max, fixed);\n     endfunction\n  \nendclass\n\n   module tb;\n      initial begin\n         for (int i = 0; i < 10; i++) begin\n            myClass cls = new ();\n            cls.randomize();\n            $display (\"itr=%0d %s\", i, cls.display());\n         end\n      end\n   endmodule",
+          "output": "run -all;\n# KERNEL: itr=0 min=7 typ=9 max=12 fixed= 5\n# KERNEL: itr=1 min=4 typ=9 max=12 fixed= 5\n# KERNEL: itr=2 min=7 typ=10 max=13 fixed= 5\n# KERNEL: itr=3 min=4 typ=6 max=11 fixed= 5\n# KERNEL: itr=4 min=8 typ=12 max=13 fixed= 5\n# KERNEL: itr=5 min=5 typ=6 max=13 fixed= 5\n# KERNEL: itr=6 min=6 typ=9 max=13 fixed= 5\n# KERNEL: itr=7 min=10 typ=12 max=13 fixed= 5\n# KERNEL: itr=8 min=5 typ=11 max=13 fixed= 5\n# KERNEL: itr=9 min=6 typ=9 max=11 fixed= 5\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.\nexit",
+          "explanation": "`fixed` প্রতিবার `5`-এ স্থির থাকে, আর বাকি তিনটি field একই সাথে `3 < min < typ < max < 14` শর্ত পূরণ করে।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Quick Check: Chained Comparisons",
+        "content": "`0 < min < typ < max < 128` left-associative বলে `((((0 < min) < typ) < max) < 128)` হিসেবে parse হয়—তাই প্রথম তুলনার পর `0`/`1` এর সাথে `typ` তুলনা হয়, `min`-এর সাথে নয়।"
+      }
+    },
+    {
+      "heading": "inside & Inverted inside Operator",
+      "summary": "`inside` দিয়ে একটি inclusive range বা নির্দিষ্ট value set লেখা সহজ, আর `!` দিয়ে সেই range বাদ দেওয়া যায়।",
+      "codeExamples": [
+        {
+          "title": "Equivalent range and discrete set using inside",
+          "language": "systemverilog",
+          "code": "constraint my_range { typ > 32;\n                      typ < 256; }\n  \n// typ >= 32 and typ <= 256\nconstraint new_range { typ inside {[32:256]}; }\n\n// Choose from the following values\nconstraint spec_range { typ inside {32, 64, 128}; }",
+          "explanation": "`inside` দুই প্রান্তকেই অন্তর্ভুক্ত করে (inclusive) এবং অন্য কোনো constraint না থাকলে সব মানকে সমান probability দেয়।"
+        },
+        {
+          "title": "Excluding a range with inverted inside",
+          "language": "systemverilog",
+          "code": "rand bit [2:0] typ;\nconstraint inv_range { ! (typ inside {[3:6]}); }",
+          "output": "run -all;\n# KERNEL: itr=0 typ=7\n# KERNEL: itr=1 typ=0\n# KERNEL: itr=2 typ=7\n# KERNEL: itr=3 typ=0\n# KERNEL: itr=4 typ=0\n# KERNEL: itr=5 typ=0\n# KERNEL: itr=6 typ=7\n# KERNEL: itr=7 typ=1\n# KERNEL: itr=8 typ=1\n# KERNEL: itr=9 typ=7\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.\nexit",
+          "explanation": "3-bit `typ`-এর `0..7` মানের মধ্যে `3..6` বাদ পড়ায় কেবল `0`, `1`, `2`, এবং `7` বৈধ (এখানে `0`, `1`, `7` এসেছে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Weighted Distributions (:= Operator)",
+      "summary": "`:=` operator একটি range-এর **প্রতিটি** মানকে আলাদাভাবে নির্দিষ্ট weight দেয়।",
+      "codeExamples": [
+        {
+          "title": "Syntax of := distribution",
+          "language": "systemverilog",
+          "code": "rand bit [2:0] typ;\nconstraint dist1 \t{  typ dist { 0:=20, [1:5]:=50, 6:=40, 7:=10}; }",
+          "explanation": "এখানে মোট weight = `20 + (5×50) + 40 + 10 = 320`। ফলে `0`-এর সম্ভাবনা `20/320` এবং `[1:5]`-এ পড়ার সম্মিলিত সম্ভাবনা `250/320`।"
+        },
+        {
+          "title": "Full simulation example with :=",
+          "language": "systemverilog",
+          "code": "class myClass;\n\trand bit [2:0] typ;\n\tconstraint dist1 \t{  typ dist { 0:=20, [1:5]:=50, 6:=40, 7:=10}; }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tfor (int i = 0; i < 10; i++) begin\n\t\t\tmyClass cls = new ();\n\t\t\tcls.randomize();\n\t\t\t$display (\"itr=%0d typ=%0d\", i, cls.typ);\n\t\tend\n\tend\nendmodule",
+          "output": "run -all;\n# KERNEL: itr=0 typ=5\n# KERNEL: itr=1 typ=1\n# KERNEL: itr=2 typ=6\n# KERNEL: itr=3 typ=3\n# KERNEL: itr=4 typ=2\n# KERNEL: itr=5 typ=3\n# KERNEL: itr=6 typ=0\n# KERNEL: itr=7 typ=5\n# KERNEL: itr=8 typ=1\n# KERNEL: itr=9 typ=4\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.\nexit",
+          "explanation": "10টির মধ্যে 8টি draw `[1:5]`-এর মধ্যে পড়েছে, যা এর `250/320` বড় সম্মিলিত weight-এর সাথে সামঞ্জস্যপূর্ণ।"
+        }
+      ]
+    },
+    {
+      "heading": "Weighted Distributions (:/ Operator)",
+      "summary": "`:/` operator একটি range-এর জন্য দেওয়া মোট weight-কে ওই range-এর সব মানের মধ্যে **সমানভাবে ভাগ** করে দেয়।",
+      "codeExamples": [
+        {
+          "title": "Syntax of :/ distribution",
+          "language": "systemverilog",
+          "code": "rand bit [2:0] typ;\nconstraint dist2  \t{  typ dist { 0:/20, [1:5]:/50, 6:/40, 7:/10}; }",
+          "explanation": "এখানে মোট weight = `20 + 50 + 40 + 10 = 120`। `[1:5]`-এর প্রতিটি মান পায় `50/5 = 10` weight, `0` পায় `20/120`, আর `6` সর্বোচ্চ `40/120`। (বিভিন্ন জায়গায় প্রচলিত `6:/10, 7:/20` version-টি উল্টো/typo; এখানে worked output অনুযায়ী `6:/40, 7:/10` সঠিক।)"
+        },
+        {
+          "title": "Full simulation example with :/",
+          "language": "systemverilog",
+          "code": "class myClass;\n\trand bit [2:0] typ;\n\tconstraint dist2 \t{  typ dist { 0:/20, [1:5]:/50, 6:/40, 7:/10}; }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tfor (int i = 0; i < 10; i++) begin\n\t\t\tmyClass cls = new ();\n\t\t\tcls.randomize();\n\t\t\t$display (\"itr=%0d typ=%0d\", i, cls.typ);\n\t\tend\n\tend\nendmodule",
+          "output": "run -all;\n# KERNEL: itr=0 typ=5\n# KERNEL: itr=1 typ=6\n# KERNEL: itr=2 typ=4\n# KERNEL: itr=3 typ=6\n# KERNEL: itr=4 typ=6\n# KERNEL: itr=5 typ=4\n# KERNEL: itr=6 typ=2\n# KERNEL: itr=7 typ=3\n# KERNEL: itr=8 typ=4\n# KERNEL: itr=9 typ=6\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.\nexit",
+          "explanation": "`6`-এর single-value weight (`40/120`) সবচেয়ে বেশি হওয়ায় 10বারের মধ্যে 4বারই `6` এসেছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Individual Probability in dist2",
+        "content": "`dist2`-এ `[1:5]`-এর প্রতিটি মান `50/5 = 10` weight পায়, আর `7`-এর নিজের weight-ও `10`। তাই একক মান হিসেবে `7` ও `[1:5]`-এর যেকোনো মানের সম্ভাবনা সমান (**10/120**)।"
+      }
+    },
+    {
+      "heading": "Bidirectional (Simultaneous) Constraints",
+      "summary": "একাধিক constraint block top-to-bottom নয়, বরং একই সাথে সমাধান হয়ে তাদের intersection তৈরি করে।",
+      "codeExamples": [
+        {
+          "title": "Two constraint blocks narrowing a variable together",
+          "language": "systemverilog",
+          "code": "class myClass;\n\trand bit [3:0] val;\n\tconstraint  c1 { val > 3;\n\t                 val < 12; }\n  \n\tconstraint  c2  {val >= 10; }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tfor (int i = 0; i < 10; i++) begin\n\t\t\tmyClass cls = new ();\n\t\t\tcls.randomize();\n\t\t\t$display (\"itr=%0d typ=%0d\", i, cls.val);\n\t\tend\n\tend\nendmodule",
+          "output": "run -all;\n# KERNEL: itr=0 typ=11\n# KERNEL: itr=1 typ=11\n# KERNEL: itr=2 typ=11\n# KERNEL: itr=3 typ=10\n# KERNEL: itr=4 typ=11\n# KERNEL: itr=5 typ=10\n# KERNEL: itr=6 typ=10\n# KERNEL: itr=7 typ=10\n# KERNEL: itr=8 typ=10\n# KERNEL: itr=9 typ=10\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.\nexit",
+          "explanation": "`c1` (`4..11`) ও `c2` (`>= 10`) একসাথে সমাধান হওয়ায় কেবল তাদের intersection **`10`** ও **`11`** তৈরি হয়েছে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Weighted Distribution Operators: := vs :/",
+    "headers": ["Feature", "`:=` Operator", "`:/` Operator"],
+    "rows": [
+      ["Weight applied to `[1:5]` (weight = 50)", "50 to **each** value (total 250)", "50 **split** across 5 values (10 each)"],
+      ["Total weight in worked example", "`20 + 250 + 40 + 10 = 320`", "`20 + 50 + 40 + 10 = 120`"],
+      ["Probability of `0`", "`20/320`", "`20/120`"],
+      ["Most likely single value", "Any of `1..5` (`50/320` each)", "`6` (`40/120`)"]
+    ]
+  },
+  "commonMistakes": [
+    "**একই expression-এ একাধিক relational operator chain করা**: `0 < min < typ < max < 128` ভুলভাবে `(0 < min)`-এর `0`/`1` ফলাফলকে `typ`-এর সাথে তুলনা করে।",
+    "**মান fix করতে `=` ব্যবহার করা**: Declarative constraint block-এ `=` অবৈধ; equality expression হিসেবে `==` লিখতে হয়।",
+    "**`:=` আর `:/` গুলিয়ে ফেলা**: একই সংখ্যা দিয়েও দুটি সম্পূর্ণ ভিন্ন probability distribution তৈরি হয়।",
+    "**Constraint block লেখার ক্রম অনুযায়ী চলে ভাবা**: সব active block একসাথে solve হয় এবং তাদের intersection কার্যকর হয়।"
+  ],
+  "interviewNotes": [
+    "`constraint c1 { val >= 5; val <= 20; }` এবং `constraint c2 { val <= 12; }` একসাথে থাকলে `val`-এর বৈধ range হবে তাদের intersection **`5..12`**।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A sensor-packet generator models `SensorPkt` with ordered timing thresholds (`t_low`, `t_typ`, `t_high`), a derived calibration field computed from another configuration object, a channel selector that must skip reserved channels, and weighted burst profiles.",
+    "tasks": [
+      "Constrain the timing thresholds so they stay strictly ordered without chaining relational operators, and explain the exact parsing bug if chained.",
+      "Pin the calibration field declaratively using a mathematical expression derived from another object's field rather than procedural assignment.",
+      "Use set membership and inverted set membership to constrain and exclude reserved channel IDs.",
+      "Write two weighted distributions over the same range using per-value and shared-range weight operators, and verify analytically how the dominant value shifts.",
+      "Split overlapping upper/lower bounds across separate named constraint blocks and confirm the solver enforces their simultaneous intersection regardless of block order."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Constraint Examples",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraint-examples",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+{
+  "id": "systemverilog-functional-coverage",
+  "subjectId": "systemverilog",
+  "categoryId": "functional-coverage",
+  "title": "SystemVerilog Functional Coverage",
+  "summary": "Functional coverage মাপে design-এর কোন কোন feature বা functionality আসলে test দ্বারা exercised হয়েছে। বিশেষ করে **Constrained Random Verification (CRV)**-এ random stimulus-এর ওপর অন্ধভাবে ভরসা না করে regression আসলে কী cover করেছে তা জানতে এটি অপরিহার্য।",
+  "difficulty": "basic",
+  "tags": ["functional-coverage", "crv", "covergroup", "coverpoint", "bins", "sample", "iff", "start-stop"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "Functional coverage কেবল সেই feature-গুলোই মাপে যেগুলোর জন্য coverage code লেখা হয়েছে—missed feature সবসময় অদৃশ্য থাকে।",
+    "তিনটি মূল building block হলো: `covergroup`, `coverpoint`, এবং `bins`।",
+    "Default-এ প্রতিটি legal value-এর জন্য একটি করে automatic bin তৈরি হয় (যেমন 2-bit variable-এ `4`টি bin)।",
+    "Sampling event ছাড়া `covergroup` নিজে থেকে sample হয় না; তখন `sample()` কল করা বাধ্যতামূলক।",
+    "Reset বা invalid state-এ coverage বন্ধ রাখতে `iff` অথবা `start()` / `stop()` ব্যবহার করতে হয়।",
+    "Simulator default-এ coverage dump করে না—tool-specific CLI switch দিয়ে dump enable করতে হয়।"
+  ],
+  "usage": "**Coverage-driven verification (CDV)** flow-এ বিভিন্ন test-এর coverage database merge করে দেখা হয় কোন bin এখনো unhit। সেই gap দেখে targeted constraint বা directed test লিখে verification বন্ধ (close) করা হয়।",
+  "sections": [
+    {
+      "heading": "What Is Functional Coverage & Its Limitations?",
+      "summary": "Design-এর কোন feature test-এ exercised হয়েছে তার পরিমাপই functional coverage, যা CRV regression-এর প্রকৃত অগ্রগতি দেখায়। তবে এটি কেবল লেখা coverage code-এর মতোই সম্পূর্ণ।",
+      "bullets": [
+        "যদি spec-এ 10টি feature থাকে কিন্তু coverage model-এ 3টি বাদ পড়ে যায়, তাহলে বাকি 7টি hit হলেই রিপোর্টে **100%** দেখাবে—অথচ 3টি feature আদৌ মাপা হয়নি।",
+        "তাই design specification-এর সব প্রাসঙ্গিক feature coverage model-এ অন্তর্ভুক্ত করা জরুরি।"
+      ]
+    },
+    {
+      "heading": "How Functional Coverage Works in SystemVerilog",
+      "summary": "Testbench-এর গুরুত্বপূর্ণ variable-গুলো simulation চলাকালে sample করে দেখা হয় সেগুলো কোন কোন মান গ্রহণ করেছে।",
+      "bullets": [
+        "ভিন্ন ভিন্ন test-এর coverage file একটি single database-এ **merge** করা যায়—test A feature X ও test B feature Y cover করলে merged database দুটোই covered দেখাবে।",
+        "Default-এ অধিকাংশ simulator coverage data dump করে না; এজন্য tool-vendor-specific command-line switch enable করে viewer tool-এ (যেমন Cadence **ICCR/IMC**) দেখতে হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Variables to monitor for coverage",
+          "language": "systemverilog",
+          "code": "module test;\n\tbit [3:0] mode;\n\tbit [1:0] key;\n\n\t// Other testbench code\nendmodule",
+          "explanation": "4-bit `mode`-এর 16টি এবং 2-bit `key`-এর 4টি সম্ভাব্য মান আছে; এগুলো monitor করলে জানা যায় কোন মানগুলো test-এ আসলে exercised হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Building Blocks: Covergroup, Coverpoint, and Bins",
+      "summary": "Coverage model তৈরি করতে তিনটি উপাদান একসাথে কাজ করে: `coverpoint`, `covergroup`, এবং `bins`।",
+      "bullets": [
+        "**coverpoint**: একটি variable বা expression track করে কোন legal value-গুলো এসেছে তা রেকর্ড করে।",
+        "**covergroup**: এক বা একাধিক `coverpoint` ও তাদের sampling event-কে একত্রে ধারণকারী container।",
+        "**bin**: একটি মান বা মানের group প্রতিনিধিত্ব করে; default-এ প্রতি legal value-এ একটি automatic bin তৈরি হয় (যেমন 2-bit variable-এ 4টি)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Defining explicit bins inside a coverpoint",
+          "language": "systemverilog",
+          "code": "coverpoint mode {\n\tbins featureA = {0};\n\tbins featureB = {[1:3]};\n}",
+          "explanation": "`featureA` একটি single bin যা কেবল `mode == 0` হলে hit হয়, আর `featureB` হলো `1` থেকে `3` পুরো range-এর জন্য একটি একক bin।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "কোনো custom bin ছাড়া একটি 2-bit variable-এর `coverpoint`-এ default **4টি** automatic bin তৈরি হয় (`0` থেকে `3`)।"
+      }
+    },
+    {
+      "heading": "Controlling When a Covergroup Samples",
+      "summary": "`covergroup`-এ coverage collection দুইভাবে trigger করা যায়: explicit `sample()` call অথবা declared sampling event।",
+      "codeExamples": [
+        {
+          "title": "Explicit sampling with sample()",
+          "language": "systemverilog",
+          "code": "class myCov;\n\tcovergroup CovGrp;\n\t \t...\n\tendgroup\n\n\tfunction new ();\n\t\tCovGrp = new; \t        // Create an instance of the covergroup\n\tendfunction\nendclass\n\nmodule tb_top;\n\tmyCov myCov0 = new ();   \t// Create an instance of the class\n\n\tinitial begin\n\t\tmyCov0.CovGrp.sample ();\n\tend\nendmodule",
+          "explanation": "Sampling event না থাকায় `CovGrp` কেবল `myCov0.CovGrp.sample()` কল করলেই sample হয়; class-এর `new()`-এ `CovGrp = new;` দিয়ে instantiate করতে হয়।"
+        },
+        {
+          "title": "Automatic sampling with an event",
+          "language": "systemverilog",
+          "code": "covergroup CovGrp @ (posedge clk); \t// Sample coverpoints at posedge clk\ncovergroup CovGrp @ (eventA); \t\t\t// eventA can be triggered with ->eventA;",
+          "explanation": "Declaration-এ `@(event)` দিলে প্রতিটি `posedge clk` বা `->eventA` trigger হলে covergroup স্বয়ংক্রিয়ভাবে sample হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Conditionally Enabling Coverage (iff and start/stop)",
+      "summary": "Reset বা অকার্যকর অবস্থায় ভুল sample এড়াতে দুইভাবে conditional coverage control করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Per-coverpoint gating with iff",
+          "language": "systemverilog",
+          "code": "covergroup CovGrp;\n\tcoverpoint mode iff (!_if.reset) {\n\t    // bins for mode\n\t}\nendgroup",
+          "explanation": "`iff (!_if.reset)` সত্য থাকলেই কেবল `mode` coverpoint sample হবে, ফলে reset চলাকালীন garbage মান coverage দূষিত করবে না।"
+        },
+        {
+          "title": "Whole-covergroup gating with start() and stop()",
+          "language": "systemverilog",
+          "code": "CovGrp cg = new;\n\ninitial begin\n\t#1 _if.reset = 0;\n\tcg.stop ();\n\t#10 _if.reset = 1;\n\tcg.start();\nend",
+          "explanation": "`cg.stop()` পুরো covergroup-এর sampling বন্ধ করে এবং `cg.start()` আবার চালু করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Sampling & Gating Mechanisms",
+    "headers": ["Mechanism", "Scope", "How It Works"],
+    "rows": [
+      ["`sample()`", "Covergroup instance", "দরকারমতো procedural code থেকে explicitভাবে sample করে"],
+      ["`@(event)`", "Covergroup declaration", "নির্দিষ্ট clock edge বা event (`->eventA`) ঘটলে auto sample করে"],
+      ["`iff (cond)`", "Single coverpoint", "Condition সত্য থাকলেই কেবল ওই coverpoint sample করে"],
+      ["`stop()` / `start()`", "Entire covergroup", "Proceduralভাবে পুরো group-এর sampling pause/resume করে"]
+    ]
+  },
+  "commonMistakes": [
+    "**Full code coverage-কে full feature coverage ভাবা**: Missed specification feature-এর জন্য কোনো coverpoint না থাকলে 100% রিপোর্টও অসম্পূর্ণ।",
+    "**Reset বা invalid state guard করতে ভুলে যাওয়া**: `iff` বা `stop()`/`start()` ছাড়া reset-এর garbage মান ভুলভাবে bin hit করে ফেলে।",
+    "**Event ছাড়া covergroup নিজে sample হবে ভাবা**: `@(event)` না দিলে এবং `sample()` কল না করলে কোনো error ছাড়াই coverage `0%` থেকে যায়।"
+  ],
+  "interviewNotes": [
+    "Functional coverage ও code coverage-এর পার্থক্য: functional coverage মাপে spec-এর কোন **features** exercised হয়েছে; code coverage মাপে RTL line/branch কতটুকু run হয়েছে।",
+    "Simulator-এ coverage report না দেখা গেলে কী চেক করবেন? — Tool-specific coverage dump switch enable করা আছে কি না এবং covergroup-এ sampling event বা `sample()` কল হচ্ছে কি না।",
+    "CDV flow-এ merged coverage database থেকে unhit bin দেখে targeted constraint বা directed test লিখে coverage closure করা হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building an initial functional coverage plan for a packet-processing controller whose testbench drives mode and key control fields under constrained-random regression, alongside an active-low reset signal from the interface. The team needs to ensure only valid, post-reset behavior is tracked and that coverage can be collected cleanly across multiple regression tests.",
+    "tasks": [
+      "Identify and document the gap risk between design-specification features and written coverage code so unmodeled features cannot masquerade as complete verification.",
+      "Structure a coverage model combining a container group, tracked variables, default automatic bins for one field, and explicit single-value and range bins for the other field.",
+      "Support both event-driven automatic sampling and explicit procedural sampling paths, guarding against silent zero-coverage bugs when no sampling trigger is attached.",
+      "Gate coverage collection during reset and invalid windows using both coverpoint-level conditional sampling and group-level pause/resume controls.",
+      "Outline the simulation dump and multi-test merging workflow needed to inspect unhit bins and guide subsequent directed or constrained-random tests."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Functional Coverage",
+      "url": "https://chipverify.com/systemverilog/systemverilog-functional-coverage",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,184 @@
+{
+  "id": "systemverilog-constraint-blocks",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "SystemVerilog Constraint Blocks",
+  "summary": "**Constraint blocks** হলো named, declarative class member যা `constraint` keyword ও curly braces `{}` দিয়ে লেখা হয়। একটি class-এর সব active constraint block solver একসাথে logical AND হিসেবে solve করে—এগুলো inherit, override এবং runtime-এ control করা যায়।",
+  "difficulty": "basic",
+  "tags": ["constraint-block", "extern", "external-constraint", "inheritance", "override", "class-member", "conflict", "uvm"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Constraint block একটি first-class class member—এটি subclass-এ inherit হয়, override হয় এবং `constraint_mode()` দিয়ে চালু/বন্ধ করা যায়।",
+    "Declarative হওয়ায় `begin`/`end`-এর বদলে `{ }` ব্যবহৃত হয়, এবং একই class-এ দুটি constraint block-এর নাম এক হলে compile error হয়।",
+    "সব active block একসাথে solve হয়; source code-এ লেখার ক্রম (order) কোনো priority তৈরি করে না।",
+    "একাধিক block পরস্পরবিরোধী (conflicting) হলে **runtime-এ** `randomize()` `0` রিটার্ন করে (compile error হয় না)।",
+    "External constraint-এ `extern` দিলে body না লিখলে compile error হয়; implicit prototype-এ body না থাকলে শুধু warning ও no-op হয়।",
+    "Subclass-এ একই নামে constraint লিখলে সেটি parent-এর constraint-কে আরও সংকুচিত না করে **সম্পূর্ণ প্রতিস্থাপন (replace)** করে।"
+  ],
+  "usage": "বড় UVM verification environment-এ base sequence বা sequence-item class-এ external constraint prototype ও subclass override ব্যাপকভাবে ব্যবহৃত হয়—যাতে base class না বদলেই test-ভিত্তিক constraint customize করা যায়।",
+  "sections": [
+    {
+      "heading": "Constraint Blocks Are Class Members & Syntax",
+      "summary": "Constraint block-এর নিজস্ব নাম থাকে এবং এটি class-এর ভেতরের variable বা method-এর মতোই একটি member। Empty constraint block (`{}`) legal হলেও randomization-এ কোনো প্রভাব ফেলে না।",
+      "bullets": [
+        "একই class-এ প্রতিটি constraint block-এর নাম **unique** হতে হবে।",
+        "একটি block-এর ভেতরে একাধিক variable-এর সম্পর্কিত expression রাখা যায়।",
+        "Empty block placeholder হিসেবে compile হয়, তবে কোনো শর্ত আরোপ করে না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Constraint block syntax",
+          "language": "systemverilog",
+          "code": "constraint  <name_of_constraint> {    <expression 1>;\n                                            // ...\n                                            <expression N>;\n                                        }",
+          "explanation": "Braces `{}`-এর ভেতরের সব expression solver একসাথে সত্য করার চেষ্টা করে (implicit logical AND)।"
+        }
+      ]
+    },
+    {
+      "heading": "Simple Constraint Block Example",
+      "summary": "নিচের `Packet` class-এ `c_mode` block-টি 4-bit `mode`-কে `(2, 6]` অর্থাৎ শুধু `3, 4, 5, 6`-এর মধ্যে সীমাবদ্ধ রাখে।",
+      "codeExamples": [
+        {
+          "title": "Packet class with c_mode constraint",
+          "language": "systemverilog",
+          "code": "// Let's declare a new class called \"Packet\" with a single variable that\n// can be randomized. We want this variable to have values between 2 and 6\n// when randomized. This is achieved by a constraint called \"c_mode\" (you\n// can name it anything else).\nclass Packet;\n    rand bit [3:0] mode;\n\n    constraint c_mode {\n        mode > 2;\n        mode <= 6;\n    }\nendclass",
+          "explanation": "4-bit `mode`-এর স্বাভাবিক range 0–15 হলেও `c_mode`-এর দুটি শর্তের intersection শুধু `{3, 4, 5, 6}`।"
+        },
+        {
+          "title": "Testbench randomizing Packet 5 times",
+          "language": "systemverilog",
+          "code": "module tb;\n    Packet pkt = new();\n\n    initial begin\n        for (int i = 0; i < 5; i++) begin\n            assert(pkt.randomize()) else $fatal(1, \"Randomization failed\");\n            $display(\"mode = %0d\", pkt.mode);\n        end\n    end\nendmodule",
+          "output": "mode = 6\nmode = 6\nmode = 5\nmode = 4\nmode = 5",
+          "explanation": "প্রতিটি মান `3`–`6`-এর মধ্যে রয়েছে। `assert` ব্যবহার করায় কোনো conflict হলে সাথে সাথে error ধরা পড়বে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "এই constraint থেকে কখনো কি `pkt.mode == 2` আসতে পারে? — **না**। `mode > 2` হলো strict inequality, তাই `2` বাদ পড়েছে।"
+      }
+    },
+    {
+      "heading": "Multiple Constraint Blocks",
+      "summary": "আলাদা আলাদা named constraint block লিখলে code পড়া সহজ হয়, নির্দিষ্ট rule আলাদাভাবে `constraint_mode()` দিয়ে বন্ধ করা যায় এবং subclass-এ প্রয়োজনীয় অংশটি সহজেই override করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Separating concerns in BusTransaction",
+          "language": "systemverilog",
+          "code": "class BusTransaction;\n    rand bit [31:0] addr;\n    rand bit [7:0]  data;\n    rand bit [2:0]  burst_len;\n    rand bit        read_write;  // 0 = read, 1 = write\n\n    // Address must be 4-byte aligned\n    constraint c_addr_align {\n        addr[1:0] == 2'b00;\n    }\n\n    // Address must be within a valid MMIO window\n    constraint c_addr_range {\n        addr >= 32'hF000_0000;\n        addr <= 32'hFACE_FACE;\n    }\n\n    // Burst length is 1 to 4 beats\n    constraint c_burst {\n        burst_len >= 1;\n        burst_len <= 4;\n    }\n\n    // Read transactions carry no write data\n    constraint c_read_data {\n        (read_write == 0) -> (data == 8'h0);\n    }\nendclass",
+          "explanation": "Alignment, MMIO range, burst length এবং read data—চারটি আলাদা block থাকায় out-of-range test-এ শুধু `c_addr_range` disable করলেই বাকি rule অক্ষত থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "How the Solver Handles Multiple Blocks",
+      "summary": "Solver কোনো block আগে বা পরে দেখে না; সব active block-এর শর্ত একসাথে পূরণ করে। শর্তগুলো সামঞ্জস্যপূর্ণ হলে range আরও সংকুচিত হয়, আর পরস্পরবিরোধী হলে runtime-এ `randomize()` `0` রিটার্ন করে।",
+      "codeExamples": [
+        {
+          "title": "Conflicting constraints (runtime failure)",
+          "language": "systemverilog",
+          "code": "constraint c_high { addr >= 32'hFACE_FFFF; }  // addr must be above facefffh\nconstraint c_low  { addr <= 32'hF000_0000; }  // addr must be below f0000000h\n// These two can never both be true at once - randomize() fails",
+          "explanation": "কোনো মানই একই সাথে `32'hFACE_FFFF`-এর বড়/সমান এবং `32'hF000_0000`-এর ছোট/সমান হতে পারে না, তাই runtime-এ solve ব্যর্থ হয়।"
+        },
+        {
+          "title": "Non-conflicting additive constraint",
+          "language": "systemverilog",
+          "code": "constraint c_range  { addr >= 32'hF000_0000; addr <= 32'hFACE_FACE; }\nconstraint c_tighter { addr <= 32'hF400_0000; }\n// Valid: the solver picks from [F000_0000, F400_0000], a subset of the first range",
+          "explanation": "`c_tighter` আগের range-কে বাতিল করে না; বরং উভয়ের intersection `[32'hF000_0000, 32'hF400_0000]` থেকে মান তৈরি করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`c_high`-কে `addr > 32'hFACE_FFFF` করলে কি conflict কাটবে? — **না**। শর্ত আরও কঠোর করলে কখনো নতুন overlap তৈরি হয় না।"
+      }
+    },
+    {
+      "heading": "External Constraint Blocks (Implicit vs Explicit extern)",
+      "summary": "Function prototype-এর মতোই class-এর ভেতরে শুধু constraint-এর নাম রেখে বাইরে scope resolution operator (`::`) দিয়ে body লেখা যায়। এতে class declaration ছোট থাকে এবং shared library class না বদলেই constraint define করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Implicit external constraint (without extern)",
+          "language": "systemverilog",
+          "code": "class ABC;\n    rand bit [3:0] mode;\n    constraint c_implicit;  // No \"extern\" keyword - implicit prototype\nendclass\n\n// External definition using :: operator\nconstraint ABC::c_implicit { mode > 2; }",
+          "explanation": "`extern` না দিলে external definition মিস করলেও compile error হয় না—সাধারণত simulator একটি warning দেয় এবং constraint-টি নিষ্ক্রিয় থাকে।"
+        },
+        {
+          "title": "Explicit external constraint (with extern)",
+          "language": "systemverilog",
+          "code": "class ABC;\n    rand bit [3:0] mode;\n    extern constraint c_explicit;  // \"extern\" keyword - explicit prototype\nendclass\n\n// External definition - required if \"extern\" was used\nconstraint ABC::c_explicit { mode <= 6; }",
+          "explanation": "`extern` ব্যবহার করলে compiler-কে body দেওয়ার প্রতিশ্রুতি দেওয়া হয়; definition বাদ পড়লে compile error হয়।"
+        },
+        {
+          "title": "Complete external constraint example & simulation",
+          "language": "systemverilog",
+          "code": "// Let's declare a new class called \"ABC\" with a single variable that\n// can be randomized. We want this variable to have values between 2 and 6\n// when randomized. This is achieved by a constraint called \"c_mode\" (you\n// can name it anything else).\nclass ABC;\n    rand bit [3:0] mode;\n\n    constraint c_implicit;              // Implicit: won't error if body is missing\n    extern constraint c_explicit;       // Explicit: will error if body is missing\nendclass\n\n// This is an external constraint because it is outside\n// the class-endclass body of the class. The constraint\n// is referenced using ::\nconstraint ABC::c_implicit { mode > 2; }\nconstraint ABC::c_explicit { mode <= 6; }\n\nmodule tb;\n\tABC abc;\n\n\tinitial begin\n      \t// Create a new object with this handle\n\t\tabc = new();\n\n      \t// In a for loop, lets randomize this class handle\n      \t// 5 times and see how the value of mode changes\n        // A class can be randomized by calling its \"randomize()\"\n\t\tfor (int i = 0; i < 5; i++) begin\n\t\t\tabc.randomize();\n          $display (\"mode = 0x%0h\", abc.mode);\n\t\tend\n\tend\nendmodule",
+          "output": "mode = 0x3\nmode = 0x5\nmode = 0x6\nmode = 0x4\nmode = 0x6",
+          "explanation": "দুটি external constraint একসাথে solve হয়ে `mode`-কে `3` থেকে `6`-এর মধ্যে রাখে। একটি prototype-এর জন্য একাধিক body বা একই নামে আরেকটি block লেখা illegal।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Missing extern Definition",
+        "content": "`c_explicit`-এর external definition বাদ পড়লে সরাসরি **compile error** হবে, যেখানে `c_implicit`-এ শুধু warning ও no-op হয়।"
+      }
+    },
+    {
+      "heading": "Constraint Blocks and Inheritance",
+      "summary": "Subclass parent-এর সব constraint block inherit করে। নতুন constraint যোগ করা যায়, অথবা **একই নামে** নতুন block লিখলে সেটি parent-এর constraint-কে সম্পূর্ণ replace করে।",
+      "codeExamples": [
+        {
+          "title": "Overriding a parent constraint by name",
+          "language": "systemverilog",
+          "code": "class BaseTransaction;\n    rand bit [7:0] addr;\n\n    constraint c_addr { addr inside {[8'h00 : 8'hFF]}; }  // full range\nendclass\n\nclass RestrictedTransaction extends BaseTransaction;\n    // Override: only allow the lower quarter of the address space\n    constraint c_addr { addr inside {[8'h00 : 8'h3F]}; }\nendclass",
+          "explanation": "`RestrictedTransaction`-এ `c_addr` সম্পূর্ণভাবে `BaseTransaction::c_addr`-কে প্রতিস্থাপন করে (`8'h00`–`8'h3F`, অর্থাৎ 256-এর মধ্যে 64টি মান বা এক-চতুর্থাংশ)।"
+        },
+        {
+          "title": "Practice pattern: BaseCmd and RestrictedCmd override",
+          "language": "systemverilog",
+          "code": "class BaseCmd;\n  rand bit [3:0] opcode;\n  constraint c_op { opcode inside {[0:15]}; }\nendclass\n\nclass RestrictedCmd extends BaseCmd;\n  constraint c_op { opcode inside {[0:3]}; }\nendclass",
+          "explanation": "`RestrictedCmd` randomize করলে `opcode` শুধু `0`–`3` হবে; parent-এর `[0:15]` rule আর কোনোভাবেই কার্যকর থাকে না।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Implicit External vs Explicit (extern) Constraint",
+    "headers": ["Feature", "Implicit (`constraint c;`)", "Explicit (`extern constraint c;`)"],
+    "rows": [
+      ["`extern` keyword", "থাকে না", "ব্যবহার করতে হয়"],
+      ["Body missing হলে", "Compile error হয় না (warning + no-op)", "সরাসরি Compile error হয়"],
+      ["Safety", "ভুল করে body মিস করলে নীরবে বাদ পড়তে পারে", "Compiler শুরুতেই ধরে ফেলে (strict)"]
+    ]
+  },
+  "commonMistakes": [
+    "**একই class-এ duplicate constraint নাম**: একটি class body-তে একই নামে দুটি constraint block লিখলে compile error হয়।",
+    "**Source order-ই solve order ভাবা**: Block A আগে লিখলেই A আগে solve হয় না; সব block একসাথে solve হয়। Ordering চাইলে `solve...before` ব্যবহার করতে হয়।",
+    "**`randomize()` return value না দেখা**: Conflicting constraint runtime-এ `0` রিটার্ন করে; check না করলে পুরোনো মান নিয়েই simulation চলতে থাকে।",
+    "**Placeholder empty block ভুলে ফেলে রাখা**: Empty block কোনো error বা warning ছাড়াই কোনো শর্ত আরোপ করে না।"
+  ],
+  "interviewNotes": [
+    "Conflicting constraint কি compile error দেয়? — না, এটি runtime-এ solver ব্যর্থ হয়ে `randomize()` থেকে `0` রিটার্ন করে।",
+    "Implicit ও explicit (`extern`) external constraint-এর মূল পার্থক্য কী? — External body না দিলে `extern` compile error দেয়, আর implicit form সাধারণত warning দিয়ে no-op হয়ে থাকে।",
+    "Child class-এ parent-এর constraint-এর একই নামে নতুন block দিলে কি দুটো AND হয়? — না, child-এর block-টি parent-এর block-কে সম্পূর্ণ override (replace) করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting a shared UVM-style transaction library with a `BaseMemReq` class (essential fields like `addr`, `data`, `burst_len`, and `rw`) so multiple subsystem teams can reuse common rules while specializing address maps and protocol modes externally or via inheritance.",
+    "tasks": [
+      "Structure the base transaction using separate named declarative constraint blocks for alignment, address window, burst limit, and conditional read behavior so each rule can be toggled or overridden independently.",
+      "Demonstrate both implicit and explicit external constraint declarations defined outside the class body, and explain the compile-time vs warning/no-op behavior if each body is omitted.",
+      "Show how adding a tighter non-conflicting block differs from adding a conflicting block, and confirm how the solver treats source ordering across multiple blocks.",
+      "Create a derived transaction class that overrides a parent rule by reusing its exact name, verifying whether the child rule combines with or completely replaces the parent rule."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Constraint Blocks",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraint-blocks",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

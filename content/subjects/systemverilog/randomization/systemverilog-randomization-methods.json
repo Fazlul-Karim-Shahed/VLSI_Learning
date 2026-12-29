@@ -1,0 +1,154 @@
+{
+  "id": "systemverilog-randomization-methods",
+  "subjectId": "systemverilog",
+  "categoryId": "randomization",
+  "title": "SystemVerilog pre_randomize & post_randomize",
+  "summary": "Class object কখনো স্বয়ংক্রিয়ভাবে randomize হয় না—সবসময় built-in `randomize()` method কল করতে হয়। `pre_randomize()` ও `post_randomize()` হলো দুটি callback hook, যা solver-এর মান assign করার ঠিক আগে এবং ঠিক পরে (কেবল সফল হলে) স্বয়ংক্রিয়ভাবে চলে।",
+  "difficulty": "intermediate",
+  "tags": ["randomize", "pre-randomize", "post-randomize", "callbacks", "virtual", "checksum"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "`randomize()` হলো built-in method (`virtual function int randomize ();`), যা সফল হলে `1` এবং ব্যর্থ হলে `0` return করে এবং override করা যায় না।",
+    "Execution order সবসময়: `pre_randomize()` -> constraint solver -> `post_randomize()` (শুধু solve সফল হলে) -> `randomize()` return।",
+    "যদি `randomize()` ব্যর্থ হয়, তবে `post_randomize()` কল হয় **না** এবং variable-গুলো তাদের মূল মান ধরে রাখে।",
+    "`pre_randomize()` ও `post_randomize()` virtual-এর মতো আচরণ করে, কিন্তু এগুলোকে নিজে `virtual` declare করা compile-time error।",
+    "Derived class নিজের override না লিখলে স্বয়ংক্রিয়ভাবে base class-এর `super` version কল হয়।"
+  ],
+  "usage": "`pre_randomize()` দিয়ে solve শুরুর আগে constraint নির্ভর state বা range প্রস্তুত করা হয় (যেমন test phase অনুযায়ী সীমা ঠিক করা)। `post_randomize()` দিয়ে নতুন randomized মানের ওপর ভিত্তি করে checksum/parity হিসাব করা বা debug log প্রিন্ট করা হয়।",
+  "sections": [
+    {
+      "heading": "Calling randomize()",
+      "summary": "Class object তৈরির পর প্রতিবার নিজে `randomize()` কল করতে হয়। Conflicting constraint বা solver ব্যর্থতা ধরতে এর return value (`1` বা `0`) check করা উচিত।",
+      "codeExamples": [
+        {
+          "title": "Built-in randomize() prototype",
+          "language": "systemverilog",
+          "code": "virtual function int randomize ();",
+          "explanation": "Built-in `randomize()` একটি `int` status return করে (`1` = success, `0` = failure) এবং এটি override করা যায় না।"
+        },
+        {
+          "title": "Calling randomize() on a Beverage object",
+          "language": "systemverilog",
+          "code": "class Beverage;\n  rand bit [7:0]\tbeer_id;\n  \n  constraint c_beer_id { beer_id >= 10;\n                        beer_id <= 50; };\n  \nendclass\n\nmodule tb;\n   Beverage b;\n  \n    initial begin\n      b = new ();\n      $display (\"Initial beerId = %0d\", b.beer_id);\n      if (b.randomize ())\n      \t$display (\"Randomization successful !\");\n      $display (\"After randomization beerId = %0d\", b.beer_id);\n    end\nendmodule",
+          "output": "run -all;\n# KERNEL: Initial beerId = 0\n# KERNEL: Randomization successful !\n# KERNEL: After randomization beerId = 25\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.",
+          "explanation": "`beer_id` শুরুতে default `0` থাকে; `b.randomize()` কল করলে `c_beer_id` মেনে `10`..`50`-এর মধ্যের মান (`25`) বসে এবং `if` check সফল হওয়া নিশ্চিত করে।"
+        }
+      ]
+    },
+    {
+      "heading": "pre_randomize(): Running Code Before Randomization",
+      "summary": "একই class-এর ভেতরে define করা `pre_randomize()` function-টি solver random মান assign করার ঠিক আগে স্বয়ংক্রিয়ভাবে কল হয়।",
+      "codeExamples": [
+        {
+          "title": "Prototype of pre_randomize()",
+          "language": "systemverilog",
+          "code": "function void pre_randomize();",
+          "explanation": "`pre_randomize()` কোনো return value নেয় না (`void`) এবং `virtual` keyword ছাড়াই override করতে হয়।"
+        },
+        {
+          "title": "Adding pre_randomize() to Beverage",
+          "language": "systemverilog",
+          "code": "class Beverage;\n  rand bit [7:0]\tbeer_id;\n  \n  constraint c_beer_id { beer_id >= 10;\n                        beer_id <= 50; };\n  \n  function void pre_randomize ();\n  \t$display (\"This will be called just before randomization\");\n  endfunction\n  \nendclass",
+          "output": "run -all;\n# KERNEL: Initial beerId = 0\n# KERNEL: This will be called just before randomization\n# KERNEL: Randomization successful !\n# KERNEL: After randomization beerId = 25\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.",
+          "explanation": "`b.randomize()` কল হওয়ার সাথে সাথেই constraint solver চলার আগে `pre_randomize()`-এর message প্রিন্ট হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "post_randomize(): Running Code After Randomization",
+      "summary": "`post_randomize()` solver সফলভাবে random মান assign করার ঠিক পরেই, কিন্তু `randomize()` return করার আগে কল হয়।",
+      "codeExamples": [
+        {
+          "title": "Prototype of post_randomize()",
+          "language": "systemverilog",
+          "code": "function void post_randomize();",
+          "explanation": "`post_randomize()`-ও একটি `void` function যা `randomize()` সফল হলেই কেবল স্বয়ংক্রিয়ভাবে চলে।"
+        },
+        {
+          "title": "Beverage with both pre_randomize() and post_randomize()",
+          "language": "systemverilog",
+          "code": "class Beverage;\n  rand bit [7:0]\tbeer_id;\n  \n  constraint c_beer_id { beer_id >= 10;\n                        beer_id <= 50; };\n  \n  function void pre_randomize ();\n  \t$display (\"This will be called just before randomization\");\n  endfunction\n  \n  function void post_randomize ();\n  \t$display (\"This will be called just after randomization\");\n  endfunction\n  \nendclass",
+          "output": "run -all;\n# KERNEL: Initial beerId = 0\n# KERNEL: This will be called just before randomization\n# KERNEL: This will be called just after randomization\n# KERNEL: Randomization successful !\n# KERNEL: After randomization beerId = 25\n# KERNEL: Simulation has finished. There are no more test vectors to simulate.",
+          "explanation": "Output-এ স্পষ্ট ক্রম দেখা যায়: `pre_randomize()` -> solver `beer_id` assign করে -> `post_randomize()` -> তারপর `b.randomize()` return করে বলে `\"Randomization successful !\"` শেষে প্রিন্ট হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একটি `randomize()` কলের ভেতর `pre_randomize()`, constraint solver, এবং `post_randomize()` কোন ক্রমে চলে? — প্রথমে `pre_randomize()`, তারপর constraint solver, এবং সবার শেষে `post_randomize()` (শুধু solve সফল হলেই)।"
+      }
+    },
+    {
+      "heading": "Overriding the Callbacks",
+      "summary": "নিজের class-এ `pre_randomize()`/`post_randomize()` লেখা মানে built-in খালি default implementation-কে override করা। Derived class নিজের version না লিখলে উভয় method স্বয়ংক্রিয়ভাবে তাদের `super` version কল করে।",
+      "bullets": [
+        "`randomize()` ব্যর্থ হলে `post_randomize()` কল করা হয় না।",
+        "Built-in `randomize()` method override করা যায় না।",
+        "Randomization ব্যর্থ হলে variable-গুলো তাদের আগের মান ধরে রাখে, পরিবর্তিত হয় না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Compile error: declaring pre_randomize() as virtual",
+          "language": "systemverilog",
+          "code": "class Beverage;\n  rand bit [7:0]\tbeer_id;\n  \n  virtual function void pre_randomize ();\n  \t$display (\"This will be called just before randomization\");\n  endfunction\n  \nendclass",
+          "output": "virtual function void pre_randomize ();\n                                    |\nncvlog: *E,CLSMNV (testbench.sv,7|36): The pre_randomize() method cannot be declared virtual.",
+          "explanation": "`pre_randomize()` ও `post_randomize()` আগে থেকেই virtual-এর মতো আচরণ করে; নিজে `virtual` keyword যোগ করলে compile-time error (`CLSMNV`) হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Compute a Checksum in post_randomize()",
+      "summary": "`beer_id`-এর final randomized মানের ওপর ভিত্তি করে একটি plain (non-`rand`) `checksum` field হিসাব করতে `post_randomize()` ব্যবহারের উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Deriving non-rand checksum after randomization",
+          "language": "systemverilog",
+          "code": "class Beverage;\n  rand bit [7:0]\tbeer_id;\n       bit [7:0]\tchecksum;\n  \n  constraint c_beer_id { beer_id >= 10;\n                        beer_id <= 50; };\n  \n  function void post_randomize ();\n  \tchecksum = ~beer_id;\n  \t$display (\"beer_id = %0d checksum = %0d\", beer_id, checksum);\n  endfunction\n  \nendclass",
+          "explanation": "`checksum` `rand` নয়; `post_randomize()` solver-এর পরে চলে বলেই এটি `beer_id`-এর নতুন মান (`~beer_id`) পায়। `pre_randomize()`-এ হিসাব করলে পুরোনো মান ব্যবহার হতো।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "pre_randomize() vs randomize() vs post_randomize()",
+    "headers": ["Feature", "pre_randomize()", "randomize()", "post_randomize()"],
+    "rows": [
+      ["When it runs", "Solver মান assign করার আগে", "Manual call; solve পরিচালনা করে", "Solver সফলভাবে মান assign করার পরে"],
+      ["Return type", "`void`", "`int` (`1` = pass, `0` = fail)", "`void`"],
+      ["Overridable?", "হ্যাঁ (default খালি)", "না (built-in)", "হ্যাঁ (default খালি)"],
+      ["`virtual` keyword allowed?", "না (compile error; তবে virtual-এর মতো আচরণ করে)", "Built-in prototype `virtual`", "না (compile error; তবে virtual-এর মতো আচরণ করে)"],
+      ["Runs if solve fails?", "হ্যাঁ (solve-এর আগেই চলে)", "হ্যাঁ, `0` return করে", "না, সম্পূর্ণ skip হয়"]
+    ]
+  },
+  "commonMistakes": [
+    "**`randomize()` ব্যর্থ হলেও `post_randomize()` চলবে আশা করা**: Solve ব্যর্থ হলে নতুন random data থাকে না, তাই SystemVerilog `post_randomize()` সম্পূর্ণ skip করে যেন checksum-এর মতো logic stale মানের ওপর না চলে।",
+    "**`pre_randomize()` বা `post_randomize()`-কে `virtual` হিসেবে declare করা**: এগুলো built-in hook এবং আগেই virtual আচরণ করে; `virtual` keyword লিখলে সরাসরি compile-time error হয়।",
+    "**প্রতিটি class-এ callback লেখা বাধ্যতামূলক ভাবা**: দুটিরই default খালি implementation আছে; প্রয়োজন না হলে না লিখলেও derived class স্বয়ংক্রিয়ভাবে `super` version কল করে।"
+  ],
+  "interviewNotes": [
+    "একটি `randomize()` কলের মধ্যে execution order কী? — `pre_randomize()` -> constraint solver -> `post_randomize()` (সফল হলে) -> return।",
+    "`pre_randomize()` বা `post_randomize()`-কে `virtual` লিখলে কী হয়? — Compile-time error দেয়, যদিও এরা নিজে থেকেই virtual-এর মতো আচরণ করে।",
+    "`randomize()` fail হলে কি `post_randomize()` কল হয়? — না, এটি একেবারেই কল হয় না এবং variable-গুলো অপরিবর্তিত থাকে।",
+    "Built-in `randomize()` method কি override করা যায়? — না।",
+    "Derived class যদি `pre_randomize()` বা `post_randomize()` define না করে তবে কী হয়? — স্বয়ংক্রিয়ভাবে base class-এর `super` implementation কল হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are developing a packet generator using an `EthFrame` base class (with essential fields such as `src_addr`, `payload_len`, and a non-random `parity` field) and a derived `TaggedEthFrame` class, where the generator must prepare phase-dependent limits before solving and attach a derived integrity check afterward.",
+    "tasks": [
+      "Implement both randomization lifecycle hooks to adjust pre-solve state before the solver runs and derive the non-random integrity field only after valid random fields are assigned.",
+      "Demonstrate the exact runtime order of the pre-hook, constraint solving, post-hook, and the caller's return-status check.",
+      "Force a constraint conflict and verify that the post-hook does not execute and that both randomized and derived fields stay untouched.",
+      "Confirm how the derived frame class behaves when it omits its own callback override, and distinguish what fails at compile time if a hook is mistakenly qualified as `virtual` or if someone attempts to override `randomize()`."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog pre_randomize & post_randomize",
+      "url": "https://chipverify.com/systemverilog/systemverilog-randomization-methods",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

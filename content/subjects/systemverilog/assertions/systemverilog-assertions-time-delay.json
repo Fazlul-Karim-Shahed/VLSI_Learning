@@ -1,0 +1,102 @@
+{
+  "id": "systemverilog-assertions-time-delay",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog Assertions with Time Delay",
+  "summary": "একাধিক clock cycle জুড়ে ঘটা sequential শর্ত লিখতে **`##` cycle-delay operator** ব্যবহৃত হয়। Concurrent assertion প্রতিটি clock edge-এ নতুন attempt শুরু করে বলে multi-cycle sequence-এ একসাথে একাধিক **overlapping instance** parallel-এ track হয়।",
+  "difficulty": "intermediate",
+  "tags": ["time delay", "##", "cycle delay", "overlapping attempts", "sequence", "pipeline"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "`a ##N b` মানে `a` high হওয়ার ঠিক `N` clock cycle পর `b` high হতে হবে।",
+    "`a` কোনো edge-এ `0` হলে সেই attempt সেই একই cycle-এ শুরু হয়ে সাথে সাথেই fail করে।",
+    "প্রতিটি clock edge-এ একটি **নতুন independent attempt** শুরু হয়—তাই একটি attempt শেষ হওয়ার আগেই আরেকটি শুরু হয়ে একসাথে parallel-এ চলে।",
+    "Failure বা pass লগে `started at Xns failed/passed at Yns` দেখে বোঝা যায় ঠিক কোন attempt-টির ফলাফল রিপোর্ট হচ্ছে।",
+    "একটি attempt fail করলে তা আগে বা পরে শুরু হওয়া অন্য কোনো in-flight attempt-কে প্রভাবিত বা cancel করে না।"
+  ],
+  "usage": "Pipelined bus protocol-এ প্রথম request-এর response আসার আগেই দ্বিতীয় request চলে আসতে পারে। `##` delay এবং overlapping attempt tracking-এর মাধ্যমে প্রতিটি request-কে তার নিজের response-এর বিপরীতে স্বাধীনভাবে যাচাই করা যায়।",
+  "sections": [
+    {
+      "heading": "The ## Operator",
+      "summary": "`s_ab` sequence-টি বলে `a` high হলে ঠিক ২ clock cycle পর `b` high হতে হবে; `a` low থাকলে attempt-টি সেই cycle-এই fail করে।",
+      "codeExamples": [
+        {
+          "title": "2-cycle delay sequence a ##2 b",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit a, b;\n  bit clk;\n  \n  // This is a sequence that says 'b' should be high 2 clocks after\n  // 'a' is found high. The sequence is checked on every positive\n  // edge of the clock which ultimately ends up having multiple\n  // assertions running in parallel since they all span for more\n  // than a single clock cycle.\n  sequence s_ab;\n    @(posedge clk) a ##2 b;\n  endsequence\n  \n  // Print a display statement if the assertion passed\n  assert property(s_ab)\n  \t$display (\"[%0t] Assertion passed !\", $time);\n  \n  always #10 clk = ~clk;\n  \n  initial begin\n    for (int i = 0; i < 10; i++) begin\n      @(posedge clk);\n      a <= $random;\n      b <= $random;  \n  \n      $display(\"[%0t] a=%b b=%b\", $time, a, b);\n    end\n  \n    #20 $finish;\n  end\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Jan 16 06:49 2020\n[10] a=0 b=0\n\"testbench.sv\", 14: tb.unnamed$$_0: started at 10ns failed at 10ns\n\tOffending 'a'\n[30] a=0 b=1\n\"testbench.sv\", 14: tb.unnamed$$_0: started at 30ns failed at 30ns\n\tOffending 'a'\n[50] a=1 b=1\n[70] a=1 b=1\n[90] a=1 b=0\n\"testbench.sv\", 14: tb.unnamed$$_0: started at 50ns failed at 90ns\n\tOffending 'b'\n[110] a=1 b=1\n[110] Assertion passed !\n[130] a=0 b=1\n\"testbench.sv\", 14: tb.unnamed$$_0: started at 130ns failed at 130ns\n\tOffending 'a'\n[130] Assertion passed !\n[150] a=1 b=0\n\"testbench.sv\", 14: tb.unnamed$$_0: started at 110ns failed at 150ns\n\tOffending 'b'\n[170] a=1 b=0\n[190] a=1 b=0\n\"testbench.sv\", 14: tb.unnamed$$_0: started at 150ns failed at 190ns\n\tOffending 'b'\n$finish called from file \"testbench.sv\", line 27.\n$finish at simulation time                  210\n           V C S   S i m u l a t i o n   R e p o r t\nTime: 210 ns",
+          "explanation": "প্রতিটি posedge-এ নতুন attempt শুরু হয় বলে `50ns`-এ শুরু হওয়া attempt-টি `90ns`-এ resolve হওয়ার আগেই `70ns`-এ আরেকটি attempt শুরু হয়ে `110ns`-এ pass করে। আবার `130ns`-এ নতুন attempt-টি `a=0` থাকায় সাথে সাথে fail করলেও `90ns`-এ শুরু হওয়া পুরোনো attempt-টি ঠিকই `130ns`-এ pass করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Multiple Instances Run in Parallel",
+      "summary": "নিচের table-এর প্রতিটি row-এ দুটি আলাদা তথ্য থাকতে পারে: ওই edge-এ নতুন attempt শুরু হয়েছে কি না, এবং আগের কোনো attempt ওই edge-এ resolve হয়েছে কি না।",
+      "table": {
+        "headers": ["Time (ns)", "a", "b", "Sequence Start", "Result"],
+        "rows": [
+          ["10", "0", "0", "No", "FAIL (Start@10, Fail@10)"],
+          ["30", "0", "1", "No", "FAIL (Start@30, Fail@30)"],
+          ["50", "1", "1", "Yes", ""],
+          ["70", "1", "1", "Yes", ""],
+          ["90", "1", "0", "Yes", "FAIL (Start@50, Fail@90)"],
+          ["110", "1", "1", "Yes", "PASS (Start@70, Pass@110)"],
+          ["130", "0", "1", "No", "PASS (Start@90, Pass@130)"],
+          ["150", "1", "0", "Yes", "FAIL (Start@110, Fail@150)"],
+          ["170", "1", "0", "Yes", ""],
+          ["190", "1", "0", "Yes", "FAIL (Start@150, Fail@190)"]
+        ]
+      },
+      "bullets": [
+        "**`50ns` attempt**: `a=1` বলে শুরু হয়; ২ edge পর (`90ns`) `b=0` হওয়ায় `FAIL (Start@50, Fail@90)`।",
+        "**`70ns` attempt**: `50ns` শেষ হওয়ার আগেই শুরু হয়; ২ edge পর (`110ns`) `b=1` হওয়ায় `PASS (Start@70, Pass@110)`।"
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Checks",
+        "content": "**(1)** `130ns`-এ reported PASS-টি কোন attempt-এর? — `90ns`-এ শুরু হওয়া attempt-টির (`b=1` at `130ns`)। **(2)** `##2` delay-তে resolve হওয়া attempt বাদে একসাথে সর্বোচ্চ কয়টি unresolved attempt in-flight থাকতে পারে? — সর্বোচ্চ **২টি** (১ edge আগে শুরু হওয়া এবং বর্তমান edge-এ শুরু হওয়া)।"
+      }
+    },
+    {
+      "heading": "Practice Trace: 1-Cycle Delay (a ##1 b)",
+      "summary": "`(a,b)` trace `(1,0), (0,1), (1,1), (0,0), (1,1), (1,0)`-এর ওপর `a ##1 b` চালালে প্রতিটি attempt পরের edge-এই resolve হয়—তাই overlap হয় না।",
+      "bullets": [
+        "Edge 1 (`a=1`): শুরু → Edge 2 (`b=1`) এ **PASS**।",
+        "Edge 2 (`a=0`): সাথে সাথেই **FAIL**।",
+        "Edge 3 (`a=1`): শুরু → Edge 4 (`b=0`) এ **FAIL**।",
+        "Edge 4 (`a=0`): সাথে সাথেই **FAIL**।",
+        "Edge 5 (`a=1`): শুরু → Edge 6 (`b=0`) এ **FAIL**।",
+        "Edge 6 (`a=1`): শুরু, তবে ৭ম edge না থাকায় **unresolved**।"
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**একবারে কেবল একটি sequence attempt চলে মনে করা**: Default-ভাবে প্রতিটি clock edge-এ নতুন attempt শুরু হয় এবং সেগুলো parallel-এ চলে।",
+    "**`##2` sequence-এর ফলাফল সাথে সাথে পাওয়া যাবে ভাবা**: প্রথম condition মিললেও ২ cycle পর `b` চেক না হওয়া পর্যন্ত ফলাফল জানা যায় না।",
+    "**Table/log row-এর ফলাফলকে ওই একই row-এর start মনে করা**: সবসময় `Start@` / `started at Xns` annotation দেখে মূল attempt চিনতে হবে।",
+    "**একটি attempt fail করলে অন্য in-flight attempt বাতিল হয় মনে করা**: প্রতিটি attempt সম্পূর্ণ স্বাধীনভাবে track হয়।"
+  ],
+  "interviewNotes": [
+    "`a ##N b` sequence-এ একসাথে সর্বোচ্চ কয়টি unresolved attempt in-flight থাকতে পারে? — `N`-টি (resolution edge-এ resolve হওয়াটি বাদে)।",
+    "কোনো clock edge-এ `a=0` হলে `assert property (@(posedge clk) a ##2 b);` কি silent থাকে নাকি fail করে? — সাথে সাথেই `Offending 'a'` সহ fail করে (কারণ implication operator ব্যবহার করা হয়নি)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying a pipelined request-response bus (`pipe_bus_if` with `clk`, `req`, and `resp`) where a new request can be issued before the previous request's response returns after a fixed multi-cycle latency.",
+    "tasks": [
+      "Define a clocked sequence using the cycle-delay operator to enforce a fixed multi-cycle delay between a request and its matching response, and attach a pass action that prints the resolution time.",
+      "Trace every overlapping attempt across a multi-cycle stimulus stream—separately marking new attempt starts, immediate failures when the trigger is low, delayed passes/failures, and any trailing unresolved attempts.",
+      "Calculate the maximum number of simultaneous unresolved attempts in flight for a fixed delay depth and compare it against a single-cycle delay trace.",
+      "Demonstrate using log timestamps that an immediate failure on a later edge never cancels or interferes with an earlier in-flight attempt that resolves on that same edge."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Assertions with time delay",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-time-delay",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

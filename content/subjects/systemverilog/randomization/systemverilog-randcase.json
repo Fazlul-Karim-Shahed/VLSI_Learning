@@ -1,0 +1,139 @@
+{
+  "id": "systemverilog-randcase",
+  "subjectId": "systemverilog",
+  "categoryId": "randomization",
+  "title": "SystemVerilog randcase",
+  "summary": "`randcase` হলো SystemVerilog-এর একটি `case`-সদৃশ procedural statement, যা প্রতিটি branch-এর সাথে দেওয়া non-negative integer weight-এর ওপর ভিত্তি করে প্রতিবার ঠিক একটি branch randomly নির্বাচন করে execute করে। সাধারণ `case`-এর মতো এখানে কোনো selector expression থাকে না।",
+  "difficulty": "intermediate",
+  "tags": ["randcase", "weighted-random", "zero-weight", "control-flow", "dist"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "কোনো branch-এর selection probability = ওই branch-এর weight ÷ সব branch-এর weight-এর যোগফল (percentage বা ১০০ হওয়া জরুরি নয়)।",
+    "যেকোনো branch-এর weight `0` হলে সেই branch কখনোই নির্বাচিত হয় না।",
+    "সব branch-এর weight একসাথে `0` হলে compile error হয় **না**—কোনো branch execute হয় না এবং simulator run-time warning দেয়।",
+    "প্রতিটি কলে solver `0` থেকে মোট weight-এর যোগফলের মধ্যে একটি random সংখ্যা draw করে এবং declaration order-এ branch-এর range মিলিয়ে একটি branch বেছে নেয়।",
+    "`randcase` একটি standalone procedural statement—এর জন্য কোনো class, `rand` variable, বা `randomize()` কলের প্রয়োজন নেই।"
+  ],
+  "usage": "কোনো class ছাড়াই weighted probabilistic branching দরকার হলে `randcase` ব্যবহৃত হয়—যেমন বেশিরভাগ সময় সাধারণ read/write transaction তৈরি করা আর মাঝে মাঝে error inject করা, অথবা ভিন্ন ভিন্ন সম্ভাবনার delay profile বাছাই করা।",
+  "sections": [
+    {
+      "heading": "Syntax: randcase",
+      "summary": "প্রতিটি branch-এ একটি non-negative integer weight expression, তারপর colon (`:`), এবং সবশেষে নির্বাচিত হলে চালানোর statement থাকে।",
+      "bullets": [
+        "**`item`**: branch-এর weight নির্দেশকারী non-negative integer expression (`0` legal, মানে branch কখনোই নেওয়া হবে না)।",
+        "**`statement`**: branch নির্বাচিত হলে execute হওয়া statement।"
+      ],
+      "codeExamples": [
+        {
+          "title": "randcase syntax",
+          "language": "systemverilog",
+          "code": "randcase\n\titem \t: \tstatement;\n\t...\nendcase",
+          "explanation": "প্রতিটি branch-এর সম্ভাবনা হলো `item` ÷ সব `item`-এর যোগফল; প্রতিবার ঠিক একটিই branch চলে।"
+        }
+      ]
+    },
+    {
+      "heading": "Weighted Random Branch Selection",
+      "summary": "নিচের উদাহরণে weight `1`, `5`, `3`-এর যোগফল `9`—তাই সম্ভাবনাগুলো যথাক্রমে `1/9` (11.11%), `5/9` (55.56%), এবং `3/9` (33.33%)।",
+      "codeExamples": [
+        {
+          "title": "Weighted randcase with weights 1, 5, and 3",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      for (int i = 0; i < 10; i++)\n      \trandcase\n        \t1 \t: \t$display (\"Wt 1\");\n      \t\t5 \t: \t$display (\"Wt 5\");\n      \t\t3 \t: \t$display (\"Wt 3\");\n      \tendcase\n    end\nendmodule",
+          "output": "ncsim> run\nWt 5\nWt 5\nWt 3\nWt 5\nWt 1\nWt 3\nWt 5\nWt 3\nWt 3\nWt 5\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "১০ বারের মধ্যে সর্বোচ্চ weight-এর `Wt 5` সবচেয়ে বেশি, সর্বনিম্ন `Wt 1` সবচেয়ে কম, আর `Wt 3` মাঝামাঝি সংখ্যায় এসেছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Weight-গুলো `1, 5, 3`-এর বদলে `2, 2, 2` হলে প্রতিটি branch-এর সম্ভাবনা কত হবে? — সমান `1/3` (33.33%) করে, কারণ সম্ভাবনা শুধু weight-গুলোর অনুপাতের ওপর নির্ভর করে (`2/6 = 1/3`)।"
+      }
+    },
+    {
+      "heading": "Zero-Weight Branches Are Skipped",
+      "summary": "কোনো branch-এর weight `0` হলে সেটি যোগফলে কোনো অবদান রাখে না এবং কখনোই নির্বাচিত হয় না।",
+      "codeExamples": [
+        {
+          "title": "Skipping a zero-weight branch",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      for (int i = 0; i < 10; i++)\n      \trandcase\n        \t0 \t: \t$display (\"Wt 0\");\n      \t\t5 \t: \t$display (\"Wt 5\");\n      \t\t3 \t: \t$display (\"Wt 3\");\n      \tendcase\n    end\nendmodule",
+          "output": "ncsim> run\nWt 5\nWt 5\nWt 3\nWt 5\nWt 5\nWt 3\nWt 5\nWt 3\nWt 3\nWt 5\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`Wt 0` একবারও প্রিন্ট হয়নি; কেবল `Wt 5` (5/8) ও `Wt 3` (3/8)-এর মধ্যে নির্বাচন হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "What Happens When All Weights Are Zero",
+      "summary": "সব branch-এর weight `0` হলে তা compile-time error নয়; বরং run-time-এ কোনো branch-ই execute হয় না এবং simulator একটি warning দেয়—যা বড় regression log-এ সহজেই চোখ এড়িয়ে যেতে পারে।",
+      "codeExamples": [
+        {
+          "title": "All-zero randcase triggering run-time warning",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      for (int i = 0; i < 10; i++)\n      \trandcase\n        \t0 \t: \t$display (\"Wt 0.1\");\n      \t\t0 \t: \t$display (\"Wt 0.2\");\n      \t\t0 \t: \t$display (\"Wt 0.3\");\n      \tendcase\n    end\nendmodule",
+          "output": "ncsim> run\nncsim: *W,RANDNOB: The sum of the weight expressions in the randcase statement is 0.\nNo randcase branch was taken.\n            File: ./testbench.sv, line = 4, pos = 14\n           Scope: tb.unmblk1\n            Time: 0 FS + 0\n\nncsim: *W,RANDNOB: The sum of the weight expressions in the randcase statement is 0.\nNo randcase branch was taken.\n            File: ./testbench.sv, line = 4, pos = 14\n           Scope: tb.unmblk1\n            Time: 0 FS + 0\n\nncsim: *W,RANDNOB: The sum of the weight expressions in the randcase statement is 0.\nNo randcase branch was taken.\n            File: ./testbench.sv, line = 4, pos = 14\n           Scope: tb.unmblk1\n            Time: 0 FS + 0\n  \n            ...",
+          "explanation": "Weight-গুলো variable থেকে এলেও run time-এ সবগুলো `0` হতে পারে—তাই simulator compile error না দিয়ে `*W,RANDNOB` warning দেয় এবং কোনো branch চালায় না।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "How the Solver Picks a Branch",
+        "content": "প্রতিটি `randcase` কলে `0` থেকে weight-গুলোর মোট যোগফলের মধ্যে একটি random সংখ্যা draw করা হয়। তারপর declaration order-এ (উপর থেকে নিচে) প্রতিটি branch-এর range দেখে যে branch-এ সংখ্যাটি পড়ে সেটি execute হয়।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Weighted Transaction Type Selector",
+      "summary": "`READ` ও `WRITE` সমান সম্ভাবনায় এবং `ERROR` প্রায় 1-in-20 সম্ভাবনায় বাছাই করার `randcase` উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Selecting READ, WRITE, and rare ERROR transactions",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      repeat (10) begin\n      \trandcase\n        \t10 \t: \t$display (\"READ\");\n      \t\t10 \t: \t$display (\"WRITE\");\n      \t\t1 \t: \t$display (\"ERROR\");\n      \tendcase\n      end\n    end\nendmodule",
+          "explanation": "মোট weight `21`; ফলে `READ` ও `WRITE` প্রত্যেকে `10/21` (~47.6%) এবং `ERROR` `1/21` (~4.8%) সম্ভাবনায় নির্বাচিত হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "randcase vs case vs dist constraint",
+    "headers": ["Feature", "randcase", "case", "dist constraint"],
+    "rows": [
+      ["Branch selection", "Weight অনুপাতে randomly একটি branch", "Expression match করে branch", "Constraint solver `rand` variable-এ weighted মান দেয়"],
+      ["Needs selector expression?", "না", "হ্যাঁ", "প্রযোজ্য নয়"],
+      ["Needs class / `randomize()`?", "না (standalone procedural)", "না", "হ্যাঁ (বা `std::randomize()`)"],
+      ["Zero weight behavior", "Branch skip হয়; সব `0` হলে run-time warning", "প্রযোজ্য নয়", "ওই মান/range বাদ পড়ে"]
+    ]
+  },
+  "commonMistakes": [
+    "**Weight-এর যোগফল ১০০ হতে হবে ধরে নেওয়া**: `randcase` weight কোনো percentage নয়—শুধু অনুপাত গুরুত্বপূর্ণ; `1, 5, 3` আর `10, 50, 30` হুবহু একই সম্ভাবনা দেয়।",
+    "**সব weight `0` হলে compile-time error আশা করা**: যেহেতু weight variable হতে পারে, এটি run-time শর্ত—কোনো compile error না দিয়ে কেবল warning আসে এবং চুপচাপ কোনো branch চলে না।",
+    "**`randcase`-কে `dist` constraint-এর সাথে গুলিয়ে ফেলা**: `randcase` একটি standalone procedural statement; `dist` কেবল `randomize()` কল করলে class/variable মান নির্বাচন করে।"
+  ],
+  "interviewNotes": [
+    "`randcase` কীভাবে branch বেছে নেয়? — `0` থেকে মোট weight-এর যোগফল পর্যন্ত একটি random সংখ্যা draw করে declaration order-এ range মিলিয়ে branch execute করে।",
+    "`randcase`-এ weight কি ১০০ হওয়া জরুরি? — না, probability হলো weight ÷ sum of all weights।",
+    "সব branch-এর weight `0` হলে কী ঘটে? — Compile error নয়; কোনো branch চলে না এবং simulator run-time warning দেয়।",
+    "`randcase` ব্যবহার করতে কি `rand` বা `randomize()` লাগে? — না, এটি standalone procedural statement।",
+    "একটি branch-এর weight `0` হলে কী হয়? — ওই branch কখনোই execute হয় না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are writing a procedural traffic-generation loop in a standalone bus testbench that must dispatch weighted transaction types (normal reads, normal writes, and rare error injections) plus configurable runtime weights driven by test-phase variables, without wrapping the dispatcher inside a transaction class.",
+    "tasks": [
+      "Implement procedural weighted branching so normal read and write traffic occur equally often while error injection stays rare, using non-percentage weight ratios.",
+      "Demonstrate that scaling all branch weights by the same constant leaves the underlying selection probabilities unchanged.",
+      "Drive one branch's weight dynamically to zero during a quiet phase and confirm that branch is never taken while the remaining active branches still execute proportionally.",
+      "Test the edge case where all runtime weight variables evaluate to zero simultaneously and verify how the simulator handles it at compile time versus run time.",
+      "Explain why this procedural construct differs from a weighted `dist` constraint and describe how a single random draw maps to declaration-order branch selection."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog randcase",
+      "url": "https://chipverify.com/systemverilog/systemverilog-randcase",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

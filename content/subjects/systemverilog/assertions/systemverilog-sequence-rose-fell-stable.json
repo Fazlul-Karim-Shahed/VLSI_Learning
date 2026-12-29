@@ -1,0 +1,196 @@
+{
+  "id": "systemverilog-sequence-rose-fell-stable",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "SystemVerilog $rose, $fell, $stable",
+  "summary": "SVA-তে একটি সাধারণ signal নাম নিজেই একটি সম্পূর্ণ `sequence` হতে পারে। জটিল property তৈরির জন্য **`$rose`** (0→1 transition), **`$fell`** (1→0 transition), এবং **`$stable`** (কোনো পরিবর্তন না হওয়া)—এই তিনটি sampled-value system function clock edge-এ পূর্ববর্তী sampled মানের সাথে বর্তমান মান তুলনা করে।",
+  "difficulty": "intermediate",
+  "tags": ["rose", "fell", "stable", "sequence", "edge detection", "default sampled value"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "একটি একক signal নামও (যেমন `a`) নিজেই একটি বৈধ `sequence`।",
+    "`$rose(expr)` detect করে positive edge (`0 → 1`), **`$fell(expr)`** detect করে negative edge (`1 → 0`), আর **`$stable(expr)`** নিশ্চিত করে মান অপরিবর্তিত আছে।",
+    "প্রথম real clock edge-এ আগের sample না থাকায় এগুলো signal-টির **default sampled value** (2-state `bit`-এর জন্য `0`)-এর সাথে তুলনা করে।",
+    "একটি single-bit signal-এর যেকোনো sampled edge-এ (প্রথম edge সহ) `$rose`, `$fell`, `$stable`-এর মধ্যে **ঠিক একটিই** pass করে।"
+  ],
+  "usage": "Handshake pulse বা mode-change strobe detect করতে manual previous-value register ছাড়াই `$rose`/`$fell` ব্যবহৃত হয়। আর valid signal high থাকা অবস্থায় data বা address bus glitch না করছে কি না তা যাচাই করতে `$stable` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "A Simple Sequence",
+      "summary": "সবগুলো উদাহরণে একই `a` trace (`0, 1, 1, 1, 1, 1, 1, 0, 1, 1`) ব্যবহার করা হয়েছে যাতে প্রতিটি function-এর পার্থক্য সরাসরি বোঝা যায়।",
+      "codeExamples": [
+        {
+          "title": "Single-signal sequence checking a is high every posedge clk",
+          "language": "systemverilog",
+          "code": "module tb;\n  \tbit a;\n  \tbit clk;\n  \n\t// This sequence states that a should be high on every posedge clk\n  \tsequence s_a;\n      @(posedge clk) a;\n    endsequence\n  \n  \t// When the above sequence is asserted, the assertion fails if 'a'\n  \t// is found to be not high on any posedge clk\n  \tassert property(s_a);\n\n  \n\talways #10 clk = ~clk;\n  \n\tinitial begin\n      for (int i = 0; i < 10; i++) begin  \n        a = $random;\n        @(posedge clk);\n  \n        // Assertion is evaluated in the preponed region and\n        // use $display to see the value of 'a' in that region\n        $display(\"[%0t] a=%0d\", $time, a);\n      end\n      #20 $finish;\n    end\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Jan 14 06:32 2020\n[10] a=0\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 10ns failed at 10ns\n\tOffending 'a'\n[30] a=1\n[50] a=1\n[70] a=1\n[90] a=1\n[110] a=1\n[130] a=1\n[150] a=0\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 150ns failed at 150ns\n\tOffending 'a'\n[170] a=1\n[190] a=1\n$finish called from file \"testbench.sv\", line 27.\n$finish at simulation time                  210",
+          "explanation": "`a` কেবল `10ns` ও `150ns`-এ `0` হওয়ায় সেখানেই assertion fail করেছে; বাকি সব posedge-এ `a=1` থাকায় pass।"
+        }
+      ],
+      "table": {
+        "headers": ["Time (ns)", "a", "Result"],
+        "rows": [
+          ["10", "0", "FAIL"],
+          ["30", "1", "PASS"],
+          ["50", "1", "PASS"],
+          ["70", "1", "PASS"],
+          ["90", "1", "PASS"],
+          ["110", "1", "PASS"],
+          ["130", "1", "PASS"],
+          ["150", "0", "FAIL"],
+          ["170", "1", "PASS"],
+          ["190", "1", "PASS"]
+        ]
+      }
+    },
+    {
+      "heading": "$rose",
+      "summary": "`$rose(a)` দুটি পরপর preponed sample তুলনা করে কেবল `0 -> 1` positive edge-এ pass করে।",
+      "codeExamples": [
+        {
+          "title": "Checking $rose(a) on every posedge clk",
+          "language": "systemverilog",
+          "code": "module tb;\n  \tbit a;\n  \tbit clk;\n  \n\t// This sequence states that 'a' should rise on every posedge clk\n  \tsequence s_a;\n      @(posedge clk) $rose(a);\n    endsequence\n  \n  \t// When the above sequence is asserted, the assertion fails if\n  \t// posedge 'a' is not found on every posedge clk\n  \tassert property(s_a);\n\n  \n\t// Rest of the testbench stimulus\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Jan 14 06:58 2020\n[10] a=0\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 10ns failed at 10ns\n\tOffending '$rose(a)'\n[30] a=1\n[50] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 50ns failed at 50ns\n\tOffending '$rose(a)'\n[70] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 70ns failed at 70ns\n\tOffending '$rose(a)'\n[90] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 90ns failed at 90ns\n\tOffending '$rose(a)'\n[110] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 110ns failed at 110ns\n\tOffending '$rose(a)'\n[130] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 130ns failed at 130ns\n\tOffending '$rose(a)'\n[150] a=0\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 150ns failed at 150ns\n\tOffending '$rose(a)'\n[170] a=1\n[190] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 190ns failed at 190ns\n\tOffending '$rose(a)'\n$finish called from file \"testbench.sv\", line 27.\n$finish at simulation time                  210",
+          "explanation": "কেবল `30ns` এবং `170ns`-এ `0->1` rise হওয়ায় সেখানে pass করেছে; অন্য সব cycle-এ `$rose(a)` fail করেছে। প্রথম sample-এ default `0`-এর সাথে তুলনা হয়—এখানে `10ns`-এ `a=0` বলে rise হয়নি।"
+        }
+      ],
+      "table": {
+        "headers": ["Time (ns)", "a", "Transition", "Result"],
+        "rows": [
+          ["10", "0", "", "FAIL"],
+          ["30", "1", "0->1", "PASS"],
+          ["50", "1", "", "FAIL"],
+          ["70", "1", "", "FAIL"],
+          ["90", "1", "", "FAIL"],
+          ["110", "1", "", "FAIL"],
+          ["130", "1", "", "FAIL"],
+          ["150", "0", "1->0", "FAIL"],
+          ["170", "1", "0->1", "PASS"],
+          ["190", "1", "", "FAIL"]
+        ]
+      }
+    },
+    {
+      "heading": "$fell",
+      "summary": "`$fell(a)` বিপরীত transition—অর্থাৎ `1 -> 0` negative edge—detect করে।",
+      "codeExamples": [
+        {
+          "title": "Checking $fell(a) on every posedge clk",
+          "language": "systemverilog",
+          "code": "module tb;\n  \tbit a;\n  \tbit clk;\n  \n\t// This sequence states that 'a' should fall on every posedge clk\n  \tsequence s_a;\n      @(posedge clk) $fell(a);\n    endsequence\n  \n  \t// When the above sequence is asserted, the assertion fails if\n  \t// negedge 'a' is not found on every posedge clk\n  \tassert property(s_a);\n\n  \n\t// Rest of the testbench stimulus\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Jan 14 07:09 2020\n[10] a=0\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 10ns failed at 10ns\n\tOffending '$fell(a)'\n[30] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 30ns failed at 30ns\n\tOffending '$fell(a)'\n[50] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 50ns failed at 50ns\n\tOffending '$fell(a)'\n[70] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 70ns failed at 70ns\n\tOffending '$fell(a)'\n[90] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 90ns failed at 90ns\n\tOffending '$fell(a)'\n[110] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 110ns failed at 110ns\n\tOffending '$fell(a)'\n[130] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 130ns failed at 130ns\n\tOffending '$fell(a)'\n[150] a=0\n[170] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 170ns failed at 170ns\n\tOffending '$fell(a)'\n[190] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 190ns failed at 190ns\n\tOffending '$fell(a)'\n$finish called from file \"testbench.sv\", line 27.\n$finish at simulation time                  210",
+          "explanation": "`30ns` ও `170ns`-এ transition হলেও সেগুলো `0->1` হওয়ায় `$fell` fail করেছে। কেবল `150ns`-এ `1->0` fall হওয়ায় pass করেছে।"
+        }
+      ],
+      "table": {
+        "headers": ["Time (ns)", "a", "Transition", "Result"],
+        "rows": [
+          ["10", "0", "", "FAIL"],
+          ["30", "1", "0->1", "FAIL"],
+          ["50", "1", "", "FAIL"],
+          ["70", "1", "", "FAIL"],
+          ["90", "1", "", "FAIL"],
+          ["110", "1", "", "FAIL"],
+          ["130", "1", "", "FAIL"],
+          ["150", "0", "1->0", "PASS"],
+          ["170", "1", "0->1", "FAIL"],
+          ["190", "1", "", "FAIL"]
+        ]
+      }
+    },
+    {
+      "heading": "$stable",
+      "summary": "`$stable(a)` পরীক্ষা করে যে আগের sample-এর তুলনায় বর্তমান মান একেবারেই বদলায়নি (যেকোনো direction-এ toggle হলে fail)।",
+      "codeExamples": [
+        {
+          "title": "Checking $stable(a) on every posedge clk",
+          "language": "systemverilog",
+          "code": "module tb;\n  \tbit a;\n  \tbit clk;\n  \n\t// This sequence states that 'a' should be stable on every clock\n\t// and should not have posedge/negedge at any posedge clk\n  \tsequence s_a;\n      @(posedge clk) $stable(a);\n    endsequence\n  \n  \t// When the above sequence is asserted, the assertion fails if\n  \t// 'a' toggles at any posedge clk\n  \tassert property(s_a);\n\n  \n\t// Rest of the testbench stimulus\nendmodule",
+          "output": "Compiler version P-2019.06-1; Runtime version P-2019.06-1;  Jan 14 07:12 2020\n[10] a=0\n[30] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 30ns failed at 30ns\n\tOffending '$stable(a)'\n[50] a=1\n[70] a=1\n[90] a=1\n[110] a=1\n[130] a=1\n[150] a=0\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 150ns failed at 150ns\n\tOffending '$stable(a)'\n[170] a=1\n\"testbench.sv\", 12: tb.unnamed$$_0: started at 170ns failed at 170ns\n\tOffending '$stable(a)'\n[190] a=1\n$finish called from file \"testbench.sv\", line 27.\n$finish at simulation time                  210",
+          "explanation": "`30ns`, `150ns` ও `170ns`-এ `a` toggle করায় fail করেছে। আর `10ns`-এ default মান `0`-এর সাথে প্রকৃত মান `0` মিলে যাওয়ায় `$stable` pass করেছে।"
+        }
+      ],
+      "table": {
+        "headers": ["Time (ns)", "a", "Transition", "Result"],
+        "rows": [
+          ["10", "0", "", "PASS"],
+          ["30", "1", "0->1", "FAIL"],
+          ["50", "1", "", "PASS"],
+          ["70", "1", "", "PASS"],
+          ["90", "1", "", "PASS"],
+          ["110", "1", "", "PASS"],
+          ["130", "1", "", "PASS"],
+          ["150", "0", "1->0", "FAIL"],
+          ["170", "1", "0->1", "FAIL"],
+          ["190", "1", "", "PASS"]
+        ]
+      },
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`10ns`-এ (প্রথম sampled edge-এ) আগের কোনো posedge না থাকা সত্ত্বেও `$stable(a)` PASS হলো কেন? — কারণ 2-state `bit`-এর default sampled value `0`; `a=0` তার সাথে মিলে যাওয়ায় কোনো পরিবর্তন পাওয়া যায়নি।"
+      }
+    },
+    {
+      "heading": "Practice Trace: Starting With a = 1",
+      "summary": "যদি প্রথম sample-এই `a = 1` হয় (`1, 1, 0, 0, 1, 0`), তাহলে default sampled value `0`-এর বিপরীতে `1` আসায় প্রথম sample-এ `$rose(a)` pass করে।",
+      "table": {
+        "headers": ["Sample", "a", "Plain a", "$rose(a)", "$fell(a)", "$stable(a)"],
+        "rows": [
+          ["1", "1", "PASS", "PASS", "FAIL", "FAIL"],
+          ["2", "1", "PASS", "FAIL", "FAIL", "PASS"],
+          ["3", "0", "FAIL", "FAIL", "PASS", "FAIL"],
+          ["4", "0", "FAIL", "FAIL", "FAIL", "PASS"],
+          ["5", "1", "PASS", "PASS", "FAIL", "FAIL"],
+          ["6", "0", "FAIL", "FAIL", "PASS", "FAIL"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "All Four Compared on the Same Trace (0,1,1,1,1,1,1,0,1,1)",
+    "headers": ["Time (ns)", "a", "Plain a", "$rose(a)", "$fell(a)", "$stable(a)"],
+    "rows": [
+      ["10", "0", "FAIL", "FAIL", "FAIL", "PASS"],
+      ["30", "1", "PASS", "PASS", "FAIL", "FAIL"],
+      ["50", "1", "PASS", "FAIL", "FAIL", "PASS"],
+      ["70", "1", "PASS", "FAIL", "FAIL", "PASS"],
+      ["90", "1", "PASS", "FAIL", "FAIL", "PASS"],
+      ["110", "1", "PASS", "FAIL", "FAIL", "PASS"],
+      ["130", "1", "PASS", "FAIL", "FAIL", "PASS"],
+      ["150", "0", "FAIL", "FAIL", "PASS", "FAIL"],
+      ["170", "1", "PASS", "PASS", "FAIL", "FAIL"],
+      ["190", "1", "PASS", "FAIL", "FAIL", "PASS"]
+    ]
+  },
+  "commonMistakes": [
+    "**প্রথম sampled edge-এ `$rose`/`$fell` কখনো true হবে না মনে করা**: 2-state `bit`-এর default sampled value `0`; তাই প্রথম edge-এ মান `1` হলেই `$rose` সত্যিই pass করে।",
+    "**যেকোনো transition-কেই সঠিক transition ভেবে নেওয়া**: `$fell` শুধু `1->0` তে pass করে; `0->1` transition হলেও সেটি fail করে।",
+    "**প্রথম edge-কে বিশেষ ব্যতিক্রম ভাবা**: Default sampled value থাকার কারণে `$stable` এবং `!$rose && !$fell` প্রথম edge সহ প্রতিটি sample-এ একই ফল দেয়।",
+    "**Sequence মানেই একাধিক signal লাগবে মনে করা**: একটি একক signal নামও সম্পূর্ণ বৈধ sequence।"
+  ],
+  "interviewNotes": [
+    "প্রথম clock edge-এ `$rose(a)` যদি `a` (2-state `bit`) = `1` হয় তবে কী রিটার্ন করবে? — `true` (pass), কারণ default sampled value `0`-এর সাথে তুলনা করে `0->1` দেখা যায়।",
+    "একটি single-bit signal-এর প্রতিটি clock edge-এ `$rose`, `$fell`, `$stable`-এর কয়টি pass করে? — ঠিক একটি।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building edge-triggered and stability checkers for a streaming interface (`stream_if` with `clk`, `mode_strobe`, `valid`, and `data`) where a mode strobe must be detected without adding extra flip-flops in the monitor, and payload stability must be checked across stalls.",
+    "tasks": [
+      "Build single-signal and edge-detecting sequence blocks using sampled-value transition functions to capture rising edges, falling edges, and glitch-free stability across consecutive clock ticks.",
+      "Compare how plain signal checking, rising-edge detection, falling-edge detection, and stability checking classify the exact same signal trace—including a case where the very first sampled edge starts high rather than low.",
+      "Verify that a transition in the wrong direction still fails the opposing edge check, and confirm that at any sampled cycle for a single-bit signal exactly one of the three edge/stability functions passes.",
+      "Explain what value these functions compare against before the first real clock tick on a 2-state signal and why stability agrees with the negation of both edge checks even on cycle one."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog $rose, $fell, $stable",
+      "url": "https://chipverify.com/systemverilog/systemverilog-sequence-rose-fell-stable",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

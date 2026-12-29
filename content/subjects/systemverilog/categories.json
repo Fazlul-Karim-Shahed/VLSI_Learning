@@ -34,5 +34,29 @@
     "name": "Classes & OOP",
     "description": "Classes, objects, handles, constructors, inheritance, polymorphism, virtual methods, and OOP concepts in SystemVerilog.",
     "order": 6
+  },
+  {
+    "id": "randomization",
+    "name": "Randomization",
+    "description": "Constrained-random variables (rand, randc), pre/post_randomize callbacks, disabling randomization, randcase, and array randomization.",
+    "order": 7
+  },
+  {
+    "id": "constraints",
+    "name": "Constraints",
+    "description": "Constraint blocks, inline/soft/static/unique constraints, inside, implication, solve-before, foreach, and real-world protocol/memory examples.",
+    "order": 8
+  },
+  {
+    "id": "functional-coverage",
+    "name": "Functional Coverage",
+    "description": "Covergroups, coverpoints, bins, cross coverage, and coverage options for verification closure.",
+    "order": 9
+  },
+  {
+    "id": "assertions",
+    "name": "Assertions",
+    "description": "Immediate and concurrent assertions, sequences, temporal delays, repetition, implication, local variables, sampled value functions, and assert/assume/cover.",
+    "order": 10
   }
 ]
