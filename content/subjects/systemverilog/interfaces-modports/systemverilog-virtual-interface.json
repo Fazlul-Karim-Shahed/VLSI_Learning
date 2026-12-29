@@ -1,0 +1,131 @@
+{
+  "id": "systemverilog-virtual-interface",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Virtual Interface",
+  "summary": "SystemVerilog-এ একটি `interface` কেবল module-এর ভিতরে instantiate করা যায়, **class-এর ভিতরে কখনোই নয়**। **Virtual interface** হলো একটি class-compatible handle (reference) যা module-এ তৈরি হওয়া আসল interface instance-কে নির্দেশ করে—ফলে class-based driver, monitor, বা scoreboard সহজেই DUT signal drive ও sample করতে পারে।",
+  "difficulty": "advanced",
+  "tags": ["virtual interface", "vif", "modport", "clocking block", "null handle", "driver", "monitor", "uvm"],
+  "addedDate": "2026-12-29",
+  "order": 11,
+  "keyRules": [
+    "Class সরাসরি interface instantiate করতে পারে না; `virtual interface_name` দিয়ে কেবল একটি **handle** declare করা যায়—এটি কোনো নতুন signal তৈরি করে না।",
+    "Uninitialized virtual interface handle default হিসেবে **`null`** থাকে; assign না করে access করলে compile হয় কিন্তু **run-time error** দেয়।",
+    "Physical interface instance-কে constructor বা method argument হিসেবে পাঠালে SystemVerilog স্বয়ংক্রিয়ভাবে virtual interface handle-এ রূপান্তর করে (explicit cast লাগে না)।",
+    "`virtual interface_name.modport_name` ব্যবহার করলে class-এর access নির্দিষ্ট modport-এর signal ও direction-এ সীমাবদ্ধ থাকে।",
+    "Virtual interface handle-এর মাধ্যমে clocking block access (`vif.cb.req`) করলেও একই input/output skew নিয়ম প্রযোজ্য হয়।"
+  ],
+  "usage": "আধুনিক OOP ও UVM testbench-এ driver, monitor, ও scoreboard-এর মতো class-based component গুলো virtual interface-এর মাধ্যমেই DUT-এর সাথে যোগাযোগ করে (UVM-এ সাধারণত top-level থেকে config database দিয়ে set/get করা হয়)।",
+  "sections": [
+    {
+      "heading": "Why Do We Need Virtual Interfaces & Basic Syntax",
+      "summary": "Interface ও modport module-side construct, তাই class সরাসরি এগুলো property হিসেবে instantiate করতে পারে না। Virtual interface সেই gap পূরণ করে—এটি ঠিক class handle-এর মতো একটি reference।",
+      "codeExamples": [
+        {
+          "title": "Virtual interface declaration (full vs modport-restricted)",
+          "language": "systemverilog",
+          "code": "virtual interface_name  variable_name;\n\n// Restricted to a specific modport's view, same as a module port would be\nvirtual interface_name.modport_name  variable_name;",
+          "explanation": "দুটি syntax-ই কেবল handle তৈরি করে। দ্বিতীয়টি নির্দিষ্ট modport-এর view অনুযায়ী class-এর access সীমিত রাখে—যেমন module port-এ modport দিলে হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Complete Example: Passing a Virtual Interface via Constructor",
+      "summary": "Physical interface instance-কে class constructor-এ pass করলে তা স্বয়ংক্রিয়ভাবে virtual interface handle হয়ে যায়। এরপর handle-টি reassign, method-এ pass, বা array-এ store করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Interface with clocking block and TB modport",
+          "language": "systemverilog",
+          "code": "interface req_gnt_if (input logic clk);\n  logic req;\n  logic gnt;\n  logic rstn;\n\n  clocking cb @(posedge clk);\n    default input #1step output #2ns;\n    output req;\n    input  gnt;\n  endclocking\n\n  modport TB (clocking cb, output rstn);\nendinterface",
+          "explanation": "`TB` modport কেবল clocking block `cb` এবং `output rstn` expose করে।"
+        },
+        {
+          "title": "Driver class storing modport-typed virtual interface handle",
+          "language": "systemverilog",
+          "code": "class Driver;\n  virtual req_gnt_if.TB vif;   // handle only - no signals of its own\n\n  function new (virtual req_gnt_if.TB vif);\n    this.vif = vif;\n  endfunction\n\n  task drive_req (bit value);\n    vif.cb.req <= value;\n  endtask\nendclass",
+          "explanation": "`vif` কেবল একটি handle—কোনো নতুন signal তৈরি করে না। Constructor-এ `this.vif = vif;` দিয়ে real interface-এ যুক্ত করা হয় এবং `drive_req` task-এ `vif.cb.req` দিয়ে skew-সহ signal drive হয়।"
+        },
+        {
+          "title": "DUT and testbench connecting physical interface to Driver",
+          "language": "systemverilog",
+          "code": "module des (input logic clk, req, rstn, output logic gnt);\n  always @ (posedge clk or negedge rstn)\n    if (!rstn) gnt <= 0;\n    else       gnt <= req;\nendmodule\n\nmodule tb;\n  logic clk;\n  always #10 clk = ~clk;\n\n  req_gnt_if vif (.clk(clk));\n  des dut (.clk(clk), .req(vif.req), .rstn(vif.rstn), .gnt(vif.gnt));\n\n  Driver drv;\n\n  initial begin\n    vif.rstn <= 0;\n    repeat (3) @(posedge clk);\n    vif.rstn <= 1;\n\n    // Pass the physical interface instance into the class through its constructor -\n    // SystemVerilog automatically converts it to a virtual interface handle here\n    drv = new (vif);\n\n    repeat (2) @(posedge clk);\n    drv.drive_req(1);\n\n    repeat (5) @(posedge clk);\n    $finish;\n  end\nendmodule",
+          "explanation": "`new (vif)` কল করার সময় module-এর physical `req_gnt_if` instance স্বয়ংক্রিয়ভাবে `virtual req_gnt_if.TB` handle-এ convert হয়ে `drv.vif`-এ store হয়।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check: Does Declaration Create Signals?",
+        "content": "না। `virtual req_gnt_if.TB vif;` declare করলে নতুন কোনো `req`, `gnt`, বা `rstn` signal তৈরি হয় না—এটি কেবল আগে থেকে থাকা interface instance-এর reference।"
+      }
+    },
+    {
+      "heading": "Monitor Class Example (Why Sampling Needs a Task)",
+      "summary": "Clock edge-এর জন্য অপেক্ষা (`@(vif.cb)`) simulation time খরচ করে, তাই monitor-এর sampling routine অবশ্যই `task` হতে হবে (`function` নয়) এবং মান ফেরত দিতে `output` argument ব্যবহার করতে হবে।",
+      "codeExamples": [
+        {
+          "title": "Monitor class sampling through virtual interface and clocking block",
+          "language": "systemverilog",
+          "code": "class Monitor;\n  virtual req_gnt_if.TB vif;\n\n  function new (virtual req_gnt_if.TB vif);\n    this.vif = vif;\n  endfunction\n\n  task sample_gnt (output bit gnt_val);\n    @(vif.cb);\n    gnt_val = vif.cb.gnt;\n  endtask\nendclass\n\nmodule tb;\n  // ... clk, req_gnt_if vif, and des dut instantiated as before\n\n  Monitor mon;\n  bit     g;\n\n  initial begin\n    mon = new (vif);\n    mon.sample_gnt(g);\n    $display(\"gnt = %0b\", g);\n  end\nendmodule",
+          "explanation": "`@(vif.cb)` সময় খরচ করে বলে `sample_gnt`-কে `function`-এর বদলে `task` হিসেবে লেখা হয়েছে এবং `output bit gnt_val` দিয়ে sample করা মান ফিরিয়ে দেওয়া হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "The Most Common Pitfall: Uninitialized (Null) Virtual Interface",
+      "summary": "Assign না করা virtual interface handle default-এ `null` থাকে। এটি compile-এ ধরা পড়ে না—বরং simulation চলার সময় প্রথমবার access করলেই **run-time error** দেয়।",
+      "codeExamples": [
+        {
+          "title": "Run-time crash from dereferencing a null virtual interface",
+          "language": "systemverilog",
+          "code": "class Driver;\n  virtual req_gnt_if.TB vif;   // starts out null - nothing assigned yet\n\n  task drive_req (bit value);\n    vif.cb.req <= value;   // fails at run time if vif was never assigned\n  endtask\nendclass\n\nmodule tb;\n  Driver drv;\n\n  initial begin\n    drv = new();       // vif was never passed in or assigned anywhere!\n    drv.drive_req(1);  // run-time error: dereferencing a null handle\n  end\nendmodule",
+          "explanation": "এখানে `drv.vif` কখনো assign হয়নি, তাই `drv.drive_req(1)` run-time-এ null handle dereference error দেয়। UVM-এ config database-এর `set`/`get` miss বা typo হলেও ঠিক একই bug হয়।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Virtual Interfaces with Modports and Clocking Blocks",
+        "content": "Handle-এ modport দিলে (`virtual req_gnt_if.TB`) class কেবল ওই modport-এর অনুমোদিত signal ও direction দেখতে পায়। আর `vif.cb.req` দিয়ে access করলে physical interface-এর মতোই clocking block-এর skew কার্যকর হয়।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Physical Interface vs Virtual Interface Handle",
+    "headers": ["Feature", "Physical Interface (`req_gnt_if`)", "Virtual Interface (`virtual req_gnt_if.TB`)"],
+    "rows": [
+      ["Where Allowed", "Modules / top-level TB (static hierarchy)", "Classes, tasks, functions (dynamic OOP)"],
+      ["Creates Signals?", "Yes — instantiates real signals", "No — reference handle only"],
+      ["Default Unassigned State", "Actual instance exists at elaboration", "`null` (run-time error if dereferenced)"],
+      ["Reassignment / Arrays", "Static instance tied to hierarchy", "Can be reassigned, passed to methods, stored in arrays"],
+      ["Modport & Clocking Block", "Supported", "Supported identically (`vif.cb.req` applies skew)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Assign করার আগেই virtual interface ব্যবহার করা**: Default `null` থাকায় compile pass করে, কিন্তু simulation-এ প্রথমবার access করলেই run-time error আসে (UVM `set`/`get` mismatch-এর সাধারণ কারণ)।",
+    "**Modport ছাড়া virtual interface declare করা**: `virtual req_gnt_if vif;` দিলে class সব signal-এ unrestricted access পায়; নিরাপদ access control-এর জন্য `virtual req_gnt_if.TB` ব্যবহার করা উচিত।",
+    "**Declaration করলেই নতুন signal তৈরি হবে ভাবা**: Virtual interface কেবল handle—আসল signal কোনো module-এ instantiate করা থাকতে হবে।"
+  ],
+  "interviewNotes": [
+    "Virtual interface কেন দরকার? — কারণ class-এর ভিতরে static `interface` instantiate করা যায় না; OOP driver/monitor/scoreboard থেকে DUT signal access করতে handle হিসেবে `virtual interface` লাগে।",
+    "Uninitialized virtual interface handle `null` হয় এবং এর error **run-time**-এ ধরা পড়ে, compile-time-এ নয়।",
+    "Physical interface instance-কে constructor-এ pass করার সময় explicit cast লাগে না—SystemVerilog স্বয়ংক্রিয়ভাবে virtual interface handle-এ convert করে।",
+    "Clocking block-এর event (`@(vif.cb)`) অপেক্ষা করে signal sample করতে `function`-এর বদলে `task` ব্যবহার করতে হয় (কারণ function সময় খরচ করতে পারে না)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building an object-oriented verification environment for a request-grant controller using separate class-based driver and monitor components that must communicate with a static interface (`req_gnt_if`) containing a clocking block and a testbench modport.",
+    "tasks": [
+      "Connect both the driver and monitor classes to the physical interface strictly through modport-restricted virtual interface handles passed into their constructors, explaining why explicit casting is unnecessary.",
+      "Ensure the driver applies clocking-block output skew when driving requests, and implement a monitor sampling routine that waits on the clocking event—justifying why it must be a `task` with an `output` argument rather than a `function`.",
+      "Reproduce and explain the failure mode when a virtual interface handle is left uninitialized (`null`), noting why the compiler accepts it and how the same issue arises in UVM configuration lookups.",
+      "Explain why omitting the modport from a virtual interface declaration weakens encapsulation, and confirm that declaring virtual handles allocates no new hardware signals."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Virtual Interface",
+      "url": "https://chipverify.com/systemverilog/systemverilog-virtual-interface",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

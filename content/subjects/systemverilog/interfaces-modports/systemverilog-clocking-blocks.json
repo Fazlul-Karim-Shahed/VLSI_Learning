@@ -1,0 +1,151 @@
+{
+  "id": "systemverilog-clocking-blocks",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Clocking Blocks Part 1",
+  "summary": "Simulation-এ clock edge ও testbench code একই time step-এ execute করলে design update আর testbench read-এর মধ্যে **race condition** তৈরি হয়। **Clocking block** (`clocking ... endclocking`) testbench ও design-এর মধ্যে একটি timing contract হিসেবে কাজ করে—clock edge-এর একটু আগে input sample এবং একটু পরে output drive করে race condition দূর করে।",
+  "difficulty": "advanced",
+  "tags": ["clocking block", "skew", "#1step", "preponed", "re-nba", "race condition", "alias", "default clocking"],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [
+    "Clocking block-এর signal direction সবসময় **testbench-এর দৃষ্টিকোণ থেকে**: `input` মানে testbench পড়ছে (DUT drive করছে), `output` মানে testbench drive করছে (DUT পড়ছে)।",
+    "একটি testbench-এ একাধিক clocking block থাকতে পারে, এমনকি একাধিক block একই clock event share করেও নিজস্ব আলাদা skew রাখতে পারে।",
+    "Clocking block সবচেয়ে বেশি **interface-এর ভিতরে** declare করা হয়, যাতে timing rule ও signal একসাথে থাকে।",
+    "কোনো skew না দিলে default input skew হলো `#1step` (**Preponed** region) এবং default output skew (`#0`) হলো **Re-NBA** region।",
+    "Testbench-এ সবসময় clocking block handle দিয়েই (যেমন `vif.cb.req`, `vif.cb.gnt`) access করতে হবে এবং `@(vif.cb)` দিয়ে clock event-এর জন্য অপেক্ষা করতে হবে।"
+  ],
+  "usage": "Protocol driver ও monitor class-গুলো প্রায় সবসময় clocking block-এর মাধ্যমেই DUT interface signal drive ও sample করে, যাতে যেকোনো test-এ timing-safe, cycle-accurate আচরণ নিশ্চিত হয়।",
+  "sections": [
+    {
+      "heading": "Direction Convention (Testbench Point of View)",
+      "summary": "Clocking block-কে testbench-এর ভিতরে বসে design-এর দিকে তাকিয়ে আছে বলে কল্পনা করুন। Design থেকে যা আপনার দিকে আসে তা `input`, আর আপনি যা design-এ পাঠান তা `output`।",
+      "bullets": [
+        "**`grant` (DUT output)** → testbench এটি পড়ে → clocking block-এ `input gnt;`।",
+        "**`request` (DUT input)** → testbench এটি drive করে → clocking block-এ `output req;`।"
+      ]
+    },
+    {
+      "heading": "Basic Syntax, Default Skew & Per-Signal Override",
+      "summary": "Clocking block একটি named group যেখানে সব signal একই clock event share করে। Skew বলে দেয় clock edge-এর কত আগে input sample হবে আর কত পরে output drive হবে।",
+      "codeExamples": [
+        {
+          "title": "Simplest clocking block without explicit skew",
+          "language": "systemverilog",
+          "code": "clocking cb @(posedge clk);\n  input  gnt;   // testbench reads this (design drives it)\n  output req;   // testbench drives this (design reads it)\nendclocking",
+          "explanation": "প্রতিটি `posedge clk`-এ default timing rule অনুযায়ী `gnt` sample হয় এবং `req` drive করা যায়।"
+        },
+        {
+          "title": "Adding default input and output skew",
+          "language": "systemverilog",
+          "code": "clocking cb @(posedge clk);\n  default input #1step output #2ns;\n  input  gnt;\n  output req;\nendclocking",
+          "explanation": "`default input #1step` সব input-কে clock edge-এর ঠিক আগে **Preponed** region-এ sample করে, আর `default output #2ns` সব output-কে `posedge clk`-এর 2ns পরে drive করে।"
+        },
+        {
+          "title": "Overriding skew for an individual signal",
+          "language": "systemverilog",
+          "code": "clocking ck1 @(posedge clk);\n  default input #1step output #2ns;\n  input  gnt;\n  output negedge req;\nendclocking",
+          "explanation": "এখানে `req`-এর জন্য default `#2ns` override করে `negedge` দেওয়া হয়েছে, তাই `req` clock-এর negative edge-এ drive হবে।"
+        },
+        {
+          "title": "Full syntax reference",
+          "language": "systemverilog",
+          "code": "[default] clocking [block_name] @ [clock_event];\n  default input #[skew] output #[skew];\n  input  [signal_list];\n  output [signal_list];\nendclocking",
+          "explanation": "`clocking`-এর আগে `default` keyword দিলে সেটি ওই scope-এর default clocking block হয়—ফলে একাধিক clocking block থাকলেও cycle-delay operator-এর জন্য একটিকে default হিসেবে পাওয়া যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Signal Aliasing",
+      "summary": "Design hierarchy-এর গভীরের কোনো signal-কে local নাম দিয়ে clocking block-এর ভিতরে নিয়ে আসা যায়।",
+      "codeExamples": [
+        {
+          "title": "Aliasing a hierarchical signal inside a clocking block",
+          "language": "systemverilog",
+          "code": "clocking ck1 @(posedge clk);\n  input data, valid, ready = top.dut.ready;\nendclocking",
+          "explanation": "`ready = top.dut.ready` একটি alias তৈরি করে, ফলে এই clocking block-এর ভিতরে `top.dut.ready`-কে সরাসরি `ready` নামে access করা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Declaring a Clocking Block Inside an Interface",
+      "summary": "বাস্তব testbench-এ clocking block সাধারণত interface-এর ভিতরে থাকে, যাতে signal ও timing rule একসাথে connect করা যায়।",
+      "codeExamples": [
+        {
+          "title": "DUT: request-grant design",
+          "language": "systemverilog",
+          "code": "// Design under test\nmodule des (input logic clk, req, output logic gnt);\n  always @(posedge clk)\n    gnt <= req;\nendmodule",
+          "explanation": "DUT প্রতি `posedge clk`-এ `req` দেখে এক clock পরে `gnt`-এ তা পাঠায়।"
+        },
+        {
+          "title": "Interface bundling signals and clocking block",
+          "language": "systemverilog",
+          "code": "// Interface with a clocking block\ninterface req_gnt_if (input logic clk);\n  logic req;\n  logic gnt;\n\n  clocking cb @(posedge clk);\n    default input #1step output #1ns;\n    input  gnt;   // testbench reads: comes from design\n    output req;   // testbench drives: goes into design\n  endclocking\nendinterface",
+          "explanation": "Interface-এ `cb` clocking block define করা হয়েছে: `gnt` `#1step` আগে sample হবে এবং `req` `posedge clk`-এর 1ns পরে drive হবে।"
+        },
+        {
+          "title": "Testbench driving and sampling via vif.cb",
+          "language": "systemverilog",
+          "code": "// Testbench\nmodule tb;\n  logic clk;\n\n  // Generate a 10ns clock (posedge at 5, 15, 25 ...)\n  initial clk = 0;\n  always #5 clk = ~clk;\n\n  // Instantiate the interface and the design\n  req_gnt_if vif (.clk(clk));\n  des dut (.clk(clk), .req(vif.req), .gnt(vif.gnt));\n\n  initial begin\n    // Drive req through the clocking block\n    vif.cb.req <= 0;\n\n    @(vif.cb);          // wait for one clock edge\n    vif.cb.req <= 1;    // assert request\n\n    @(vif.cb);          // the DUT samples req=1 on this edge, gnt becomes 1 after it\n\n    @(vif.cb);          // gnt is sampled #1step before this edge, so wait one more clock\n    $display(\"gnt = %b\", vif.cb.gnt);  // read grant\n\n    @(vif.cb);\n    vif.cb.req <= 0;\n\n    #20 $finish;\n  end\nendmodule",
+          "explanation": "Testbench সরাসরি `vif.req` বা `vif.gnt` না লিখে `vif.cb.req` ও `vif.cb.gnt` ব্যবহার করে, ফলে প্রতিবার skew rule প্রয়োগ হয়। `@(vif.cb)` ব্যবহার করে clock edge-এর জন্য অপেক্ষা করলে testbench clock definition থেকে স্বাধীন থাকে।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check: Why vif.cb.req Instead of vif.req?",
+        "content": "`vif.cb.req` লিখলে clocking block-এর output skew (এখানে 1ns after posedge) প্রয়োগ হয়। সরাসরি `vif.req` লিখলে clocking block পুরোপুরি bypass হয়ে যায় এবং race condition আবার ফিরে আসে।"
+      }
+    },
+    {
+      "heading": "Default Skew Behavior When Not Specified",
+      "summary": "কোনো skew না লিখলেও SystemVerilog stratified event scheduling model ব্যবহার করে race-free default আচরণ নিশ্চিত করে।",
+      "bullets": [
+        "**Inputs (default `#1step`)**: **Preponed** region-এ sample হয়—অর্থাৎ clock edge-এর ঠিক আগের স্থির (previous cycle) value-টি পায়।",
+        "**Outputs (no skew বা explicit `#0`)**: একই time step-এর **Re-NBA** region-এ drive হয়। এটি design-এর সব non-blocking assignment (`NBA`) শেষ হওয়ার পর চলে, তাই একে আক্ষরিক \"zero delay\" না বলে নিশ্চিত scheduling order point ধরা উচিত।"
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Practice Calculation: Output Drive Time",
+        "content": "Clock period 20ns এবং `posedge` যদি 100ns-এ ঘটে, আর interface-এ `output #3ns req` থাকে, তবে `vif.cb.req <= 1` execute হলে `req` আসলে **103ns**-এ (`100ns + 3ns`) drive হবে।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Clocking Block Access & Default Timing Rules",
+    "headers": ["Aspect", "With Clocking Block (`vif.cb.*`)", "Direct Access (`vif.*`)"],
+    "rows": [
+      ["Input Sampling", "Applies input skew (default `#1step`, Preponed region)", "Immediate read; risks racing with active DUT updates"],
+      ["Output Driving", "Applies output skew (default `#0`, Re-NBA region)", "Immediate write; no guaranteed skew relative to clock"],
+      ["Wait Event", "`@(vif.cb)` decouples TB from raw clock edge", "Must reference `@(posedge clk)` directly"],
+      ["Direction Meaning", "TB viewpoint (`input` = read, `output` = drive)", "Depends on signal/modport connection"]
+    ]
+  },
+  "commonMistakes": [
+    "**Signal direction উল্টো করে লেখা**: DUT যে signal drive করে (যেমন `gnt`), তা clocking block-এ `input`—`output` নয়। Direction সবসময় testbench-এর দৃষ্টিকোণ থেকে লিখতে হবে।",
+    "**Clocking block bypass করে সরাসরি `vif.req` / `vif.gnt` access করা**: Syntax ঠিক থাকলেও এতে clocking block-এর সব timing guarantee হারিয়ে যায় এবং race condition ফিরে আসে।",
+    "**`#1step` মানে current cycle-এর নতুন value ভাবা**: `#1step` Preponed region-এ sample করে—অর্থাৎ এই edge-এ কোনো কিছু বদলানোর আগে আগের time step-এর stable value নেয়।"
+  ],
+  "interviewNotes": [
+    "Clocking block-এর default input skew `#1step` (Preponed region) এবং default output skew `#0` (Re-NBA region)—উভয়ই SystemVerilog stratified event scheduler-এ race condition এড়ানোর জন্য তৈরি।",
+    "`default clocking` keyword দিয়ে কোনো scope-এর default clocking block নির্ধারণ করা হয় (cycle-delay operator-এর জন্য)।",
+    "Clocking block-এ `input data, valid, ready = top.dut.ready;` syntax দিয়ে deep hierarchical signal alias করা যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying a synchronous request-grant handshake block where the DUT samples a request and updates its grant on the positive clock edge. You need an interface `req_gnt_if` with a race-free clocking block so future class-based drivers and monitors never race with RTL updates.",
+    "tasks": [
+      "Declare the clocking block inside the interface with correct testbench-viewpoint directions, default input/output skews, one per-signal skew override targeting the opposite clock edge, and one hierarchical signal alias.",
+      "Mark a default clocking block for the scope and explain when the `default` modifier is useful.",
+      "Write testbench stimulus that synchronizes with the clocking block event and drives/samples strictly through the clocking block handle—explaining why waiting an extra clock cycle is needed to observe a registered response.",
+      "State the exact simulation scheduling regions used when input and output skews are omitted, and explain why bypassing the clocking block handle breaks timing safety."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Clocking Blocks Part 1",
+      "url": "https://chipverify.com/systemverilog/systemverilog-clocking-blocks",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

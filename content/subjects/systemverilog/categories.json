@@ -58,5 +58,23 @@
     "name": "Assertions",
     "description": "Immediate and concurrent assertions, sequences, temporal delays, repetition, implication, local variables, sampled value functions, and assert/assume/cover.",
     "order": 10
+  },
+  {
+    "id": "interfaces-modports",
+    "name": "Interfaces & Modports",
+    "description": "Interfaces, signal bundles, implicit port connections, modports, clocking blocks, interface arrays/parameters, type parameters, and virtual interfaces.",
+    "order": 11
+  },
+  {
+    "id": "threads-processes",
+    "name": "Threads & Processes",
+    "description": "Concurrent processes, fork-join/join_any/join_none, wait fork, disable/disable fork, and fine-grain process class control.",
+    "order": 12
+  },
+  {
+    "id": "interprocess-communication",
+    "name": "Interprocess Communication",
+    "description": "Synchronizing and passing transactions across threads using events, semaphores, and mailboxes.",
+    "order": 13
   }
 ]

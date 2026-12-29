@@ -1,0 +1,138 @@
+{
+  "id": "systemverilog-implicit-port-connections",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Implicit Port Connections",
+  "summary": "Module port-এর নাম আর local signal-এর নাম একই হলে বারবার `.port(port)` না লিখে SystemVerilog-এর দুটি shorthand—`.name` এবং `.*`—ব্যবহার করা যায়। তবে matching signal না পাওয়া গেলে এবং port-এ default মান থাকলে এই দুটির আচরণ সম্পূর্ণ ভিন্ন।",
+  "difficulty": "basic",
+  "tags": ["implicit-ports", "dot-star", "dot-name", "instantiation", "rtl", "synthesis"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "`.port_name` হলো `.port_name(port_name)`-এর shorthand—একই নামের এবং equivalent data type-এর local signal থাকতেই হবে, নাহলে elaboration error।",
+    "`.name` বা `.port_name` কখনোই default value fallback ব্যবহার করে না—signal না পেলে সরাসরি error দেয়।",
+    "`.*` একই instantiation-এ সর্বোচ্চ **একবার** বসতে পারে এবং বাকি সব unmatched port-কে নাম ও type মিলিয়ে connect করে।",
+    "`.*` কোনো port-এর matching signal না পেলে error দেয় না—default value থাকলে সেটি ব্যবহার করে, না থাকলে port-টি unconnected রেখে দেয়।",
+    "`.zero` (implicit connect) এবং `.zero()` (explicitly unconnected)—এই দুটির অর্থ সম্পূর্ণ আলাদা।",
+    "SystemVerilog case-sensitive; `.name` বা `.*` কোনোটিই width mismatch বা কাছাকাছি কিন্তু ভিন্ন নাম adjust করতে পারে না—তখন explicit connection লাগে।"
+  ],
+  "usage": "RTL design-এ wrapper module-এর ভেতরে এবং verification-এ testbench থেকে DUT instantiate করার সময় boilerplate কমাতে `.*` ব্যাপকভাবে ব্যবহৃত হয়, আর ব্যতিক্রম port-গুলো পাশে explicitভাবে লিখে দেওয়া হয়।",
+  "sections": [
+    {
+      "heading": "Why Port Connections Get Repetitive",
+      "summary": "RTL ও testbench-এ সাধারণত local signal-এর নাম DUT port-এর নাম অনুযায়ী রাখা হয়। ফলে explicit instantiation-এ একই identifier দুবার করে লিখতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Traditional explicit port connection boilerplate",
+          "language": "systemverilog",
+          "code": "module alu (\n  output [7:0] alu_out,\n  output       zero,\n  input  [7:0] ain,\n  input  [7:0] bin,\n  input  [2:0] opcode\n);\n  // ...\nendmodule\n\nmodule top;\n  wire [7:0] alu_out, ain, bin;\n  wire       zero;\n  wire [2:0] opcode;\n\n  alu alu_inst (\n    .alu_out (alu_out),\n    .zero    (zero),\n    .ain     (ain),\n    .bin     (bin),\n    .opcode  (opcode)\n  );\nendmodule",
+          "explanation": "প্রতিটি port ও local wire-এর নাম এক হওয়ায় `.alu_out(alu_out)` ধরনের পুনরাবৃত্তি তৈরি হয়েছে, যা বড় design-এ দ্রুত দীর্ঘ হয়ে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "The .name Shorthand",
+      "summary": "`.port_name` একক একটি port-কে একই নামের ও equivalent type-এর local signal-এর সাথে connect করে। Signal না মিললে এটি চুপচাপ unconnected থাকে না বা default value নেয় না—সরাসরি elaboration error দেয়।",
+      "codeExamples": [
+        {
+          "title": "Implicit named connection using .name",
+          "language": "systemverilog",
+          "code": "alu alu_inst (\n  .alu_out,   // same as .alu_out(alu_out)\n  .zero,      // same as .zero(zero)\n  .ain,       // same as .ain(ain)\n  .bin,       // same as .bin(bin)\n  .opcode     // same as .opcode(opcode)\n);",
+          "explanation": "প্রতিটি line একই নামের ও equivalent type-এর local signal-এ সংযুক্ত হয়। ইচ্ছাকৃতভাবে কোনো port unconnected রাখতে চাইলে খালি parenthesis দিয়ে `.zero()` লিখতে হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "The .* Wildcard",
+      "summary": "`.*` একবারে বাকি সব port-কে একই নাম ও type-এর local signal-এ connect করে। এটি একটি instantiation-এ সর্বোচ্চ একবার ব্যবহার করা যায় এবং explicit connection-এর সাথে মেশানো যায়।",
+      "codeExamples": [
+        {
+          "title": "Connecting all matching ports with .*",
+          "language": "systemverilog",
+          "code": "alu alu_inst (.*);   // connects alu_out, zero, ain, bin and opcode automatically",
+          "explanation": "সবগুলো port-এর নাম ও type local signal-এর সাথে মিলে যাওয়ায় এক লাইনেই পুরো `alu_inst` সংযুক্ত হয়ে গেছে।"
+        },
+        {
+          "title": "Mixing .* with explicit exceptions",
+          "language": "systemverilog",
+          "code": "alu alu_inst (\n  .zero  (),          // leave this one unconnected\n  .ain   (ain_reg),   // connect to a differently named signal\n  .*                  // everything else (alu_out, bin, opcode) connects by name\n);",
+          "explanation": "`zero` ইচ্ছাকৃতভাবে unconnected রাখা হয়েছে (`.zero()`), `ain` ভিন্ন নামের `ain_reg`-এ যুক্ত হয়েছে, আর বাকি সব (`alu_out`, `bin`, `opcode`) `.*` দিয়ে স্বয়ংক্রিয়ভাবে যুক্ত হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": ".name vs .* — The Default-Value Difference",
+      "summary": "Matching signal না থাকলে এবং port-এর default মান থাকলে `.name` error দেয় কিন্তু `.*` default মানটি ব্যবহার করে। কারণ `.name` নির্দিষ্ট port-এর জন্য ইচ্ছাকৃত connection বোঝায়, আর `.*` catch-all shortcut।",
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Missing Local Signal with Default Value",
+        "content": "একটি module-এ `input logic rst_n = 1'b1` আছে কিন্তু instantiating scope-এ `rst_n` নেই। তখন `.rst_n` লিখলে **elaboration error** হবে (default ignore হয়), কিন্তু `.*` লিখলে **default value `1'b1`** ব্যবহৃত হবে।"
+      }
+    },
+    {
+      "heading": "Design vs Verification Usage & Synthesis",
+      "summary": "RTL wrapper-এ ও verification testbench-এ `.*` সবচেয়ে বেশি ব্যবহৃত হয়—যেমন fault injection wire-এর মতো ব্যতিক্রম explicitভাবে রেখে বাকি সব `dut (.*);`। Elaboration-এর সময়ই এটি resolve হয়ে যায় বলে synthesis hardware-এ কোনো পার্থক্য হয় না।",
+      "codeExamples": [
+        {
+          "title": "Implicit .* instantiation for synthesis comparison",
+          "language": "systemverilog",
+          "code": "module add8 (input logic [7:0] a, b, output logic [8:0] y);\n  assign y = a + b;\nendmodule\n\nmodule top (input logic [7:0] a, b, output logic [8:0] y);\n  add8 u_add (.*);\nendmodule",
+          "explanation": "Yosys (SkyWater 130 nm high-density library) দিয়ে synthesize করলে এই version ও explicit version—দুটোতেই ঠিক একই **25 cells** তৈরি হয়।"
+        },
+        {
+          "title": "Equivalent explicit instantiation",
+          "language": "systemverilog",
+          "code": "module top (input logic [7:0] a, b, output logic [8:0] y);\n  add8 u_add (.a(a), .b(b), .y(y));\nendmodule",
+          "explanation": "Implicit shorthand শুধু লেখার পরিমাণ কমায়; hardware হুবহু অভিন্ন থাকে। তবে অসাবধানতায় ভুল বা unconnected signal রয়ে যাওয়ার ঝুঁকি বাড়ে।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Spotting an Unconnected Output Port",
+      "summary": "`fifo`-র ports `clk`, `rst_n`, `wr_en`, `full` হলে এবং local scope-এ `full` না থাকলে `fifo fifo_inst (.*);` কোনো error দেয় না—`full` output port-টি চুপচাপ unconnected (`.full()`-এর মতো) থেকে যায়, যা lint check দিয়ে ধরা গুরুত্বপূর্ণ।",
+      "bullets": [
+        "Output port-এ সাধারণত input-এর মতো default value থাকে না।",
+        "`.*` unmatched port-এ error না দেওয়ায় design elaborate হয়ে যায়, কিন্তু `full` পড়ার logic floating signal পায়।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": ".name vs .* Behavior Comparison",
+    "headers": ["Case", ".name", ".*"],
+    "rows": [
+      ["Matching signal found", "Connects it", "Connects it"],
+      ["No matching signal, port has default value", "Error — default value is ignored", "Default value is used"],
+      ["No matching signal, no default value", "Error", "Port is left unconnected"],
+      ["Appears more than once per instantiation", "Allowed (one per port)", "Illegal"]
+    ]
+  },
+  "commonMistakes": [
+    "**`.port` এবং `.port()` গুলিয়ে ফেলা**: `.rst_n` implicitভাবে connect করে, আর `.rst_n()` ইচ্ছাকৃতভাবে port unconnected রাখে—অভ্যাসবশত parenthesis বসালে অর্থ উল্টে যায়।",
+    "**কাছাকাছি কিন্তু ভিন্ন নাম/case-এ `.*` ব্যবহার করা**: `aluOut` আর port `alu_out` এক নয়; SystemVerilog case-sensitive বলে সেটি silently unmatched থেকে যায়।",
+    "**`.*` বা `.name` দিয়ে width slice আশা করা**: `.dataout(dataout[7:0])`-এর মতো width adapt এগুলো করতে পারে না; equivalent type না হলে explicit connection বাধ্যতামূলক।"
+  ],
+  "interviewNotes": [
+    "`.rst_n` এবং `.*`-এর মধ্যে default value নিয়ে মূল পার্থক্য কী? — Matching signal না থাকলে `.rst_n` error দেয় (default ignore করে), আর `.*` port-এর default value ব্যবহার করে।",
+    "একই instantiation-এ `.*` কয়বার লেখা যায়? — সর্বোচ্চ একবার।",
+    "Unmatched output port থাকলে `.*` কি compile/elaboration error দেয়? — না, এটি চুপচাপ unconnected রেখে দেয়; তাই lint check জরুরি।",
+    "Implicit port connection কি synthesis-এর gate count বদলায়? — না, elaboration-এ resolve হয়ে যাওয়ায় hardware হুবহু এক থাকে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are integrating a thin RTL wrapper and testbench harness around an arithmetic/FIFO core (`alu` or `fifo` style module with matching clock, reset, data, status, and default-valued control ports) where most local signals share exact names with the DUT ports, while a few signals need special handling or fault injection.",
+    "tasks": [
+      "Instantiate the core once using individual implicit named connections and once using the wildcard shortcut mixed with explicit overrides (including one signal mapped to a renamed local net and one port intentionally left unconnected).",
+      "Test what happens when a local signal is missing for a port that defines a default value versus an output port that has no default value, comparing both implicit styles.",
+      "Verify the failure modes caused by case-sensitivity mismatches, bus-width differences requiring slicing, repeating the wildcard twice in one instantiation, or accidentally adding empty parentheses.",
+      "Explain why a lint check matters after using wildcard connections and confirm whether implicit connections affect synthesized hardware."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Implicit Port Connections",
+      "url": "https://chipverify.com/systemverilog/systemverilog-implicit-port-connections",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

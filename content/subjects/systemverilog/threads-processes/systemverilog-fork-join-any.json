@@ -1,0 +1,110 @@
+{
+  "id": "systemverilog-fork-join-any",
+  "subjectId": "systemverilog",
+  "categoryId": "threads-processes",
+  "title": "SystemVerilog fork join_any",
+  "summary": "Plain `fork...join`-এ একটি thread যদি কখনো শেষ না হয়, তবে simulation hang হয়ে যায়। `fork...join_any` এই সমস্যা এড়ায়—**যেকোনো একটি forked thread শেষ হওয়ার সাথে সাথেই** parent thread resume করে, আর বাকি thread-গুলো background-এ চলতে থাকে।",
+  "difficulty": "intermediate",
+  "tags": ["fork", "join_any", "timeout", "threads", "nested fork", "concurrency"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "সব forked thread-এর মধ্যে **fastest (প্রথম) thread** শেষ হলেই parent thread resume করে।",
+    "বাকি অসম্পূর্ণ thread-গুলো স্বয়ংক্রিয়ভাবে থামে না—সেগুলো স্বাধীনভাবে background-এ চলতে থাকে।",
+    "একটি nested `fork...join_any` block তখনই \"done\" হিসেবে গণ্য হয় যখন তার নিজের যেকোনো একটি child শেষ হয়; তবে তার বাকি child-গুলো তখনও চলতে থাকে।",
+    "Losing/leftover thread বন্ধ করতে হলে `join_any`-এর পরে explicitly **`disable fork`** ব্যবহার করতে হয়।"
+  ],
+  "usage": "Testbench-এ **timeout watchdog** তৈরির standard পদ্ধতি হলো `fork...join_any`—একটি thread-এ event-এর জন্য `wait` এবং আরেকটিতে fixed `#delay` race করানো, যাতে event না এলেও simulation চিরতরে আটকে না থাকে।",
+  "sections": [
+    {
+      "heading": "Syntax & Basic fork...join_any",
+      "summary": "`fork...join_any` একাধিক thread একসাথে চালু করে এবং প্রথম যেকোনো একটি শেষ হলেই পরের statement-এ চলে যায়।",
+      "codeExamples": [
+        {
+          "title": "Basic fork...join_any syntax",
+          "language": "systemverilog",
+          "code": "fork\n\t// Thread 1\n\t// Thread 2\n\t// ...\n\t// Thread N\njoin_any",
+          "explanation": "N-টি thread একসাথে শুরু হয়; যেকোনো ১টি শেষ হলেই parent resume করে।"
+        },
+        {
+          "title": "Three parallel threads with join_any",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n\t\tfork\n          print (20, \"Thread1_0\");\n          print (30, \"Thread1_1\");\n          print (10, \"Thread2\");  \n        join_any\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n\tend\n  \n  // Note that this task needs to be automatic\n  task automatic print (int _time, string t_name);\n    #(_time) $display (\"[%0t] %s\", $time, t_name);\n  endtask\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[10] Thread2\n[10] Main Thread: Fork join has finished\n[20] Thread1_0\n[30] Thread1_1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`Thread2` সবার আগে `10ns`-এ শেষ হওয়ায় main thread ঠিক `10ns`-এ resume করে। তবে `Thread1_0` (`20ns`) ও `Thread1_1` (`30ns`) বন্ধ হয় না—সেগুলো background-এ থেকে নিজ নিজ সময়ে print করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`Thread2`-এর delay `#10`-এর বদলে `#25` করলে main thread কখন resume করবে? — **`20ns`**-এ, কারণ নতুন delays (`20`, `30`, `25`) এর মধ্যে `Thread1_0` (`20ns`) সবচেয়ে দ্রুত।"
+      }
+    },
+    {
+      "heading": "Nested fork...join_any",
+      "summary": "Outer fork-এর কাছে একটি nested `fork...join_any` একটি single unit; inner block-এর যেকোনো একটি thread শেষ হলেই inner block \"done\" ধরা হয়।",
+      "codeExamples": [
+        {
+          "title": "Nested fork...join_any example",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n\t\tfork\n\t\t\tfork\n              print (20, \"Thread1_0\");\n              print (30, \"Thread1_1\");\n            join_any\n          print (10, \"Thread2\");  \n        join_any\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n\tend\n  \n  // Note that this task has to be automatic\n  task automatic print (int _time, string t_name);\n    #(_time) $display (\"[%0t] %s\", $time, t_name);\n  endtask\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[10] Thread2\n[10] Main Thread: Fork join has finished\n[20] Thread1_0\n[30] Thread1_1\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "Inner pair-এর মধ্যে `Thread1_0` আগে শেষ হওয়ায় inner block `20ns`-এ \"done\" হয়। Outer `join_any` তখন `20ns` এবং `Thread2`-এর `10ns` তুলনা করে `10ns`-এ resume করে। Inner-এর বাকি `Thread1_1` (`30ns`) কিন্তু বন্ধ না হয়ে background-এ চলতেই থাকে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Nested উদাহরণে `Thread2`-এর delay `#10`-এর বদলে `#25` হলে main thread কখন resume করবে? — **`20ns`**-এ, কারণ inner block `20ns`-এ done হয় যা `Thread2`-এর `25ns`-এর চেয়ে আগে।"
+      }
+    },
+    {
+      "heading": "Timeout Pattern",
+      "summary": "Event wait ও fixed delay-কে `fork...join_any`-তে race করালে যেকোনো একটি আগে শেষ হলে simulation আটকে না থেকে এগিয়ে যায়।",
+      "codeExamples": [
+        {
+          "title": "Event vs timeout race using join_any",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit done;\n\n  initial begin\n    fork\n      begin\n        wait (done);\n        $display (\"[%0t] Event occurred\", $time);\n      end\n      begin\n        #100;\n        $display (\"[%0t] Timed out\", $time);\n      end\n    join_any\n  end\nendmodule",
+          "explanation": "`done` `100ns`-এর আগে high হলে প্রথম branch জিতে `Event occurred` প্রিন্ট করে ও parent resume করে। তা না হলে `100ns`-এ দ্বিতীয় branch শেষ হয়ে `Timed out` প্রিন্ট করে—কোনো অবস্থাতেই simulation অনির্দিষ্টকাল hang হয় না। তবে losing branch থামাতে চাইলে পরে `disable fork;` দিতে হবে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "fork...join vs fork...join_any",
+    "headers": ["Aspect", "`fork...join`", "`fork...join_any`"],
+    "rows": [
+      ["When parent resumes", "সব thread শেষ হলে (slowest)", "যেকোনো ১টি thread শেষ হলে (fastest)"],
+      ["Risk if one thread runs forever", "Simulation hang হয়ে যায়", "অন্য thread শেষ হলেই parent এগিয়ে যায়"],
+      ["Remaining threads after resume", "কোনোটিই বাকি থাকে না", "Background-এ চলতেই থাকে (auto-kill হয় না)"]
+    ]
+  },
+  "commonMistakes": [
+    "**`join_any` সব thread-এর অপেক্ষা করে ভাবা**: এটি কেবল প্রথম (fastest) thread শেষ হওয়া পর্যন্ত অপেক্ষা করে; বাকি কাজ চলমান রেখেই পরের code চলে যায়।",
+    "**বাকি thread-গুলো নিজেই বন্ধ হয়ে যাবে ধরে নেওয়া**: `join_any` থেকে বের হলেও অসম্পূর্ণ thread-গুলো background-এ চালু থাকে; বন্ধ করতে হলে explicitly `disable fork` কল করতে হয়।",
+    "**Nested `join_any` \"done\" হলে তার বাকি child-ও বন্ধ হয় ভাবা**: \"Done\" মানে কেবল outer fork আর তার জন্য অপেক্ষা করবে না—ভেতরের চলমান thread তখনও execute হতে থাকে।"
+  ],
+  "interviewNotes": [
+    "কখন `fork...join`-এর বদলে `fork...join_any` ব্যবহার করা হয়? — Timeout watchdog বা এমন ক্ষেত্রে যেখানে যেকোনো একটি event/branch শেষ হলেই এগোতে হয়।",
+    "`fork...join_any` শেষ হওয়ার পর বাকি thread-গুলোর কী হয়? — সেগুলো background-এ চলতেই থাকে, যতক্ষণ না সেগুলো শেষ হয় বা `disable fork` দিয়ে kill করা হয়।",
+    "Nested `fork...join_any`-এর finish time কীভাবে হিসাব হয়? — Inner block-এর নিজস্ব **fastest** thread-এর finish time-ই outer fork-এর কাছে ওই block-এর finish time।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A memory controller testbench waits for a handshake acknowledgement (`ack`) that might never assert during fault-injection tests. You need a non-hanging wait mechanism where a parent transaction monitor proceeds as soon as either a valid response group completes or a watchdog limit expires.",
+    "tasks": [
+      "Build a race between an event-driven response path (including a nested pair of competing sub-checks) and a fixed-delay watchdog so the simulation never stalls indefinitely.",
+      "Demonstrate what happens to the losing branches—both top-level and inside the nested race—immediately after the parent thread resumes.",
+      "Show how the parent's resume time shifts when the outer response delay crosses above versus below the inner nested block's earliest completion time."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog fork join_any",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fork-join-any",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

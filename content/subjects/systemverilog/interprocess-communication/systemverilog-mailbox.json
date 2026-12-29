@@ -1,0 +1,162 @@
+{
+  "id": "systemverilog-mailbox",
+  "subjectId": "systemverilog",
+  "categoryId": "interprocess-communication",
+  "title": "SystemVerilog Mailbox",
+  "summary": "`mailbox` হলো একটি built-in class যা process-গুলোর মধ্যে **FIFO order**-এ data আদান-প্রদান করে। এটি **bounded** (নির্দিষ্ট size, full হলে `put()` block হয়) বা **unbounded** (limit নেই) এবং **generic** (যেকোনো type) বা **parameterized** (নির্দিষ্ট একটি type) হতে পারে।",
+  "difficulty": "intermediate",
+  "tags": ["mailbox", "bounded", "unbounded", "parameterized", "put", "get", "peek", "try_put", "try_get", "try_peek", "backpressure"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Plain queue-তে সামনে/পিছনে push/pop ও direct indexing করা যায়; কিন্তু `mailbox` ভেতরে semaphore ব্যবহার করে atomic control দেয় এবং কেবল **FIFO order**-এ access দেয়।",
+    "`new(bound)`-এ `bound > 0` হলে mailbox **bounded** (full হলে `put()` block করে backpressure দেয়); `bound = 0` বা argument ছাড়া `new()` হলে **unbounded**।",
+    "`put()`, `get()`, `peek()` হলো blocking **`task`**; আর `try_put()`, `try_get()`, `try_peek()`, `num()` হলো non-blocking **`function`**।",
+    "`peek()` ও `try_peek()` সামনে থাকা item copy করে নেয় কিন্তু queue থেকে সরায় না।",
+    "Generic mailbox-এ type mismatch **run-time**-এ ধরা পড়ে; `mailbox #(type)` (parameterized) ব্যবহার করলে mismatch **compile-time**-এই ধরা পড়ে (`TYCMPAT`)।"
+  ],
+  "usage": "Testbench-এ generator থেকে driver-এ transaction পাঠাতে mailbox ব্যবহৃত হয়। বিশেষত slower consumer-এর জন্য faster producer-কে throttle (backpressure/flow control) করতে **bounded mailbox** ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Mailbox vs Queue",
+      "summary": "আচরণে queue-এর মতো হলেও mailbox হলো একটি synchronization-safe built-in class।",
+      "table": {
+        "headers": ["Feature", "Plain Queue", "Mailbox"],
+        "rows": [
+          ["Access order", "Front/back push & pop, direct indexing", "Strict FIFO order only (no indexing)"],
+          ["Concurrency safety", "Not atomic by itself", "Built-in class using internal semaphores for atomic push/pop"],
+          ["Blocking / Flow control", "Never blocks", "Can block on empty (`get`/`peek`) or full when bounded (`put`)"]
+        ]
+      }
+    },
+    {
+      "heading": "Bounded Generic Mailbox Example (Flow Control)",
+      "summary": "`new(2)` দিয়ে তৈরি bounded mailbox সর্বোচ্চ ২টি item ধরে। Fast producer (1 item/ns) এবং slow consumer (1 item/2ns) একসাথে চললে mailbox পূর্ণ হওয়ার সাথে সাথে producer block হয়ে consumer-এর গতিতে throttle হয়।",
+      "codeExamples": [
+        {
+          "title": "Bounded mailbox with bound = 2 throttling a fast producer",
+          "language": "systemverilog",
+          "code": "module tb;\n\t// Create a new mailbox that can hold utmost 2 items\n  \tmailbox \tmbx = new(2);\n  \n  \t// Block1: This block keeps putting items into the mailbox\n  \t// The rate of items being put into the mailbox is 1 every ns\n  \tinitial begin\n\t\tfor (int i=0; i < 5; i++) begin\n        \t#1 mbx.put (i);\n        \t$display (\"[%0t] Thread0: Put item #%0d, size=%0d\", $time, i, mbx.num());\n      \tend\n    end\n  \n  \t// Block2: This block keeps getting items from the mailbox\n  \t// The rate of items received from the mailbox is 1 item every 2ns\n\tinitial begin\n\t\tforever begin\n\t\t\tint idx;\n\t\t\t#2 mbx.get (idx);\n          \t$display (\"[%0t] Thread1: Got item #%0d, size=%0d\", $time, idx, mbx.num());\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\n[1] Thread0: Put item #0, size=1\n[2] Thread1:   Got item #0, size=0\n[2] Thread0: Put item #1, size=1\n[3] Thread0: Put item #2, size=2\n[4] Thread1:   Got item #1, size=1\n[4] Thread0: Put item #3, size=2\n[6] Thread1:   Got item #2, size=1\n[6] Thread0: Put item #4, size=2\n[8] Thread1:   Got item #3, size=1\n[10] Thread1:   Got item #4, size=0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "4ns-এ mailbox পূর্ণ (size 2) থাকে, তাই 5ns-এ producer-এর ৫ম `put()` block হয়ে যায় এবং 6ns-এ consumer-এর `get()` একটি slot খালি করার পরই সম্পন্ন হয়। 2, 4, 6ns-এর মতো shared timestamp-এ একই delta cycle-এ race থাকে বলে `num()` কেবল সেই মুহূর্তের snapshot দেখায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Checks (Bound = 3 and Bound = 1)",
+        "content": "**`new(3)` হলে?** এই rate-এ mailbox কখনোই পূর্ণ হবে না, তাই ৫ম `put()` block না হয়েই 5ns-এ শেষ হবে। **`new(1)` হলে ২য় `put()` (item 1) কখন সম্পন্ন হবে?** **2ns-এ**—কারণ 1ns-এ item 0 ঢুকে mailbox full হয়, আর 2ns-এ consumer-এর `get()` item 0 তুলে slot খালি করে দিলে একই timestamp-এ ২য় `put()`-টি সম্পন্ন হয়।"
+      }
+    },
+    {
+      "heading": "try_put(): Checking for Room Without Blocking",
+      "summary": "Bounded mailbox full থাকলে wait না করে সাথে সাথেই failure জানতে এবং অন্য কাজ করতে চাইলে `try_put()` ব্যবহৃত হয়।",
+      "codeExamples": [
+        {
+          "title": "Non-blocking put on a bound-1 mailbox",
+          "language": "systemverilog",
+          "code": "module tb;\n  mailbox mbx = new (1);   // bound = 1, room for only one item\n\n  initial begin\n    mbx.put (10);\n    $display (\"[%0t] Put item 10, size=%0d\", $time, mbx.num());\n\n    // The mailbox is already full - try_put() fails instead of blocking\n    if (mbx.try_put (20))\n      $display (\"[%0t] try_put(20) succeeded\", $time);\n    else\n      $display (\"[%0t] try_put(20) failed - mailbox is full, moving on instead of blocking\", $time);\n\n    #5 begin\n      int x;\n      mbx.get (x);\n      $display (\"[%0t] Got item %0d, size=%0d\", $time, x, mbx.num());\n    end\n\n    // Now that item 10 has been removed, there's room again\n    if (mbx.try_put (20))\n      $display (\"[%0t] try_put(20) succeeded now that there's room\", $time);\n  end\nendmodule",
+          "explanation": "0ns-এ mailbox পূর্ণ থাকায় `try_put(20)` block না করে `0` return করে। 5ns-এ `get(x)` slot খালি করলে পরের `try_put(20)` অবিলম্বে সফল হয়। এখানে `mbx.put(20)` ব্যবহার করলে এটি 0ns-এ block হয়ে 5ns পর্যন্ত আটকে থাকত।"
+        }
+      ]
+    },
+    {
+      "heading": "Mailbox Methods",
+      "summary": "Mailbox-এ blocking (`put`, `get`, `peek`), non-blocking (`try_put`, `try_get`, `try_peek`), এবং utility (`new`, `num`) মোট ৮টি built-in method আছে।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`function new (int bound = 0);`", "Returns a mailbox handle; `bound > 0` sets the maximum queue size (`0` means unbounded)"],
+          ["`function int num ();`", "Returns the number of messages currently in the mailbox"],
+          ["`task put (singular message);`", "Blocking method that stores a message in FIFO order"],
+          ["`function int try_put (singular message);`", "Non-blocking version of `put()`; returns a positive integer on success, `0` if the mailbox is full"],
+          ["`task get (ref singular message);`", "Blocking method that retrieves one message, blocking the process if the mailbox is empty"],
+          ["`function int try_get (ref singular message);`", "Non-blocking version of `get()`; returns `0` if the mailbox is empty"],
+          ["`task peek (ref singular message);`", "Copies one message without removing it from the queue"],
+          ["`function int try_peek (ref singular message);`", "Non-blocking version of `peek()`"]
+        ]
+      }
+    },
+    {
+      "heading": "peek() and try_peek(): Looking Without Removing",
+      "summary": "`peek()` সামনে থাকা item-টি variable-এ copy করে কিন্তু mailbox থেকে remove করে না; খালি থাকলে `try_peek()` block না করে `0` return করে।",
+      "codeExamples": [
+        {
+          "title": "Inspecting without removing using peek() and try_peek()",
+          "language": "systemverilog",
+          "code": "module tb;\n  mailbox mbx = new ();\n\n  initial begin\n    int peeked, gotten;\n\n    mbx.put (42);\n    $display (\"[%0t] Put item 42, size=%0d\", $time, mbx.num());\n\n    // Look at the item without removing it\n    mbx.peek (peeked);\n    $display (\"[%0t] Peeked item %0d, size=%0d\", $time, peeked, mbx.num());\n\n    // Now actually remove it\n    mbx.get (gotten);\n    $display (\"[%0t] Got item %0d, size=%0d\", $time, gotten, mbx.num());\n\n    // Mailbox is empty now - try_peek() fails instead of blocking\n    if (mbx.try_peek (peeked))\n      $display (\"[%0t] try_peek succeeded\", $time);\n    else\n      $display (\"[%0t] try_peek found the mailbox empty\", $time);\n  end\nendmodule",
+          "explanation": "`peek(peeked)` করার পরও `num()` `1` থাকে কারণ `42` তখনো mailbox-এ রয়ে গেছে। কেবল `get(gotten)` কল করার পর size `0` হয়, এবং খালি mailbox-এ `try_peek()` সাথে সাথেই failure return করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Parameterized Mailboxes & Type Safety",
+      "summary": "Typeless (generic) mailbox-এ যেকোনো type পাঠানো যায়, ফলে ভুল type unpack করার চেষ্টা কেবল **run-time**-এ ধরা পড়ে। `mailbox #(type)` ব্যবহার করলে এই ভুল **compile-time**-এই ধরা পড়ে।",
+      "codeExamples": [
+        {
+          "title": "Run-time type mismatch in a generic mailbox",
+          "language": "systemverilog",
+          "code": "module tb;\n  mailbox mbx = new ();   // generic - accepts any type\n\n  initial begin\n    string s = \"hello\";\n    int    received;\n\n    mbx.put (s);            // put a string in\n    mbx.get (received);     // try to get it out as an int\n    $display (\"[%0t] Received = %0d\", $time, received);\n  end\nendmodule",
+          "explanation": "এটি কোনো অভিযোগ ছাড়াই compile হয়, কারণ generic mailbox type চেক করে না। কিন্তু simulation চলাকালীন `string`-কে `int`-এ unpack করতে গিয়ে run-time error হয়।"
+        },
+        {
+          "title": "Parameterized string mailbox with typedef connecting two components",
+          "language": "systemverilog",
+          "code": "// Create alias for parameterized \"string\" type mailbox\ntypedef mailbox #(string) s_mbox;\n\n// Define a component to send messages\nclass comp1;\n\n  \t// Create a mailbox handle to put items\n  \ts_mbox \tnames;\n  \n\t// Define a task to put items into the mailbox\n\ttask send ();\n\t\tfor (int i = 0; i < 3; i++) begin\n\t\t\tstring s = $sformatf (\"name_%0d\", i);\n          #1 $display (\"[%0t] Comp1: Put %s\", $time, s);\n\t\t\tnames.put(s);  \n\t\tend\n\tendtask\nendclass\n\n// Define a second component to receive messages\nclass comp2;\n  \n\t// Create a mailbox handle to receive items\n\ts_mbox \tlist;\n  \n  \n  \t// Create a loop that continuously gets an item from\n  \t// the mailbox\n\ttask receive ();\n\t\tforever begin\n\t\t\tstring s;\n\t\t\tlist.get(s);\n          \t$display (\"[%0t]    Comp2: Got %s\", $time, s);\n\t\tend\n\tendtask\nendclass\n\n// Connect both mailbox handles at a higher level\nmodule tb;\n  \t// Declare a global mailbox and create both components\n  \ts_mbox \tm_mbx    = new();\n  \tcomp1 \tm_comp1  = new();\n  \tcomp2 \tm_comp2  = new();\n  \n  \tinitial begin\n      // Assign both mailbox handles in components with the\n      // global mailbox\n      m_comp1.names = m_mbx;\n      m_comp2.list = m_mbx;\n  \n      // Start both components, where comp1 keeps sending\n      // and comp2 keeps receiving\n      fork\n      \tm_comp1.send();\n        m_comp2.receive();\n      join\n    end\nendmodule",
+          "output": "ncsim> run\n[1] Comp1: Put name_0\n[1]    Comp2: Got name_0\n[2] Comp1: Put name_1\n[2]    Comp2: Got name_1\n[3] Comp1: Put name_2\n[3]    Comp2: Got name_2\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`typedef mailbox #(string) s_mbox;` দিয়ে string-specific mailbox তৈরি করা হয়েছে। `m_mbx` unbounded হওয়ায় প্রতিটি `put()` সাথে সাথেই সফল হয় এবং অপেক্ষমাণ `comp2` একই time step-এ data পেয়ে যায়। মনে রাখুন: `m_comp1.names` এবং `m_comp2.list` কোনো copy নয়—একই `m_mbx` object-এর handle।"
+        },
+        {
+          "title": "Compile-time error when connecting mismatched parameterized mailboxes",
+          "language": "systemverilog",
+          "code": "class comp2;\n\tmailbox #(byte) \tlist;\n\n\t...\nendclass\n\nmodule tb;\n\ts_mbox \tm_mbx;\n\t...\n\n\tinitial begin\n\t\tm_comp1.names = m_mbx;\n\t\tm_comp2.list  = m_mbx;\n\tend\nendmodule",
+          "output": " m_comp2.list = m_mbx;\n                         |\nncvlog: *E,TYCMPAT (testbench.sv,34|25): assignment operator type check failed (expecting datatype compatible with 'mailbox' but found '$unit::s_mbox (mailbox)' instead).",
+          "explanation": "`s_mbox` (`string` mailbox)-কে `mailbox #(byte)` handle-এ assign করার চেষ্টা করলে simulation শুরু হওয়ার আগেই compile-time error (`TYCMPAT`) ধরা পড়ে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`m_comp1.names = m_mbx;` এবং `m_comp2.list = m_mbx;` লিখলে কি প্রতিটি component আলাদা mailbox copy পায়? — **না।** Mailbox handle অন্য class handle-এর মতোই কাজ করে; দুটোই ঠিক একই underlying mailbox object-কে point করে।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Generic vs Parameterized Mailbox",
+    "headers": ["Feature", "Generic (`mailbox`)", "Parameterized (`mailbox #(T)`)"],
+    "rows": [
+      ["Accepted types", "Mixed / any data type", "Restricted strictly to type `T`"],
+      ["When type mismatch is caught", "Run time (during simulation)", "Compile time (e.g. `TYCMPAT`)"],
+      ["Best practice", "Avoid when item type is known", "Preferred for type-safe component connections"]
+    ]
+  },
+  "commonMistakes": [
+    "**Unbounded mailbox-এ flow control আশা করা**: `new()` (কোনো bound ছাড়া) কখনোই producer-কে block করে না, তাই fast producer ইচ্ছেমতো এগিয়ে যায়; backpressure চাইলে explicit bound দিতে হবে।",
+    "**`num()`-কে stable snapshot হিসেবে বিশ্বাস করা**: একই delta cycle-এ `put()`/`get()` ঘটলে `num()` সাথে সাথেই বদলে যেতে পারে, তাই এটির ওপর ভিত্তি করে সিদ্ধান্ত নিলে race হতে পারে।",
+    "**নির্দিষ্ট type জানা থাকার পরও generic mailbox ব্যবহার করা**: এতে type mismatch simulation চলাকালীন ধরা পড়ে (বা নীরবে ভুল করে); parameterized mailbox ব্যবহার করলে compile-time-এই ধরা পড়ে।"
+  ],
+  "interviewNotes": [
+    "`mailbox` ও plain `queue`-এর পার্থক্য কী? — `mailbox` built-in class যা ভেতরে semaphore দিয়ে atomic FIFO access ও blocking/backpressure দেয়; direct indexing সম্ভব নয়।",
+    "`peek()` এবং `get()`-এর পার্থক্য কী? — `peek()` message copy করে কিন্তু queue-তে রেখে দেয়; `get()` message তুলে নিয়ে queue থেকে remove করে।",
+    "Generic vs Parameterized mailbox-এর মূল সুবিধা কী? — Generic-এ type mismatch run-time-এ ধরা পড়ে; parameterized-এ (`mailbox #(type)`) compile-time-এই ধরা পড়ে।",
+    "Unbounded mailbox কি কখনো producer-কে block করে? — না, কেবল bounded mailbox full হলেই `put()` block করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are connecting a fast `PacketProducer` and a slower `PacketConsumer` in a verification environment through a shared typed packet channel (`TxMailbox`), while a lightweight `SnoopMonitor` occasionally inspects the next queued packet without disturbing the stream.",
+    "tasks": [
+      "Build a bounded typed channel between the producer and consumer that naturally applies backpressure when the consumer lags behind, and verify what changes if the channel is left unbounded.",
+      "Share a single channel instance across the producer and consumer handles so both operate on the same underlying queue rather than independent copies.",
+      "Add non-blocking write handling when the channel is full, and add a monitor path that reads the front entry without removing it—plus gracefully handles an empty channel without stalling.",
+      "Demonstrate why checking the queue occupancy count alone is unsafe when producer and consumer operate in the same simulation timestamp.",
+      "Show the difference between a runtime type mismatch in a typeless channel and a compile-time mismatch when parameterized endpoints disagree, and explain why a plain queue cannot safely replace this construct."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Mailbox",
+      "url": "https://chipverify.com/systemverilog/systemverilog-mailbox",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

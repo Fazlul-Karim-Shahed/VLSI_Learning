@@ -1,0 +1,117 @@
+{
+  "id": "systemverilog-disable",
+  "subjectId": "systemverilog",
+  "categoryId": "threads-processes",
+  "title": "SystemVerilog disable",
+  "summary": "Plain **`disable`** statement কোনো নামকরণ করা block (`begin : block_name`) অথবা `task`-কে তার **নাম ধরে** terminate করে। `disable fork`-এর dynamic parent-child scope-এর বদলে এটি **static (lexical) scope**-এ কাজ করে—ফলে একই নামের সব active execution একসাথে বন্ধ হয়ে যেতে পারে।",
+  "difficulty": "intermediate",
+  "tags": ["disable", "named block", "task", "static scope", "lexical scope", "return"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "`disable` দুটি target-এ কাজ করে: **named block** (`begin : block_name` বা `fork : block_name`) এবং **task** (`task_name`)।",
+    "Target block বা task তখন চালু না থাকলে `disable` কোনো error বা warning দেয় না—এটি কেবল **no-op** হিসেবে কাজ করে।",
+    "Named `disable`-এর scope **static (lexical)**: calling process-এর সাথে সম্পর্ক থাকুক বা না থাকুক, design-এর যেকোনো জায়গায় ওই নামের সব currently-active execution একসাথে terminate হয়।",
+    "কোনো `task` নিজের ভেতর থেকে নিজেই exit করতে `disable task_name;` ব্যবহার করতে পারে, তবে সে ক্ষেত্রে **`return`** বেশি idiomatic ও নিরাপদ।"
+  ],
+  "usage": "একই process-এ একাধিক background কাজ (যেমন timeout ও monitor) চললে অন্যগুলোকে স্পর্শ না করে **কেবল একটি নির্দিষ্ট named block** (যেমন শুধু timeout) বাতিল করতে named `disable` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Basic Named Block Example",
+      "summary": "`disable` দিয়ে নির্দিষ্ট named `begin...end` (বা `fork...join`) block অথবা `task` বন্ধ করা যায়।",
+      "bullets": [
+        "**`block_name`**: `begin : block_name` (বা `fork : block_name`) আকারে দেওয়া label।",
+        "**`task_name`**: target `task`-এর নাম।"
+      ],
+      "codeExamples": [
+        {
+          "title": "disable syntax",
+          "language": "systemverilog",
+          "code": "disable block_name;\ndisable task_name;",
+          "explanation": "নামটি তখন active থাকলে তা terminate হয়; active না থাকলে কোনো error ছাড়াই কিছু ঘটে না।"
+        },
+        {
+          "title": "Disabling only timeout_blk while monitor_blk keeps running",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    fork\n      begin : timeout_blk\n        #100 $display (\"[%0t] Timeout reached\", $time);\n      end\n\n      begin : monitor_blk\n        forever #10 $display (\"[%0t] Monitoring...\", $time);\n      end\n\n      begin\n        #30 $display (\"[%0t] Event occurred\", $time);\n        disable timeout_blk;   // cancel only the timeout, leave monitor_blk running\n      end\n    join_none\n\n    #60 $finish;\n  end\nendmodule",
+          "explanation": "`30ns`-এ `disable timeout_blk;` কেবল `timeout_blk`-কে বাতিল করে (ফলে `100ns`-এর message প্রিন্ট হয় না)। `monitor_blk` সম্পূর্ণ অক্ষত থেকে `$finish` (`60ns`) পর্যন্ত প্রতি `10ns`-এ প্রিন্ট করতে থাকে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "উপরের উদাহরণে `disable timeout_blk;`-এর বদলে `disable fork;` লিখলে `monitor_blk`-এর কী হবে? — **`monitor_blk`-ও terminate হয়ে যাবে**, কারণ `disable fork` calling process-এর সব spawned thread একসাথে kill করে।"
+      }
+    },
+    {
+      "heading": "Static (Lexical) Scope vs Dynamic Scope",
+      "summary": "`disable fork` runtime parent-child সম্পর্কের (**dynamic scope**) ওপর কাজ করে, কিন্তু plain `disable` নামের (**static/lexical scope**) ওপর কাজ করে।",
+      "bullets": [
+        "একটি class method-এর ভেতরে `proc_blk` নামের block যদি দুটি আলাদা object instance একই সময়ে চালায়, তবে একটি instance থেকে `disable proc_blk;` কল করলে **দুটি instance-এর execution-ই** বন্ধ হয়ে যাবে।",
+        "এখানে আসল সম্পর্ক হলো **\"same name\"**, \"same object\" বা \"same process tree\" নয়।"
+      ]
+    },
+    {
+      "heading": "disable as an Early Exit From a Task",
+      "summary": "একটি task নিজের ভেতর থেকে নিজের নাম `disable` করে আগেভাগে বের হতে পারে—তবে এ কাজের জন্য `return` বেশি পরিষ্কার ও নিরাপদ।",
+      "codeExamples": [
+        {
+          "title": "Early exit using disable task_name",
+          "language": "systemverilog",
+          "code": "task check_value (int val);\n  if (val < 0) begin\n    $display (\"Invalid value, exiting early\");\n    disable check_value;\n  end\n\n  $display (\"Processing value: %0d\", val);\nendtask",
+          "explanation": "`val < 0` হলে `disable check_value;` task-টি থেকে তাৎক্ষণিক বের হয়ে আসে। বাস্তব কাজে ভেতর থেকে exit করার জন্য `return` ব্যবহার করা ভালো; named `disable` সাধারণত বাইরে থেকে কোনো task/block বন্ধ করতে রাখা হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Canceling Only One of Multiple Named Blocks",
+      "summary": "একাধিক আলাদা label-এর block একই সাথে চললে একটিকে disable করলে বাকি ভিন্ন নামের block-গুলো সম্পূর্ণ অক্ষত থাকে।",
+      "codeExamples": [
+        {
+          "title": "Keeping monitor_blk and backup_blk alive while canceling timeout_blk",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    fork\n      begin : timeout_blk\n        #100 $display (\"[%0t] Timeout reached\", $time);\n      end\n\n      begin : monitor_blk\n        forever #10 $display (\"[%0t] Monitoring...\", $time);\n      end\n\n      begin : backup_blk\n        #50 $display (\"[%0t] Backup check complete\", $time);\n      end\n\n      begin\n        #30 $display (\"[%0t] Event occurred\", $time);\n        disable timeout_blk;\n      end\n    join_none\n\n    #60 $finish;\n  end\nendmodule",
+          "explanation": "কেবল `timeout_blk` disable হওয়ায় সেটি বাতিল হয়; `backup_blk` ঠিক `50ns`-এ প্রিন্ট করে এবং `monitor_blk` পুরো test জুড়ে প্রতি `10ns`-এ চলতেই থাকে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "disable vs disable fork vs process::kill()",
+    "headers": ["Aspect", "`disable <name>`", "`disable fork`", "`process::kill()`"],
+    "rows": [
+      ["Target", "Named block বা task", "Calling process-এর সব active child/descendant", "একটি নির্দিষ্ট `process` handle (+ তার descendants)"],
+      ["Scope type", "Static (lexical — same name everywhere)", "Dynamic (runtime parent-child tree)", "Single process handle subtree"],
+      ["Reused label across instances", "ঝুঁকিপূর্ণ — সব active instance kill হতে পারে", "প্রযোজ্য নয়", "নিরাপদ — কেবল ওই handle-এর process kill হয়"],
+      ["If target is not running", "No-op (error/warning দেয় না)", "কিছু kill করে না", "Already finished হলে no-op"]
+    ]
+  },
+  "commonMistakes": [
+    "**`disable` কেবল নির্দিষ্ট একটি instance বন্ধ করবে ভাবা**: Class method বা reused module code-এ একই label-এর সব concurrent execution একসাথে বন্ধ হয়ে যায়।",
+    "**`disable` এবং `disable fork` গুলিয়ে ফেলা**: ভুলটি বেছে নিলে হয় প্রত্যাশার চেয়ে বেশি (unrelated same-name process) অথবা কম (অন্যান্য child thread) বন্ধ হয়ে যায়।",
+    "**Inactive block-এ `disable` error দেবে ভাবা**: Target চালু না থাকলে এটি চুপচাপ কিছু করে না (no-op)—ফলে কোনো block ভুল সময়ে শেষ বা শুরুই না হওয়ার bug লুকিয়ে থাকতে পারে।"
+  ],
+  "interviewNotes": [
+    "`disable block_name` এবং `disable fork`-এর মূল পার্থক্য কী? — `disable block_name` **static/lexical scope**-এ (একই নামের সব active execution) কাজ করে; `disable fork` **dynamic scope**-এ (calling process-এর সব active descendants) কাজ করে।",
+    "একটি class-এর দুই instance একই সময়ে `begin : proc_blk` চালালে একটি থেকে `disable proc_blk;` দিলে কী হবে? — **দুটি instance-এর execution-ই** terminate হয়ে যাবে।",
+    "Task-এর ভেতর থেকে early exit-এর জন্য `disable task_name` না `return` ব্যবহার করবেন? — **`return`** বেশি idiomatic ও নিরাপদ।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A verification environment runs a persistent bus monitor, a delayed backup checker, and a primary timeout branch concurrently, and later reuses a named task block inside multiple active agent instances that execute overlapping transactions.",
+    "tasks": [
+      "Cancel only the primary timeout block when an early event fires while keeping both the continuous monitor and the delayed backup checker running untouched.",
+      "Compare what would happen to the monitor and backup checker if `disable fork` were substituted instead of the targeted statement.",
+      "Show the hazard of placing a named `disable` inside a shared class method or reusable task executed concurrently by two instances, and explain why disabling an already-finished block produces no runtime diagnostic.",
+      "Contrast using self-`disable` versus `return` for early exit inside a validation task when negative or invalid input arrives."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog disable",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "id": "systemverilog-interface-parameters",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Interface Parameters",
+  "summary": "Module-এর মতোই একটি `interface`-কে parameterize করা যায়, যাতে আলাদা আলাদা bus width-এর জন্য নতুন interface না লিখেই একই definition ভিন্ন width বা depth-এর design-এ পুনর্ব্যবহার করা যায়। তবে interface ও design-এর parameter স্বয়ংক্রিয়ভাবে sync থাকে না—দুটোতেই আলাদাভাবে override করতে হয়।",
+  "difficulty": "intermediate",
+  "tags": ["interface", "parameters", "override", "width-mismatch", "vip", "reusability"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "Interface parameter module-এর মতোই interface নামের ঠিক পরে `#(parameter ...)` দিয়ে declare করা হয়।",
+    "Instantiation-এ parameter override করতে `#(.PARAM(value))` syntax ব্যবহৃত হয়।",
+    "একাধিক parameter comma-separatedভাবে declare ও override করা যায়; যে parameter override করা হয় না সেটি নিজের default মান রাখে।",
+    "Interface এবং connected design **স্বয়ংক্রিয়ভাবে parameter sync করে না**—দুটোতেই আলাদা declaration ও matching override দিতে হয়।",
+    "এক পাশে override করে অন্য পাশে ভুলে গেলে অনেক সময় compile error ছাড়াই silent truncation বা zero-extension (width mismatch) ঘটে।"
+  ],
+  "usage": "একই bus VIP বা protocol interface দিয়ে 8-bit, 16-bit বা 32-bit design verify করতে আলাদা interface file maintain করা এড়াতে parameterization ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Basic Syntax & Default Value",
+      "summary": "Interface নামের পর `#(parameter ...)` দিয়ে parameter এবং sensible default value declare করা হয়, যা ভেতরের signal width নির্ধারণ করে।",
+      "codeExamples": [
+        {
+          "title": "Parameterized interface myBus with default D_WIDTH=31",
+          "language": "systemverilog",
+          "code": "interface myBus #(parameter D_WIDTH=31) (input clk);\n\tlogic [D_WIDTH-1:0] data;\n\tlogic               enable;\nendinterface",
+          "explanation": "কোনো override না দিলে `D_WIDTH`-এর default মান `31` থাকে, ফলে `data` (`[D_WIDTH-1:0]`, অর্থাৎ `[30:0]`) 31-bit wide হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Overriding the Default at Instantiation",
+      "summary": "Module instantiation-এর মতোই `#(.PARAM(value))` ব্যবহার করে একই interface definition থেকে ভিন্ন width-এর একাধিক instance তৈরি করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Instantiating myBus with default and overridden D_WIDTH",
+          "language": "systemverilog",
+          "code": "module tb;\n\tlogic clk;\n\n\t// Uses the default: D_WIDTH = 31, so data is 31 bits wide\n\tmyBus bus_default (clk);\n\n\t// Overrides D_WIDTH to 8, so data is only 8 bits wide\n\tmyBus #(.D_WIDTH(8)) bus_narrow (clk);\nendmodule",
+          "explanation": "`bus_default` default 31-bit `data` রাখে, আর `bus_narrow` `#(.D_WIDTH(8))` দিয়ে একই interface-এর `data`-কে 8-bit করে নেয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Bus Width",
+        "content": "`D_WIDTH` যদি `15`-এ override করা হয়, তবে `logic [D_WIDTH-1:0] data;` কত bit wide হবে? — **15 bit** (`[14:0]`, bit 14 থেকে bit 0 পর্যন্ত inclusive)।"
+      }
+    },
+    {
+      "heading": "Connecting a Parameterized Interface to a Design",
+      "summary": "Parameterized interface যে design-এর সাথে যুক্ত হবে, সেখানেও matching parameter declare করে দুটোতেই একই value override করতে হয়—কারণ SystemVerilog দুটোকে স্বয়ংক্রিয়ভাবে sync করে না।",
+      "codeExamples": [
+        {
+          "title": "Keeping interface and bus_slave parameters in sync",
+          "language": "systemverilog",
+          "code": "module bus_slave #(parameter D_WIDTH = 31) (myBus.slave bus_if);\n  logic [D_WIDTH-1:0] captured_data;\n\n  always @ (posedge bus_if.clk)\n    if (bus_if.enable)\n      captured_data <= bus_if.data;\nendmodule\n\nmodule d_top;\n\tlogic clk;\n\n\t// Both the interface and the design agree on an 8-bit width\n\tmyBus      #(.D_WIDTH(8)) bus_if (clk);\n\tbus_slave  #(.D_WIDTH(8)) slave0 (bus_if);\nendmodule",
+          "explanation": "`bus_if` ও `slave0` দুটোতেই `#(.D_WIDTH(8))` দেওয়ায় `captured_data` এবং `bus_if.data` উভয়ই 8-bit। এক পাশে override ভুলে গেলে অনেক সময় compile error ছাড়াই truncation বা zero-extension হয়ে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Multiple Parameters & Partial Overrides",
+      "summary": "একাধিক parameter comma-separated list হিসেবে declare ও override করা যায়। Instantiation-এ যে parameter বাদ দেওয়া হয়, সেটি স্বয়ংক্রিয়ভাবে নিজের default value ধরে রাখে।",
+      "codeExamples": [
+        {
+          "title": "Adding ADDR_WIDTH and overriding only D_WIDTH",
+          "language": "systemverilog",
+          "code": "interface myBus #(parameter D_WIDTH=31, parameter ADDR_WIDTH=16) (input clk);\n\tlogic [D_WIDTH-1:0]    data;\n\tlogic [ADDR_WIDTH-1:0] addr;\n\tlogic                  enable;\nendinterface\n\nmodule tb;\n\tlogic clk;\n\n\t// D_WIDTH overridden to 8 (8-bit data); ADDR_WIDTH left at its default of 16 (16-bit addr)\n\tmyBus #(.D_WIDTH(8)) bus_if (clk);\nendmodule",
+          "explanation": "এখানে শুধু `D_WIDTH` `8`-এ override করা হয়েছে, তাই `data` 8-bit হয়েছে; `ADDR_WIDTH` উল্লেখ না থাকায় নিজের default `16` (`[15:0]`) ধরে রেখেছে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Interface-এর parameter override করে design-এরটা ভুলে যাওয়া**: দুটো আলাদা parameterized entity হওয়ায় এক পাশে ভুল হলে compile error ছাড়াই silently width mismatch (truncation/zero-extension) হতে পারে।",
+    "**Design নিজে থেকেই interface parameter inherit করবে ধরে নেওয়া**: Connected module স্বয়ংক্রিয়ভাবে interface-এর parameter পায় না; তার নিজের matching declaration ও override লাগে।",
+    "**Default value না দেওয়া বা অযৌক্তিক default রাখা**: Sensible default না থাকলে প্রতিটি সাধারণ instantiation-এই অযথা override লিখতে হয়।"
+  ],
+  "interviewNotes": [
+    "Parameterized interface কি connected module-এর parameter স্বয়ংক্রিয়ভাবে sync করে? — না, interface ও design দুটি আলাদা entity; উভয়েই matching parameter ও override দিতে হয়।",
+    "Interface ও design-এর parameter না মিললে কী হয়? — অনেক ক্ষেত্রে compile error না দিয়েই narrower side-এ truncation বা wider side-এ zero-extension ঘটে।",
+    "একাধিক parameter থাকলে শুধু একটি override করলে অন্যটির কী হয়? — যেটি override করা হয়নি সেটি নিজের declared default মান রাখে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are generalizing a bus VIP interface (`myBus` style with `data`, `addr`, and `enable`) so the same file can verify multiple DUT configurations with differing data and address widths without maintaining duplicate interface definitions.",
+    "tasks": [
+      "Parameterize both data and address widths on the interface with sensible defaults so standard configurations instantiate cleanly without overrides.",
+      "Create multiple instances demonstrating full default usage alongside a partial override that changes only one width while leaving the other at its default.",
+      "Connect a parameterized slave/consumer module to the interface so both sides explicitly agree on signal widths across the boundary.",
+      "Analyze what goes wrong if one side overrides a width parameter while the other side is forgotten, and explain why the module cannot automatically inherit the interface's parameter."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interface Parameters",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-parameters",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "id": "systemverilog-interface-bundles",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Interface Bundles",
+  "summary": "একটি module দুটি উপায়ে interface port নিতে পারে—নির্দিষ্ট interface-এর নাম উল্লেখ করে (**named interface bundle**), অথবা যেকোনো interface গ্রহণযোগ্য এমন placeholder দিয়ে (**generic interface bundle**)। Interface definition সময়ের সাথে বদলাতে থাকলেও module-কে reusable রাখতে generic bundle ব্যবহৃত হয়।",
+  "difficulty": "basic",
+  "tags": ["interface", "named-bundle", "generic-bundle", "ansi-port", "wildcard-connection"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "**Named interface bundle**: module port list-এ নির্দিষ্ট interface type-এর নাম লেখা হয় (যেমন `myInterface if0`), ফলে শুধু ওই interface-ই pass করা যায়।",
+    "**Generic interface bundle**: `interface` keyword placeholder হিসেবে ব্যবহৃত হয় (যেমন `interface a`), যাতে যেকোনো interface pass করা যায়।",
+    "Generic interface port **শুধুমাত্র ANSI-style** port declaration syntax-এ declare করা যায়—non-ANSI syntax illegal।",
+    "Module body-তে signal access করার সময় অবশ্যই port list-এ declare করা **exact port name** ব্যবহার করতে হয়।",
+    "Wildcard `.*` **কখনোই** generic interface port connect করতে পারে না—local instance-এর নাম মিললেও explicit named connection (যেমন `.a(_if)`) বাধ্যতামূলক।"
+  ],
+  "usage": "যখন একটি reusable checker বা monitor module-কে একই protocol interface-এর পুরোনো ও নতুন—একাধিক version-এর সাথে duplicate module না বানিয়ে কাজ করাতে হয়, তখন generic interface bundle ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Named Interface Bundle",
+      "summary": "Named bundle-এ design module নির্দিষ্ট interface-এর নাম port list-এ declare করে, তাই শুধুমাত্র সেই interface type-ই pass করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Named interface bundle example (with port-name mismatch noted)",
+          "language": "systemverilog",
+          "code": "module myDesign  (  myInterface  if0,\n                    input logic  clk);\n\talways @ (posedge clk)\n\t\tif (a.ack)\n\t\t\tif0.gnt <= 1;\n\n\t...\nendmodule\n\nmodule yourDesign (  myInterface \tif0,\n\t\t\t\t\t input logic \tclk);\n\t...\n\nendmodule\n\nmodule tb;\n\tlogic clk = 0;\n\n\tmyInterface \t_if;\n\n\tmyDesign \tmd0 \t(_if, clk);\n\tyourDesign\tyd0 \t(_if, clk);\n\nendmodule",
+          "explanation": "দুটি module-ই `myInterface` type-এর `if0` port নিয়েছে। লক্ষ্য করুন, `myDesign`-এ `a.ack` লেখা হয়েছে যা undeclared হওয়ায় compile হবে না—সঠিক হবে `if0.ack`, ঠিক পরের লাইনের `if0.gnt`-এর মতোই declared port name-এর সাথে মিলিয়ে।"
+        }
+      ]
+    },
+    {
+      "heading": "Generic Interface Bundle",
+      "summary": "Generic bundle-এ প্রকৃত interface type-এর বদলে `interface` keyword placeholder হিসেবে ব্যবহৃত হয়, এবং instantiation-এর সময় আসল interface pass করা হয়। এতে অবশ্যই ANSI-style port declaration ও explicit named connection ব্যবহার করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Generic interface bundle with partial implicit port connection (with name mismatch noted)",
+          "language": "systemverilog",
+          "code": "module myDesign  ( interface  a,\n                   input logic  clk);\n  \n\talways @ (posedge clk)\n\t\tif (if0.ack)\n\t\t\tif0.gnt <= 1;\n\n\t...\nendmodule\n\nmodule yourDesign (  interface \t\tb,\n\t\t\t\t\t input logic \tclk);\n\t...\n\nendmodule\n\nmodule tb;\n\tlogic clk = 0;\n\n\tmyInterface  _if;\n\n\tmyDesign \tmd0 ( .*, .a(_if));   // use partial implicit port connections\n\tyourDesign\tyd0 ( .*, .b(_if));\n\nendmodule",
+          "explanation": "এখানে port নাম `a` হলেও body-তে ভুল করে `if0.ack` ও `if0.gnt` লেখা হয়েছে—সঠিক হবে `a.ack` ও `a.gnt`। Testbench-এ `.*` একই নামের `clk`-কে implicitভাবে connect করে, আর generic interface port `a`-কে `.a(_if)` দিয়ে explicitভাবে connect করতে হয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Why .* Alone Fails",
+        "content": "Local instance-এর নাম যদি port-এর নামের সাথে হুবহু মিলেও যায়, তবুও `.*` কখনোই generic `interface` port connect করতে পারে না। Language rule অনুযায়ী generic interface port-এ explicit named connection (যেমন `.a(_if)`) সবসময় বাধ্যতামূলক।"
+      }
+    },
+    {
+      "heading": "Clean Generic Bundle Pattern",
+      "summary": "Port list-এর declared নাম এবং module body-র প্রতিটি signal reference হুবহু মিলিয়ে একটি সঠিক generic bundle `checker` module লেখার উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Correct generic bundle checker module",
+          "language": "systemverilog",
+          "code": "module checker ( interface   chk_if,\n                 input logic clk);\n\n\talways @ (posedge clk)\n\t\tif (chk_if.ack)\n\t\t\tchk_if.gnt <= 1;\n\nendmodule\n\nmodule tb;\n\tlogic clk = 0;\n\tmyInterface _if;\n\n\tchecker chk0 ( .*, .chk_if(_if) );\nendmodule",
+          "explanation": "`checker` module-এর ভেতরে সব signal access `chk_if.ack` ও `chk_if.gnt`—port list-এর `chk_if`-এর সাথে একদম মিলে গেছে। `tb`-তে `clk` `.*` দিয়ে এবং `chk_if` explicit `.chk_if(_if)` দিয়ে connect হয়েছে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Named vs Generic Interface Bundle",
+    "headers": ["Feature", "Named Bundle (`myInterface if0`)", "Generic Bundle (`interface a`)"],
+    "rows": [
+      ["Accepted interface types", "Only the specified interface type", "Any interface passed at instantiation"],
+      ["Best use case", "Tightly coupled to one fixed protocol interface", "Reusable checkers/monitors across evolving interface versions"],
+      ["Port declaration style", "ANSI or non-ANSI", "ANSI-style only (hard language rule)"],
+      ["Connection with `.*`", "Allowed if name and type match", "Illegal — explicit named connection always required"]
+    ]
+  },
+  "commonMistakes": [
+    "**Port list-এ declared নামের বদলে অন্য নাম ব্যবহার করা**: named থেকে generic-এ (বা উল্টোটা) copy-paste করার সময় `if0`-এর বদলে `a` বা `a`-এর বদলে `if0` থেকে গেলে compile error হয়।",
+    "**Non-ANSI syntax-এ generic interface port declare করা**: পুরোনো Verilog-style আলাদা port declaration generic interface-এর জন্য illegal; ANSI-style port list বাধ্যতামূলক।",
+    "**`.*` দিয়ে generic interface port connect হবে ভাবা**: নাম মিললেও language rule অনুযায়ী generic interface port-এ explicit named connection দিতেই হয়।"
+  ],
+  "interviewNotes": [
+    "Generic interface bundle কখন ব্যবহার করা হয়? — যখন interface definition নতুন নামে update হয়, কিন্তু একটিই checker/monitor module পুরোনো ও নতুন উভয় version-এ reuse করতে হয়।",
+    "Generic interface port-এর দুটি কঠোর language rule কী কী? — (১) কেবল ANSI-style port declaration allowed, (২) `.*` দিয়ে connect করা যায় না—explicit named connection বাধ্যতামূলক।",
+    "`myDesign md0 (.*, .a(_if));`-এ `.*` কী connect করে? — `clk`-এর মতো একই নামের সাধারণ port-গুলো।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your verification team maintains two generations of a bus protocol interface with different interface names, and needs a single reusable handshake checker module (`ack_gnt_checker`) with an interface handle and clock input that can attach to either interface without duplicating the module.",
+    "tasks": [
+      "Declare the checker's interface port so it accepts any matching interface definition rather than tying itself to one fixed interface name, adhering strictly to the required port declaration style.",
+      "Ensure the handshake logic inside the module accesses every signal consistently through the declared interface port identifier without introducing undeclared copy-paste references.",
+      "Instantiate the checker in a testbench using partial implicit port connections for ordinary matching signals while properly connecting the interface port even if the local instance name matches the port name.",
+      "Contrast what breaks at compile time if non-ANSI port syntax is used, if an implicit wildcard alone is attempted, or if a named interface bundle is used when a newer interface revision is passed."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interface Bundles",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-bundles",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

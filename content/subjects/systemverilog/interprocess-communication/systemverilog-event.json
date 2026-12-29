@@ -1,0 +1,153 @@
+{
+  "id": "systemverilog-event",
+  "subjectId": "systemverilog",
+  "categoryId": "interprocess-communication",
+  "title": "SystemVerilog Event",
+  "summary": "`event` হলো একটি static object handle যা দুই বা ততোধিক concurrent process-কে synchronize করে। এটি অন্য event variable-এ assign বা compare করা যায়, `null` সেট করা যায়, এবং task/function/queue-তে pass করা যায়।",
+  "difficulty": "intermediate",
+  "tags": ["event", "triggered", "non-blocking trigger", "wait_order", "race condition", "merging events", "ipc"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Event trigger করা হয় blocking `->` অথবা non-blocking `->>` operator দিয়ে; অপেক্ষা করা হয় `@event` অথবা `wait(event.triggered)` দিয়ে।",
+    "একই time step-এ trigger ও wait ঘটলে `@event`-এ **race condition** হতে পারে এবং trigger মিস হতে পারে; কিন্তু `event.triggered` পুরো current time step জুড়ে true থাকে বলে এই race এড়ায়।",
+    "`->>` notification-কে একই time step-এর **non-blocking region**-এ defer করে, ফলে active region-এর `@event` আগেই register হয়ে trigger মিস হয় না।",
+    "`wait_order(a, b, c)` নির্দিষ্ট ক্রমে event fire হলো কি না তা যাচাই করে; ক্রম ভুল হলে `else` branch চলে।",
+    "`event_b = event_a;` কোনো copy বানায় না—দুটোই একই synchronization object-এ point করে। এতে `wait(event_b.triggered)` নতুন object-এ redirect হয়, কিন্তু `@event_b` পুরোনো object-এ **permanently orphaned** হয়ে চিরতরে আটকে থাকে।"
+  ],
+  "usage": "Reset deassertion, test phase synchronization এবং `wait_order` ব্যবহার করে protocol handshake (যেমন `req` → `gnt` → `data`) সঠিক ক্রমে ঘটেছে কি না যাচাই করতে event ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Declaring, Triggering, and Waiting for an Event",
+      "summary": "Event variable তৈরি, alias করা বা `null` সেট করা যায়। Wait-এর জন্য `@` এবং `.triggered` উভয়ই আগে থেকে অপেক্ষমাণ process-কে একইভাবে জাগায়।",
+      "codeExamples": [
+        {
+          "title": "Event declaration, alias, and null assignment",
+          "language": "systemverilog",
+          "code": "event  over;                     // a new event is created called over\nevent  over_again = over;        // over_again becomes an alias to over\nevent  empty = null;             // event variable with no synchronization object",
+          "explanation": "`over` একটি নতুন event তৈরি করে, `over_again` একই event-এর alias হয়, আর `empty` কোনো synchronization object ছাড়াই `null` থাকে।"
+        },
+        {
+          "title": "Triggering with -> and waiting with @ vs .triggered",
+          "language": "systemverilog",
+          "code": "module tb;\n  \n  // Create an event variable that processes can use to trigger and wait\n  event event_a;\n  \n  // Thread1: Triggers the event using \"->\" operator\n  initial begin\n    #20 ->event_a;\n    $display (\"[%0t] Thread1: triggered event_a\", $time);\n  end\n  \n  // Thread2: Waits for the event using \"@\" operator\n  initial begin\n    $display (\"[%0t] Thread2: waiting for trigger \", $time);\n    @(event_a);\n    $display (\"[%0t] Thread2: received event_a trigger \", $time);\n  end\n  \n  // Thread3: Waits for the event using \".triggered\"\n  initial begin\n    $display (\"[%0t] Thread3: waiting for trigger \", $time);\n    wait(event_a.triggered);\n    $display (\"[%0t] Thread3: received event_a trigger\", $time);\n  end\nendmodule",
+          "output": "ncsim> run\n[0] Thread2: waiting for trigger\n[0] Thread3: waiting for trigger\n[20] Thread1: triggered event_a\n[20] Thread2: received event_a trigger\n[20] Thread3: received event_a trigger\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`Thread2` ও `Thread3` দুটোই 0ns থেকে অপেক্ষা করছে, তাই 20ns-এ trigger হওয়ার পর `@` এবং `.triggered` উভয়ই একই সাথে জেগে ওঠে।"
+        }
+      ]
+    },
+    {
+      "heading": "Difference Between @ and .triggered (Race Condition)",
+      "summary": "Trigger এবং wait যদি **একই simulation time**-এ ঘটে, তবে scheduling order অনুযায়ী `@(event_a)` trigger মিস করতে পারে। কিন্তু `.triggered` পুরো time step জুড়ে true থাকে বলে সবসময় unblock হয়।",
+      "codeExamples": [
+        {
+          "title": "Same-timestamp race condition at 20ns",
+          "language": "systemverilog",
+          "code": "module tb;\n  \n  // Create an event variable that processes can use to trigger and wait\n  event event_a;\n  \n  // Thread1: Triggers the event using \"->\" operator at 20ns\n  initial begin\n    #20 ->event_a;\n    $display (\"[%0t] Thread1: triggered event_a\", $time);\n  end\n  \n  // Thread2: Starts waiting for the event using \"@\" operator at 20ns\n  initial begin\n    $display (\"[%0t] Thread2: waiting for trigger \", $time);\n    #20 @(event_a);\n    $display (\"[%0t] Thread2: received event_a trigger \", $time);\n  end\n  \n  // Thread3: Starts waiting for the event using \".triggered\" at 20ns\n  initial begin\n    $display (\"[%0t] Thread3: waiting for trigger \", $time);\n    #20 wait(event_a.triggered);\n    $display (\"[%0t] Thread3: received event_a trigger\", $time);\n  end\nendmodule",
+          "output": "ncsim> run\n[0] Thread2: waiting for trigger\n[0] Thread3: waiting for trigger\n[20] Thread1: triggered event_a\n[20] Thread3: received event_a trigger\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "20ns-এ `Thread1`-এর trigger আগে execute হওয়ায় `Thread2`-এর `@(event_a)` edge-টি মিস করে এবং কখনোই `received` প্রিন্ট করে না। কিন্তু `Thread3` `wait(event_a.triggered)` ব্যবহার করায় ঠিকই 20ns-এ unblock হয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "20ns-এ একই সাথে wait শুরু করেও `Thread3` কেন সফল হলো? — কারণ trigger হওয়ার পর `event_a.triggered` পুরো 20ns time step শেষ না হওয়া পর্যন্ত `true` থাকে; তাই একই time step-এ আগে বা পরে যখনই চেক করা হোক না কেন এটি unblock হয়।"
+      }
+    },
+    {
+      "heading": "Non-Blocking Trigger: ->>",
+      "summary": "`->` সাথে সাথেই notify করে, কিন্তু `->>` notification-কে একই time step-এর **non-blocking (NBA) region**-এ (যেখানে `<=` settle হয়) defer করে। এতে `.triggered` ছাড়াই `@` এর race condition দূর হয়।",
+      "codeExamples": [
+        {
+          "title": "Avoiding the 20ns race with ->>",
+          "language": "systemverilog",
+          "code": "module tb;\n  \n  // Create an event variable that processes can use to trigger and wait\n  event event_a;\n  \n  // Thread1: Triggers the event using the non-blocking \"->>\" operator at 20ns\n  initial begin\n    #20 ->>event_a;\n    $display (\"[%0t] Thread1: triggered event_a\", $time);\n  end\n  \n  // Thread2: Also starts waiting for the event using \"@\" at 20ns - the exact\n  // same race setup that made Thread2 miss the trigger with \"->\" earlier\n  initial begin\n    $display (\"[%0t] Thread2: waiting for trigger \", $time);\n    #20 @(event_a);\n    $display (\"[%0t] Thread2: received event_a trigger \", $time);\n  end\nendmodule",
+          "explanation": "`->>event_a` notification-টি NBA region-এ পাঠায়। এর আগেই active region-এ `Thread2`-এর `@(event_a)` waiter হিসেবে register হয়ে যায়, তাই কোন thread আগে schedule হলো তা নির্বিশেষে `Thread2` trigger-টি পায়।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check",
+        "content": "`->>`-এ `@` কেন trigger মিস করে না? — কারণ active region-এর সব কোড (wait statement সহ) শেষ হওয়ার পরেই non-blocking region-এর deferred notification fire হয়, তাই waiter তখন আগেই প্রস্তুত থাকে।"
+      }
+    },
+    {
+      "heading": "wait_order: Enforcing a Specific Order",
+      "summary": "`wait_order` একাধিক event একটি নির্দিষ্ট ক্রমে fire হয়েছে কি না তা যাচাই করে। ক্রম ভেঙে গেলে Optional `else` branch execute হয়—এটি protocol handshake যাচাইয়ে খুব কাজে লাগে।",
+      "codeExamples": [
+        {
+          "title": "Checking ordered execution of three events",
+          "language": "systemverilog",
+          "code": "module tb;\n  // Declare three events that can be triggered separately\n  event a, b, c;\n  \n  // This block triggers each event one by one\n  initial begin\n    #10 -> a;\n    #10 -> b;\n    #10 -> c;\n  end\n  \n  // This block waits until each event is triggered in the given order\n  initial begin\n  \n    wait_order (a,b,c)\n    \t$display (\"Events were executed in the correct order\");\n    else\n      \t$display (\"Events were NOT executed in the correct order !\");\n  end\nendmodule",
+          "output": "Compiler version J-2014.12-SP1-1; Runtime version J-2014.12-SP1-1;\nEvents were executed in the correct order\n           V C S   S i m u l a t i o n   R e p o r t",
+          "explanation": "`a` (10ns), `b` (20ns), এবং `c` (30ns) ঠিক যে ক্রমে `wait_order(a,b,c)` আশা করেছিল সেই ক্রমেই fire করেছে, তাই সঠিক ক্রমের branch চলে।"
+        },
+        {
+          "title": "Practice pattern: Detecting out-of-order handshake",
+          "language": "systemverilog",
+          "code": "module tb;\n  event req, gnt;\n\n  initial begin\n    #15 -> gnt;   // fires first, out of order\n    #10 -> req;   // fires second\n  end\n\n  initial begin\n    wait_order (req, gnt)\n      $display (\"req then gnt - correct order\");\n    else\n      $display (\"Violation: gnt fired before req!\");\n  end\nendmodule",
+          "explanation": "15ns-এ `req`-এর আগেই `gnt` fire হওয়ায় `wait_order(req, gnt)` mismatch ধরে `else` branch চালিয়ে violation রিপোর্ট করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Merging Events",
+      "summary": "একটি event variable-এ অন্য event assign করলে (`event_b = event_a;`) দুটোই একই synchronization object-কে point করে। তবে অপেক্ষমাণ process-টি `@` না `wait(.triggered)` ব্যবহার করছে তার ওপর ফলাফল পুরোপুরি নির্ভর করে।",
+      "codeExamples": [
+        {
+          "title": "Assigning event_b = event_a while waiting via .triggered",
+          "language": "systemverilog",
+          "code": "module tb;\n  \n  // Create event variables\n  event event_a, event_b;\n  \n  initial begin\n    fork\n      // Thread1: waits for event_a to be triggered\n      begin\n        wait(event_a.triggered);\n        $display (\"[%0t] Thread1: Wait for event_a is over\", $time);\n      end\n  \t  // Thread2: waits for event_b to be triggered  \n      begin\n        wait(event_b.triggered);\n        $display (\"[%0t] Thread2: Wait for event_b is over\", $time);\n      end\n  \n      // Thread3: triggers event_a at 20ns\n      #20 ->event_a;\n  \n      // Thread4: triggers event_b at 30ns\n      #30 ->event_b;\n  \n      // Thread5: Assigns event_b to event_a at 10ns\n      begin\n        // Comment code below and try again to see Thread2 finish later\n        #10 event_b = event_a;\n      end\n    join\n  end\nendmodule",
+          "output": "ncsim> run\n[20] Thread1: Wait for event_a is over\n[20] Thread2: Wait for event_b is over\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "10ns-এ `event_b = event_a;` হওয়ায় `Thread2`-এর `wait(event_b.triggered)` এখন `event_a`-এর trigger-এ redirect হয়ে যায়, তাই 30ns-এর বদলে 20ns-এ `Thread1`-এর সাথেই শেষ হয়। কিন্তু `Thread2` যদি `@event_b`-তে আটকে থাকত, তবে সেটি পুরোনো object-এ **orphaned** হয়ে যেত এবং কখনোই unblock হতো না।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Quick Check & Orphan Trap",
+        "content": "`event_b = event_a;` লাইনটি বাদ দিলে `Thread2` কখন শেষ হবে? — **30ns-এ**, `Thread4`-এর `->event_b` দিয়ে। আর reassignment থাকলে `@event_b` wait শুরু করার মুহূর্তের object-এ স্থায়ীভাবে bind থাকে বলে কখনোই unblock হবে না।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Event Wait & Trigger Variations",
+    "headers": ["Construct", "Region / Behavior", "Same-Timestep Race Safe?"],
+    "rows": [
+      ["`@(event)`", "Edge-sensitive; catches trigger only if already actively waiting", "No (with `->`)"],
+      ["`wait(event.triggered)`", "Level-sensitive for the remainder of the current time step", "Yes"],
+      ["`-> event`", "Blocking/immediate trigger in the active region", "No (with `@`)"],
+      ["`->> event`", "Non-blocking trigger deferred to the non-blocking region", "Yes (even with `@`)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Wait ও trigger race হতে পারে এমন জায়গায় `@` ব্যবহার করা**: একই timestamp-এ দুটো ঘটলে trigger মিস হতে পারে; এমন ক্ষেত্রে `wait(event.triggered)` বা `->>` নিরাপদ।",
+    "**`->` এবং `->>`-কে হুবহু এক মনে করা**: `->` সাথে সাথেই notify করে, কিন্তু `->>` একই time step-এর non-blocking region পর্যন্ত অপেক্ষা করে—তাই পরের statement যদি সাথে সাথে side-effect আশা করে তবে আচরণ ভিন্ন হবে।",
+    "**Event assignment-কে independent copy মনে করা**: `event_b = event_a;` দুটোকে একই object-এ যুক্ত করে; এতে `wait(.triggered)` redirect হয় কিন্তু `@event_b` পুরোনো object-এ orphaned হয়ে আটকে যায়।",
+    "**Trigger হওয়ার পরের time step-এ `.triggered` চেক করা**: Simulation পরের time step-এ গেলে `.triggered` আবার `false` হয়ে যায়; এটি manually clear না করা পর্যন্ত `true` থাকার মতো persistent flag নয়।"
+  ],
+  "interviewNotes": [
+    "`@(event)` এবং `wait(event.triggered)`-এর প্রধান পার্থক্য কী? — `@` শুধু আগে থেকেই waiting থাকলে trigger ধরে; `.triggered` পুরো current time step জুড়ে `true` থাকায় একই timestamp-এর race এড়ায়।",
+    "`->>` operator কীভাবে race condition সমাধান করে? — এটি notification-কে non-blocking region-এ defer করে, ফলে active region-এর সব `@(event)` আগেই register হয়ে যায়।",
+    "`event_b = event_a;` করলে আগে থেকে অপেক্ষমাণ `wait(event_b.triggered)` এবং `@event_b`-এর আচরণ কীভাবে আলাদা হয়? — `wait(.triggered)` নতুন object-এ redirect হয়, আর `@event_b` পুরোনো object-এ permanently orphaned থাকে।",
+    "`event.triggered` কি পরের clock cycle বা পরের time step-এও `true` থাকে? — না, এটি কেবল trigger-এর time step শেষ হওয়া পর্যন্তই `true` থাকে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are debugging a protocol-synchronization module `HandshakeSync` where multiple concurrent verification threads coordinate around request, grant, and data-ready events (`req_ev`, `gnt_ev`, `data_ev`), and dynamic test modes occasionally re-alias or clear event handles during runtime.",
+    "tasks": [
+      "Reproduce a same-timestamp race between a producer trigger and a consumer wait, and demonstrate two distinct ways to eliminate the missed wake-up without adding artificial delays.",
+      "Verify the exact lifetime of a triggered state by checking it both later in the same time step and after simulation time advances.",
+      "Implement a sequence monitor that confirms the handshake events fire strictly in protocol order and flags an explicit violation when any event arrives out of sequence.",
+      "Merge one event handle onto another while separate processes are already waiting using each wait style, and contrast how each waiter responds—plus test what happens when an event handle is cleared to no synchronization object.",
+      "Explain any behavioral trade-offs of switching from an immediate trigger to a deferred trigger when downstream statements expect instant side effects."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Event",
+      "url": "https://chipverify.com/systemverilog/systemverilog-event",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

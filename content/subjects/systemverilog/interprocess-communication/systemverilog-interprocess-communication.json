@@ -1,0 +1,139 @@
+{
+  "id": "systemverilog-interprocess-communication",
+  "subjectId": "systemverilog",
+  "categoryId": "interprocess-communication",
+  "title": "SystemVerilog Interprocess Communication",
+  "summary": "Testbench-এর একাধিক concurrent process বা component-এর মধ্যে synchronize করা, shared resource নিরাপদে ব্যবহার করা এবং data আদান-প্রদান করার জন্য SystemVerilog তিনটি built-in **Interprocess Communication (IPC)** mechanism দেয়: `event`, `semaphore`, এবং `mailbox`।",
+  "difficulty": "basic",
+  "tags": ["ipc", "event", "semaphore", "mailbox", "synchronization", "mutex", "producer-consumer", "testbench"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "`event` দুই বা ততোধিক process-কে **synchronize** করে—এটি কোনো data বহন করে না, এবং কেউ অপেক্ষা না থাকলে trigger হারিয়ে যায় (queue হয় না)।",
+    "`semaphore` সীমিত সংখ্যক key ব্যবহার করে shared resource-এ access নিয়ন্ত্রণ করে—`get()` key না পাওয়া পর্যন্ত block করে এবং `put()` key ফেরত দেয়।",
+    "`mailbox` component-এর মধ্যে **FIFO order**-এ data আদান-প্রদান করে; class object পাঠালে object-এর copy নয় বরং **handle** pass হয়।",
+    "`mailbox.get()` কেবল mailbox খালি থাকলেই block করে, আর `semaphore.get()` কেবল key না থাকলেই block করে।"
+  ],
+  "usage": "Real testbench-এ reset deassertion বা test phase শুরু হওয়ার মতো signaling-এ `event`, একাধিক component একটি single bus share করলে `semaphore`, এবং generator থেকে driver-এ transaction পাঠাতে (UVM-এর sequencer-to-driver pattern-এর ভিত্তি) `mailbox` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "What Are Events?",
+      "summary": "একটি process কোনো `event` trigger করে (`->`), আর অন্য process সেটির জন্য অপেক্ষা করে (`@` বা `wait(event.triggered)`)। Trigger হলে অপেক্ষমাণ process আবার চলা শুরু করে।",
+      "bullets": [
+        "প্রথমে `event` keyword দিয়ে event তৈরি করতে হয়।",
+        "`->` operator দিয়ে যেকোনো accessible process event trigger করতে পারে।",
+        "`@eventA;` অথবা `wait (eventA.triggered);` দিয়ে অপেক্ষা করা যায় এবং event-কে task/function-এ argument হিসেবেও pass করা যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Step 1–3: Declare, trigger, and wait for an event",
+          "language": "systemverilog",
+          "code": "event \teventA;  \t// Creates an event called \"eventA\"\n\n->eventA; \t\t// Any process that has access to \"eventA\" can trigger the event\n\n@eventA; \t\t\t\t\t\t// Use \"@\" to wait for an event\nwait (eventA.triggered);\t\t// Or use a wait statement with \"eventA.triggered\"",
+          "explanation": "প্রথমে `eventA` declare করে `->eventA;` দিয়ে trigger করা হয়; অন্য process `@eventA;` অথবা `wait (eventA.triggered);` দিয়ে trigger ধরতে অপেক্ষা করে।"
+        },
+        {
+          "title": "Step 4: Passing an event to a task",
+          "language": "systemverilog",
+          "code": "module tb_top;\n\tevent eventA; \t\t// Declare an event handle called  \"eventA\"\n\n\tinitial begin\n\t\tfork\n\t\t\twaitForTrigger (eventA);    // Task waits for eventA to happen\n\t\t\t#5 ->eventA;                // Triggers eventA\n\t\tjoin\n\tend\n\n\t// The event is passed as an argument to this task. It simply waits for the event\n\t// to be triggered\n\ttask waitForTrigger (event eventA);\n\t\t$display (\"[%0t] Waiting for EventA to be triggered\", $time);\n\t\twait (eventA.triggered);\n\t\t$display (\"[%0t] EventA has triggered\", $time);\n\tendtask\nendmodule",
+          "output": "[0] Waiting for EventA to be triggered\n[5] EventA has triggered\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "0ns-এ `waitForTrigger` task-টি `eventA`-এর জন্য wait শুরু করে; 5ns-এ `#5 ->eventA;` trigger করার সাথে সাথে task-টি unblock হয়ে message প্রিন্ট করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`->eventA;` fire করার 5ns পরে যদি অন্য process `@eventA;` চালায়, তবে সে কি trigger-টি ধরতে পারবে? — **না।** Event queue বা সংরক্ষিত থাকে না; যে process ঠিক সেই মুহূর্তে wait করছে শুধু সেটিই জেগে ওঠে, পরের process পরবর্তী trigger-এর জন্য আটকে থাকবে।"
+      }
+    },
+    {
+      "heading": "What's a Semaphore?",
+      "summary": "Library-র একটি room-এর key-এর মতো, `semaphore` একটি shared resource-এ একসাথে কতজন প্রবেশ করবে তা নিয়ন্ত্রণ করে। ১টি key থাকলে এটি **mutex (mutually exclusive)** হিসেবে কাজ করে।",
+      "bullets": [
+        "`new(n)` দিয়ে semaphore object তৈরি ও মোট key সংখ্যা সেট করা হয়।",
+        "`get()` দিয়ে key নেওয়া হয়—key না থাকলে এটি অপেক্ষা (block) করে।",
+        "`put()` দিয়ে কাজ শেষে key ফেরত দেওয়া হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Single-key semaphore (mutex) example",
+          "language": "systemverilog",
+          "code": "module tb_top;\n   semaphore key; \t\t\t\t// Create a semaphore handle called \"key\"\n\n   initial begin\n      key = new (1); \t\t\t// Create only a single key; multiple keys are also possible\n      fork\n         personA (); \t\t\t// personA tries to get the room and puts it back after work\n         personB (); \t\t\t// personB also tries to get the room and puts it back after work\n         #25 personA (); \t\t// personA tries to get the room a second time\n      join_none\n   end\n\n   task getRoom (bit [1:0] id);\n      $display (\"[%0t] Trying to get a room for id[%0d] ...\", $time, id);\n      key.get (1);\n      $display (\"[%0t] Room Key retrieved for id[%0d]\", $time, id);\n   endtask\n\n   task putRoom (bit [1:0] id);\n      $display (\"[%0t] Leaving room id[%0d] ...\", $time, id);\n      key.put (1);\n      $display (\"[%0t] Room Key put back id[%0d]\", $time, id);\n   endtask\n\n   // This person tries to get the room immediately and puts\n   // it back 20 time units later\n   task personA ();\n      getRoom (1);\n      #20 putRoom (1);\n   endtask\n  \n  // This person tries to get the room after 5 time units and puts it back after\n  // 10 time units\n   task personB ();\n      #5  getRoom (2);\n      #10 putRoom (2);\n   endtask\nendmodule",
+          "output": "[0] Trying to get a room for id[1] ...\n[0] Room Key retrieved for id[1]\n[5] Trying to get a room for id[2] ...\n[20] Leaving room id[1] ...\n[20] Room Key put back id[1]\n[20] Room Key retrieved for id[2]\n[25] Trying to get a room for id[1] ...\n[30] Leaving room id[2] ...\n[30] Room Key put back id[2]\n[30] Room Key retrieved for id[1]\n[50] Leaving room id[1] ...\n[50] Room Key put back id[1]",
+          "explanation": "0ns-এ `personA` একমাত্র key-টি নিয়ে নেয়। 5ns-এ `personB` `key.get(1)`-এ block হয় এবং 20ns-এ `personA` `put(1)` করার পরই key পায়। একইভাবে 25ns-এ `personA`-এর দ্বিতীয় কলটি 30ns পর্যন্ত অপেক্ষা করে।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check",
+        "content": "`key = new(1)`-এর বদলে `key = new(2)` হলে 5ns-এ `personB`-কে কি অপেক্ষা করতে হতো? — **না।** ২টি key থাকায় `personA` (0ns) ও `personB` (5ns) দুজনেই block না হয়ে আলাদা key পেত; কেবল ৩য় কোনো concurrent request-কে অপেক্ষা করতে হতো।"
+      }
+    },
+    {
+      "heading": "What's a Mailbox?",
+      "summary": "`mailbox` হলো দুটি component-এর মধ্যে data পাঠানোর একটি dedicated channel। যেমন generator transaction তৈরি করে `put()` করে, আর driver `get()` করে bus-এ drive করে।",
+      "codeExamples": [
+        {
+          "title": "Generator-to-driver communication using a mailbox",
+          "language": "systemverilog",
+          "code": "// Data packet in this environment\nclass transaction;\n   rand bit [7:0] data;\n\n   function display ();\n      $display (\"[%0t] Data = 0x%0h\", $time, data);\n   endfunction\nendclass\n\n// Generator class - Generate a transaction object and put into mailbox\nclass generator;\n   mailbox mbx;\n\n   function new (mailbox mbx);\n      this.mbx = mbx;\n   endfunction\n\n   task genData ();\n      transaction trns = new ();\n      trns.randomize ();\n      trns.display ();\n      $display (\"[%0t] [Generator] Going to put data packet into mailbox\", $time);\n      mbx.put (trns);\n      $display (\"[%0t] [Generator] Data put into mailbox\", $time);\n   endtask\nendclass\n\n// Driver class - Get the transaction object from Generator\nclass driver;\n   mailbox mbx;\n  \n   function new (mailbox mbx);\n      this.mbx = mbx;\n   endfunction\n\n   task drvData ();\n      transaction drvTrns = new ();\n      $display (\"[%0t] [Driver] Waiting for available data\", $time);\n      mbx.get (drvTrns);\n      $display (\"[%0t] [Driver] Data received from Mailbox\", $time);\n      drvTrns.display ();\n   endtask\nendclass\n\n// Top Level environment that will connect Gen and Drv with a mailbox\nmodule tb_top;\n   mailbox   mbx;\n   generator Gen;\n   driver    Drv;\n\n   initial begin\n      mbx = new ();\n      Gen = new (mbx);\n      Drv = new (mbx);\n\n      fork\n         #10 Gen.genData ();\n         Drv.drvData ();\n      join_none\n   end\nendmodule",
+          "output": "[0] [Driver] Waiting for available data\n[10] Data = 0x9d\n[10] [Generator] Going to put data packet into mailbox\n[10] [Generator] Data put into mailbox\n[10] [Driver] Data received from Mailbox\n[10] Data = 0x9d\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "0ns-এ `Drv` খালি mailbox-এ `get()` করে wait করে। 10ns-এ `Gen` packet randomize করে `put()` করার সাথে সাথে `Drv` unblock হয়। `trns` ও `drvTrns` একই data প্রিন্ট করে কারণ `mbx.get(drvTrns)` কোনো copy না বানিয়ে `drvTrns` handle-কে একই object-এ point করায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`fork` থেকে `Drv` বাদ দিয়ে কেউ কখনো `mbx.get()` না করলে `Gen`-এর `mbx.put(trns)`-এর কী হবে? — এটি সাথে সাথেই **সফল** হবে, কারণ কোনো size argument ছাড়া `new()` দিয়ে তৈরি mailbox **unbounded**; receiver না থাকলেও data mailbox-এ জমা হয়ে থাকে।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Two-Room Library",
+      "summary": "আগের semaphore উদাহরণে শুধু `new(2)` ও `fork`-এ `personC` যোগ করলেই `getRoom`/`putRoom` না বদলে একসাথে ২ জনকে access দেওয়া যায়।",
+      "codeExamples": [
+        {
+          "title": "Scaling the semaphore from 1 key to 2 keys",
+          "language": "systemverilog",
+          "code": "module tb_top;\n   semaphore key;\n\n   initial begin\n      key = new (2);    // Two rooms available now\n      fork\n         personA ();\n         personC ();     // Tries to get a room at time 0, alongside personA\n         personB ();\n         #25 personA ();\n      join_none\n   end\n\n   // getRoom, putRoom, personA, personB tasks unchanged\n\n   task personC ();\n      getRoom (3);\n      #15 putRoom (3);\n   endtask\nendmodule",
+          "explanation": "২টি key থাকায় 0ns-এ `personA` এবং `personC` দুজনেই কোনো blocking ছাড়াই room পায়; দুটি key ব্যবহারের পরই কেবল ৩য় concurrent request-কে অপেক্ষা করতে হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Comparison of SystemVerilog IPC Mechanisms",
+    "headers": ["Mechanism", "What it's for"],
+    "rows": [
+      ["`event`", "Different threads synchronize with each other via event handles"],
+      ["`semaphore`", "Different threads take turns accessing the same shared resource"],
+      ["`mailbox`", "Threads or components exchange data — data is put into a mailbox and sent"]
+    ]
+  },
+  "commonMistakes": [
+    "**কেউ wait না করলে event trigger সংরক্ষিত থাকবে মনে করা**: Event queue হয় না, তাই wait শুরু করার আগে trigger fire হলে সেটি হারিয়ে যায় এবং waiting process চিরকাল আটকে থাকতে পারে।",
+    "**Semaphore key ফেরত দিতে (`put()`) ভুলে যাওয়া**: Error path বা early exit-এ `put()` না হলে বাকি সব process চিরতরে block হয়ে deadlock তৈরি করে।",
+    "**`mailbox.get()` সবসময় block করে মনে করা**: Mailbox খালি থাকলেই কেবল `get()` block করে; আগেই data জমা থাকলে এটি সাথে সাথেই return করে।"
+  ],
+  "interviewNotes": [
+    "`event`, `semaphore`, ও `mailbox`-এর মূল পার্থক্য কী? — `event` শুধু synchronize করে, `semaphore` key দিয়ে shared resource access নিয়ন্ত্রণ করে, আর `mailbox` component-গুলোর মধ্যে data transfer করে।",
+    "`mailbox.get()` দিয়ে class object রিসিভ করলে কি deep copy হয়? — না, শুধুমাত্র handle assign হয়, তাই sender ও receiver একই object-কে point করে।",
+    "Unbounded mailbox-এ receiver না থাকলে `put()` কি block করে? — না, size limit না থাকায় `put()` অবিলম্বে সম্পন্ন হয় এবং data queue-তে থেকে যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting a compact SoC verification environment where a `ConfigAgent` signals reset completion and phase transitions, multiple `BusMaster` threads contend for a shared peripheral interface pool, and a `TxGenerator` hands randomized `PacketItem` objects off to a `TxDriver`.",
+    "tasks": [
+      "Choose and wire the right SystemVerilog IPC mechanism for each of the three coordination needs, justifying why the other two mechanisms would be a poor fit for each role.",
+      "Demonstrate what happens when a synchronization trigger fires before the consumer process begins waiting, and contrast that with a producer pushing data into an unbounded channel before any consumer starts reading.",
+      "Exercise the shared-resource controller both as an exclusive single-access lock and as a multi-slot pool, proving when concurrent requesters proceed immediately versus when they stall.",
+      "Verify that handing a transaction object through the data channel transfers handle ownership rather than creating an independent copy, and analyze what happens if a requester exits early without returning its resource token."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interprocess Communication",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interprocess-communication",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

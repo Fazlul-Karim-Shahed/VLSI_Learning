@@ -1,0 +1,89 @@
+{
+  "id": "systemverilog-disable-fork",
+  "subjectId": "systemverilog",
+  "categoryId": "threads-processes",
+  "title": "SystemVerilog disable fork join",
+  "summary": "`fork...join_any` বা `fork...join_none`-এর পর parent resume করলেও বাকি spawned thread-গুলো background-এ চলতে থাকে। **`disable fork`** বর্তমান process-এর fork করা **সব active descendant process** সঙ্গে সঙ্গে terminate করে clean up করে।",
+  "difficulty": "advanced",
+  "tags": ["disable fork", "fork", "join_any", "join_none", "timeout", "process cleanup"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "`disable fork` বর্তমান process-এর প্রত্যক্ষ বা পরোক্ষভাবে fork করা **সব active descendant process** kill করে।",
+    "এটি কেবল সবচেয়ে কাছের (most recent) fork block নয়—আগের fork block-গুলো থেকে এখনো চলমান সব descendant-ও একসাথে বন্ধ করে দেয়।",
+    "যে thread `disable fork` চলার আগেই পুরোপুরি শেষ হয়ে গেছে, তার ওপর কোনো প্রভাব পড়ে না।",
+    "`disable fork` আগেই execute হয়ে যাওয়া statement (যেমন `$display` বা signal drive) **undo করতে পারে না**—কেবল pending কাজ বন্ধ করে।"
+  ],
+  "usage": "`fork...join_any` timeout pattern-এ event বা timeout-এর মধ্যে যেকোনো একটি জেতার পর **losing branch** বন্ধ করে clean up করার standard উপায় হলো `disable fork;`।",
+  "sections": [
+    {
+      "heading": "Why Disable a Fork?",
+      "summary": "`fork...join_any`-এর পর main thread resume করলেও বাকি অসম্পূর্ণ thread-গুলো নিজে থেকে বন্ধ হয় না—ফলে সেগুলো background-এ চলতে থেকে অপ্রয়োজনীয় output বা activity তৈরি করে।",
+      "codeExamples": [
+        {
+          "title": "Without disable fork: leftover threads keep running",
+          "language": "systemverilog",
+          "code": "module tb_top;\n  \n\tinitial begin\n\t\t// Fork off 3 sub-threads in parallel and the currently executing main thread\n\t\t// will finish when any of the 3 sub-threads have finished.\n\t\tfork\n  \n\t\t\t// Thread1 : Will finish first at time 40ns\n\t\t\t#40 $display (\"[%0t ns] Show #40 $display statement\", $time);  \n  \n\t\t\t// Thread2 : Will finish at time 70ns\n\t\t\tbegin\n\t\t\t\t#20 $display (\"[%0t ns] Show #20 $display statement\", $time);\n\t\t\t\t#50 $display (\"[%0t ns] Show #50 $display statement\", $time);\n\t\t\tend\n  \n\t\t\t// Thread3 : Will finish at time 60ns\n\t\t\t#60 $display (\"[%0t ns] TIMEOUT\", $time);\n\t\tjoin_any\n  \n\t\t// Display as soon as the fork is done\n\t\t$display (\"[%0tns] Fork join is done\", $time);  \n   end\nendmodule",
+          "output": "ncsim> run\n[20 ns] Show #20 $display statement\n[40 ns] Show #40 $display statement\n[40ns] Fork join is done\n[60 ns] TIMEOUT\n[70 ns] Show #50 $display statement\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "`Thread1` `40ns`-এ শেষ হওয়ায় `Fork join is done` ঠিক `40ns`-এ প্রিন্ট হয়। কিন্তু `disable fork` না থাকায় `Thread3`-এর `TIMEOUT` (`60ns`) ও `Thread2`-এর দ্বিতীয় display (`70ns`) পরেও execute হয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "উপরের output-এ `Fork join is done` ঠিক `40ns`-এ প্রিন্ট হচ্ছে কেন? — কারণ এখানে `fork...join_any` ব্যবহৃত হয়েছে, যা প্রথম শেষ হওয়া thread (`Thread1`, `40ns`)-এর পরই main thread-কে resume করে।"
+      }
+    },
+    {
+      "heading": "What Happens When a Fork Is Disabled?",
+      "summary": "`fork...join_any`-এর ঠিক পরই `disable fork;` বসালে `40ns`-এ চলমান সব pending child thread সঙ্গে সঙ্গে বন্ধ হয়ে যায়, কিন্তু আগে ঘটে যাওয়া কাজ অক্ষত থাকে।",
+      "codeExamples": [
+        {
+          "title": "With disable fork: pending threads killed immediately",
+          "language": "systemverilog",
+          "code": "module tb_top;\n  \n\tinitial begin\n   \t\t// Fork off 3 sub-threads in parallel and the currently executing main thread\n      \t// will finish when any of the 3 sub-threads have finished.\n\t\tfork\n  \n         // Thread1 : Will finish first at time 40ns\n         #40 $display (\"[%0t ns] Show #40 $display statement\", $time);  \n  \n         // Thread2 : Will finish at time 70ns\n         begin\n            #20 $display (\"[%0t ns] Show #20 $display statement\", $time);\n            #50 $display (\"[%0t ns] Show #50 $display statement\", $time);\n         end\n  \n         // Thread3 : Will finish at time 60ns\n          #60 $display (\"[%0t ns] TIMEOUT\", $time);\n      join_any\n  \n      // Display as soon as the fork is done\n      $display (\"[%0tns] Fork join is done, let's disable fork\", $time);  \n  \n      disable fork;\n   end\nendmodule",
+          "output": "ncsim> run\n[20 ns] Show #20 $display statement\n[40 ns] Show #40 $display statement\n[40ns] Fork join is done, let's disable fork\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "`40ns`-এ `disable fork;` চলার সাথে সাথে `Thread2` ও `Thread3` kill হয়—তাই `TIMEOUT` (`60ns`) বা `Show #50` (`70ns`) আর প্রিন্ট হয় না। তবে `Thread1` আগেই শেষ হয়েছিল এবং `Thread2`-এর `20ns`-এর display আগেই ঘটেছিল, তাই সেগুলো output-এ রয়ে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Timeout Cleanup Pattern",
+      "summary": "`wait (done)` এবং fixed timeout-এর `fork...join_any` race-এর ঠিক বাইরে `disable fork;` রাখলে যেই branch হারবে সেটি তৎক্ষণাৎ kill হয়ে যাবে।",
+      "codeExamples": [
+        {
+          "title": "Cleaning up the losing branch of a timeout race",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit done;\n\n  initial begin\n    fork\n      begin\n        wait (done);\n        $display (\"[%0t] Event occurred\", $time);\n      end\n      begin\n        #100;\n        $display (\"[%0t] Timed out\", $time);\n      end\n    join_any\n\n    disable fork;\n  end\nendmodule",
+          "explanation": "`done` `100ns`-এর আগে high হলে `Event occurred` প্রিন্ট হয় এবং `disable fork;` বাকি `#100` branch-কে kill করে। Timeout আগে হলে `Timed out` প্রিন্ট হয় এবং `disable fork;` ঝুলে থাকা `wait (done)` branch-কে বন্ধ করে দেয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`join_any` বা `join_none`-এর পর `disable fork` ভুলে যাওয়া**: Leftover thread-গুলো নিজে থেকে বন্ধ হয় না—simulation জুড়ে অপ্রত্যাশিতভাবে চলতে থাকতে পারে।",
+    "**`disable fork` কেবল সবচেয়ে কাছের fork block কাটে ধরে নেওয়া**: এটি একই process-এর আগে launch করা সব active descendant process-কে (ভিন্ন fork block-এর background thread-সহ) একসাথে kill করে।",
+    "**`disable fork` আগের কাজ undo করবে আশা করা**: যে display বা signal drive আগেই সম্পন্ন হয়েছে তা আর ফেরত যায় না—কেবল pending কাজ বন্ধ হয়।"
+  ],
+  "interviewNotes": [
+    "`disable fork` কি শুধু সর্বশেষ `fork` block-এর thread kill করে? — না, calling process-এর **সব active descendant process** (আগের fork ও nested fork-সহ) একসাথে kill করে।",
+    "যে thread আগেই শেষ হয়েছে বা আংশিক execute হয়েছে তার কী হয়? — সম্পূর্ণ শেষ হওয়া thread unaffected থাকে; আংশিক চলা thread-এর কেবল pending অংশ বন্ধ হয় (আগের side-effect undo হয় না)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "In a PCIe link-reset test, the main driver process launches a persistent background logger via `join_none` and later runs a `join_any` handshake race between link-up detection (`done`) and a watchdog timer, plus a multi-step side-effect branch that logs progress before blocking.",
+    "tasks": [
+      "Prevent the losing branch of the timeout race from ever printing or hanging after the race resolves, and verify which earlier statements from partially completed branches remain visible.",
+      "Demonstrate the unintended collateral damage when the same process executes `disable fork` while an unrelated earlier background logger is still active.",
+      "Explain why completed threads and already-executed actions cannot be rolled back by `disable fork`, and note what scoping mechanism would be needed to spare the unrelated background thread."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog disable fork join",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable-fork",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

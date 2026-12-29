@@ -1,0 +1,149 @@
+{
+  "id": "systemverilog-semaphore",
+  "subjectId": "systemverilog",
+  "categoryId": "interprocess-communication",
+  "title": "SystemVerilog Semaphore",
+  "summary": "`semaphore` হলো SystemVerilog-এর একটি built-in class যা নির্দিষ্ট সংখ্যক key থাকা একটি bucket-এর মতো কাজ করে। Mutual exclusion, shared resource access control এবং basic process synchronization-এ এটি ব্যবহৃত হয়।",
+  "difficulty": "intermediate",
+  "tags": ["semaphore", "mutex", "get", "put", "try_get", "shared resource", "fifo", "deadlock"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "`semaphore` একটি built-in class—declare করার পর `new(keyCount)` দিয়ে construct করতে হয় (default `keyCount = 0`)।",
+    "`get()` একটি **`task`** কারণ পর্যাপ্ত key না থাকলে এটি block করতে পারে; `put()` এবং `try_get()` কখনোই wait করে না বলে এগুলো **`function`**।",
+    "LRM অনুযায়ী `get()`-এ আটকে থাকা process-গুলো **FIFO order**-এ service পায়।",
+    "Bucket-এর key সংখ্যা `new()`-এর starting count-এ সীমাবদ্ধ নয়—`put()` সবসময় key যোগ করে, তাই অতিরিক্ত `put()` হলে শুরুর চেয়েও বেশি key জমা হতে পারে।",
+    "Semaphore কোনো **data** বহন করে না; কেবল ১টি key থাকলেই এটি mutex হিসেবে কাজ করে।"
+  ],
+  "usage": "একাধিক master বা component একটি single bus, memory model বা সীমিত সংখ্যক resource pool share করলে access নিয়ন্ত্রণ করতে `semaphore` ব্যবহৃত হয়। Resource free থাকলেই কেবল কাজ করে অন্যথায় skip করতে চাইলে `try_get()` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax and Built-in Methods",
+      "summary": "Semaphore declare করে `new()` দিয়ে শুরুতে কতটি key থাকবে তা নির্ধারণ করা হয় এবং চারটি built-in method দিয়ে key পরিচালনা করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Semaphore declaration syntax",
+          "language": "systemverilog",
+          "code": "semaphore \t[identifier_name];",
+          "explanation": "অন্য যেকোনো class object-এর মতোই semaphore handle declare করে ব্যবহারের আগে `new()` কল করতে হয়।"
+        }
+      ],
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`function new (int keyCount = 0);`", "Specifies the number of keys initially allocated to the bucket"],
+          ["`function void put (int keyCount = 1);`", "Returns the given number of keys to the bucket"],
+          ["`task get (int keyCount = 1);`", "Blocks until the given number of keys can be obtained from the bucket"],
+          ["`function int try_get (int keyCount = 1);`", "Attempts to obtain keys immediately, without blocking; returns a positive value on success, `0` if not enough keys are available"]
+        ]
+      }
+    },
+    {
+      "heading": "Basic Example: Mutual Exclusion With One Key",
+      "summary": "`new(1)` দিয়ে তৈরি semaphore **mutex** হিসেবে কাজ করে, যাতে একসময় কেবল একটি process shared resource ব্যবহার করতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Single-key library room mutex",
+          "language": "systemverilog",
+          "code": "module tb_top;\n   semaphore key;\n\n   initial begin\n      key = new (1);\n      fork\n         personA ();\n         personB ();\n         #25 personA ();\n      join_none\n   end\n\n   task getRoom (bit [1:0] id);\n      $display (\"[%0t] Trying to get a room for id[%0d] ...\", $time, id);\n      key.get (1);\n      $display (\"[%0t] Room Key retrieved for id[%0d]\", $time, id);\n   endtask\n\n   task putRoom (bit [1:0] id);\n      $display (\"[%0t] Leaving room id[%0d] ...\", $time, id);\n      key.put (1);\n      $display (\"[%0t] Room Key put back id[%0d]\", $time, id);\n   endtask\n\n   task personA ();\n      getRoom (1);\n      #20 putRoom (1);\n   endtask\n\n   task personB ();\n      #5  getRoom (2);\n      #10 putRoom (2);\n   endtask\nendmodule",
+          "output": "[0] Trying to get a room for id[1] ...\n[0] Room Key retrieved for id[1]\n[5] Trying to get a room for id[2] ...\n[20] Leaving room id[1] ...\n[20] Room Key put back id[1]\n[20] Room Key retrieved for id[2]\n[25] Trying to get a room for id[1] ...\n[30] Leaving room id[2] ...\n[30] Room Key put back id[2]\n[30] Room Key retrieved for id[1]\n[50] Leaving room id[1] ...\n[50] Room Key put back id[1]",
+          "explanation": "0ns-এ `personA` একমাত্র key নেয়, তাই 5ns-এ `personB` block হয়। লক্ষ্য করুন, `Room Key put back` লাইনটি `Room Key retrieved`-এর আগে প্রিন্ট হয়েছে—কারণ `put()` অপেক্ষমাণ process-কে wake করে, যা বর্তমান process এগোনোর পর execute হয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একটি key থাকলে দুটি process কি কখনো একই simulation time-এ `get()` ও `put()`-এর মাঝে থাকতে পারে? — **না।** একমাত্র key থাকায় প্রথম process সেটি ফেরত না দেওয়া পর্যন্ত দ্বিতীয় process `get()`-এ বাধ্যতামূলকভাবে block থাকে।"
+      }
+    },
+    {
+      "heading": "try_get(): Checking for a Key Without Waiting",
+      "summary": "Key না থাকলে অনির্দিষ্টকাল অপেক্ষা না করে সাথে সাথে অন্য কোনো কাজ করতে চাইলে `try_get()` ব্যবহৃত হয়। Key থাকলে এটিও `get()`-এর মতো key নিয়ে নেয়, তাই পরে `put()` করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Non-blocking attempt with try_get()",
+          "language": "systemverilog",
+          "code": "module tb;\n  semaphore key;\n\n  initial begin\n    key = new (1);\n\n    fork\n      // Process A takes the only key and holds it for 30ns\n      begin\n        key.get (1);\n        $display (\"[%0t] Process A acquired the key\", $time);\n        #30 key.put (1);\n        $display (\"[%0t] Process A released the key\", $time);\n      end\n\n      // Process B checks at 10ns, without blocking, whether a key is free\n      begin\n        #10;\n        if (key.try_get (1))\n          $display (\"[%0t] Process B got the key immediately\", $time);\n        else\n          $display (\"[%0t] Process B could not get the key right now - moving on instead of waiting\", $time);\n      end\n    join\n  end\nendmodule",
+          "output": "[0] Process A acquired the key\n[10] Process B could not get the key right now - moving on instead of waiting\n[30] Process A released the key",
+          "explanation": "10ns-এ Process A key ধরে রাখায় `try_get(1)` block না করেই `0` return করে এবং Process B `else` branch-এ চলে যায়।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check & Usage",
+        "content": "Process B যদি 10ns-এর বদলে **35ns**-এ `try_get(1)` করত, তবে কী return করত? — একটি **positive value (success)**, কারণ 30ns-এ Process A key ছেড়ে দিয়েছে। Background process-এ bus free থাকলে ব্যবহার করে না থাকলে cycle skip করতে এটি ব্যবহৃত হয়।"
+      }
+    },
+    {
+      "heading": "A Semaphore With Multiple Keys",
+      "summary": "একের বেশি key দিলে একসাথে ঠিক ততটি process চলতে পারে; সব key শেষ হলেই কেবল পরের process-কে block হতে হয়।",
+      "codeExamples": [
+        {
+          "title": "3-key resource pool with 4 workers",
+          "language": "systemverilog",
+          "code": "module tb;\n  semaphore pool;\n\n  task automatic use_resource (int id);\n    pool.get (1);\n    $display (\"[%0t] Worker %0d acquired a resource\", $time, id);\n    #10 pool.put (1);\n    $display (\"[%0t] Worker %0d released a resource\", $time, id);\n  endtask\n\n  initial begin\n    pool = new (3);   // 3 resources available at once\n\n    fork\n      use_resource (1);\n      use_resource (2);\n      use_resource (3);\n      use_resource (4);   // no key left for this one - has to wait\n    join\n  end\nendmodule",
+          "output": "[0] Worker 1 acquired a resource\n[0] Worker 2 acquired a resource\n[0] Worker 3 acquired a resource\n[10] Worker 1 released a resource\n[10] Worker 2 released a resource\n[10] Worker 3 released a resource\n[10] Worker 4 acquired a resource\n[20] Worker 4 released a resource",
+          "explanation": "Worker 1, 2, 3 শুরুতেই key পায়; Worker 4 কে 10ns পর্যন্ত wait করতে হয়। একই time step-এ প্রিন্ট হওয়ার ক্রম simulator-এর scheduling order-এর ওপর নির্ভর করে (অন্য simulator-এ release লাইনগুলোর ক্রম ভিন্ন হতে পারে)।"
+        },
+        {
+          "title": "Practice pattern: Non-blocking 5th worker competing at time 0",
+          "language": "systemverilog",
+          "code": "task try_use_resource (int id);\n  if (pool.try_get (1))\n    $display (\"[%0t] Worker %0d got a resource immediately\", $time, id);\n  else\n    $display (\"[%0t] Worker %0d found no resource available - skipping\", $time, id);\nendtask\n\n// Add to the fork block, after use_resource (4):\n// try_use_resource (5);",
+          "explanation": "Fork order অনুযায়ী Workers 1–3 সব key নিয়ে নিলে Worker 5 `skipping` প্রিন্ট করে; তবে standard fork order fix করে না বলে অন্য simulator-এ Worker 5 আগে চলে key পেয়েও যেতে পারে—কিন্তু কখনোই অপেক্ষা করে আটকে থাকে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Getting and Returning Several Keys at Once",
+      "summary": "প্রতিটি method-এ `keyCount` argument থাকায় একসাথে একাধিক key চাওয়া বা ফেরত দেওয়া যায়। `get(2)` ততক্ষণ অপেক্ষা করে যতক্ষণ না একসাথে ২টি key bucket-এ থাকে।",
+      "codeExamples": [
+        {
+          "title": "Multi-key put, try_get, and uncapped bucket behavior",
+          "language": "systemverilog",
+          "code": "module tb;\n  semaphore key;\n\n  initial begin\n    key = new (1);          // one key to start with\n    key.put (2);            // the bucket now holds 3 keys\n    $display (\"[%0t] try_get(3) returned %0d\", $time, key.try_get (3));\n    $display (\"[%0t] try_get(1) returned %0d\", $time, key.try_get (1));\n    fork\n      begin key.get (2); $display (\"[%0t] Got 2 keys\", $time); end\n      begin #10 key.put (1); $display (\"[%0t] Put 1 key back\", $time);\n            #10 key.put (1); $display (\"[%0t] Put 1 more key back\", $time); end\n    join\n  end\nendmodule",
+          "output": "[0] try_get(3) returned 1\n[0] try_get(1) returned 0\n[10] Put 1 key back\n[20] Put 1 more key back\n[20] Got 2 keys",
+          "explanation": "শুরুতে ১টি key থাকলেও `put(2)` সংখ্যাটিকে ৩ করে ফেলে (starting count-এ সীমাবদ্ধ নয়)। `try_get(3)` সব নিয়ে নেয়, তাই `try_get(1)` `0` দেয়। এরপর `get(2)` 10ns-এ ১টি key আসায় unblock হয় না—20ns-এ ২য় key আসার পরই ফিরে আসে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Semaphore, Mailbox or Event?",
+    "headers": ["Mechanism", "What it does", "Typical use"],
+    "rows": [
+      ["`semaphore`", "Counts keys; a process waits until it can take one", "Sharing a bus, a memory model or a fixed number of resources"],
+      ["`mailbox`", "Passes data objects from one process to another in order", "Sending transactions from a generator to a driver"],
+      ["`event`", "Signals that something happened, without carrying data", "Telling one process that another has reached a point"]
+    ]
+  },
+  "commonMistakes": [
+    "**`put()` দিয়ে key ফেরত দিতে ভুলে যাওয়া**: `get()` অথবা সফল `try_get()`-এর পর error path/early exit-এ key ফেরত না দিলে অপেক্ষমাণ সব process চিরতরে block হয়ে deadlock তৈরি হয়।",
+    "**`try_get()`-এর বদলে `get()` ব্যবহার করা**: Resource free না থাকলে অন্য কাজ করতে চাইলে `get()` ব্যবহার করলে process অনির্দিষ্টকাল আটকে পড়ে।",
+    "**Semaphore সবসময় mutex মনে করা**: কেবল `new(1)`-ই mutex; একাধিক key থাকলে বহু process একসাথে প্রবেশ করতে পারে—এমনকি অতিরিক্ত `put()` দুর্ঘটনাবশত একটি ১-key mutex-কেও pool বানিয়ে ফেলতে পারে।"
+  ],
+  "interviewNotes": [
+    "`get()` কেন `task` এবং `put()` ও `try_get()` কেন `function`? — `get()` key না পাওয়া পর্যন্ত simulation time খরচ করে block করতে পারে; বাকি দুটি কখনোই block করে না।",
+    "একাধিক process `get()`-এ আটকে থাকলে কে আগে key পাবে? — **FIFO order**-এ, যে আগে অপেক্ষা শুরু করেছে সে আগে পাবে।",
+    "Semaphore bucket কি `new()`-এর initial count-এ capped থাকে? — না, `put()` সবসময় key যোগ করে সংখ্যা বাড়াতে পারে।",
+    "সফল `try_get()`-এর পর কি `put()` করা দরকার? — হ্যাঁ, `try_get()` সফল হলে এটি সত্যিই key নিয়ে নেয়, তাই কাজ শেষে অবশ্যই ফেরত দিতে হবে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a bus-arbitration utility `SharedBusPool` for a multi-master SoC testbench where ordinary `MasterAgent` threads share a fixed number of bus channels, a high-bandwidth `BurstAgent` needs multiple channels simultaneously, and a low-priority `HousekeepingAgent` should skip work whenever no channel is immediately free.",
+    "tasks": [
+      "Enforce both exclusive single-resource access and concurrent multi-slot pool access using semaphore tokens, proving waiting requesters are served strictly in arrival order.",
+      "Implement the non-blocking opportunistic requester path so it immediately falls back when unavailable, and correctly returns the token whenever acquisition succeeds.",
+      "Model the multi-token atomic request where a requester waits until all required tokens are simultaneously available instead of waking up on a partial release.",
+      "Demonstrate the two classic semaphore bugs: how an early return on an error path causes permanent deadlock, and how an accidental extra release silently turns an exclusive lock into a multi-holder pool.",
+      "Briefly compare when this arbitration primitive should be replaced by a data-passing channel or a pure signaling handle."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Semaphore: get, put, try_get with Examples",
+      "url": "https://chipverify.com/systemverilog/systemverilog-semaphore",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

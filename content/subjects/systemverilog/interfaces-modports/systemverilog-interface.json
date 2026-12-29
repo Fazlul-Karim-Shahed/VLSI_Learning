@@ -1,0 +1,174 @@
+{
+  "id": "systemverilog-interface",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Interface",
+  "summary": "`interface` হলো সংশ্লিষ্ট signal-গুলোকে একটি reusable block-এ encapsulate করার SystemVerilog construct। আলাদা আলাদা signal connect করার বদলে একটি interface handle দিয়েই DUT এবং verification component সংযুক্ত করা যায়, এবং এটি একাধিক project-এ reuse করা সম্ভব।",
+  "difficulty": "basic",
+  "tags": ["interface", "logic", "modport", "clocking-block", "dut", "apb", "synthesis"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "একটি interface `interface` ও `endinterface`-এর মাঝে সংশ্লিষ্ট signal-গুলো একত্র করে রাখে।",
+    "DUT-connected interface signal সাধারণত `logic` হিসেবে declare করা হয়, যাতে continuous `assign` ও procedural block—দুই জায়গা থেকেই drive করা যায় এবং 4-state `X`/`Z` ধরা পড়ে।",
+    "`bit` ব্যবহার করলে `X` বা `Z` চুপচাপ `0` হয়ে যায়, ফলে uninitialized বা high-impedance bug লুকিয়ে থাকে।",
+    "একই interface-এ ভিন্ন ভিন্ন component-এর signal direction আলাদা করতে `modport` ব্যবহার করা হয়।",
+    "Interface-এর ভেতরে `task`, `function`, `parameter`, variable, functional coverage, assertion এবং একাধিক `clocking` block রাখা যায়।",
+    "Synthesis-এর সময় interface আলাদা individual wire-এ flatten হয়ে যায়—অর্থাৎ আলাদা port লেখার তুলনায় hardware একদম অভিন্ন থাকে।"
+  ],
+  "usage": "AMBA, AXI, APB-এর মতো protocol testbench-এ reusable verification component (VIP) ও DUT connect করতে interface ব্যবহৃত হয়, যাতে port list বারবার বদলাতে না হয়।",
+  "sections": [
+    {
+      "heading": "Basic Interface & Why Signals Are Declared logic",
+      "summary": "APB bus protocol-এর signal-গুলোকে `interface` ও `endinterface`-এর ভেতরে একসাথে রাখা হয়েছে। DUT-এর সাথে যুক্ত signal-গুলো `bit`, `wire` বা `reg`-এর বদলে `logic` হওয়া উচিত।",
+      "bullets": [
+        "**Flexibility**: Verilog-এ `reg` শুধু procedural block থেকে এবং `wire` শুধু `assign` দিয়ে drive করা যেত; `logic` দুটো থেকেই drive করা যায়।",
+        "**4-state visibility**: DUT কোনো signal-এ `X` বা `Z` drive করলে `logic` সেটি ধরে রাখে, কিন্তু 2-state `bit` সেটিকে `0` বানিয়ে দেয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "APB bus signals bundled inside apb_if",
+          "language": "systemverilog",
+          "code": "interface apb_if (input pclk);\n\tlogic [31:0]    paddr;\n\tlogic [31:0]    pwdata;\n\tlogic [31:0]    prdata;\n\tlogic           penable;\n\tlogic           pwrite;\n\tlogic           psel;\nendinterface",
+          "explanation": "`pclk` port হিসেবে interface-এ ঢুকেছে এবং APB protocol-এর সব data ও control signal `logic` টাইপে একটি single block-এ রাখা হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: bit vs logic",
+        "content": "Interface signal `logic`-এর বদলে `bit` হলে DUT দুর্ঘটনাবশত `X` drive করলেও testbench `0` দেখবে—ফলে uninitialized signal ও বৈধ `0`-এর পার্থক্য বোঝা যাবে না।"
+      }
+    },
+    {
+      "heading": "Defining Port Directions with modport",
+      "summary": "একই interface-এর signal-গুলো DUT এবং verification component উভয়েই ব্যবহার করে। তাই প্রতিটি component কোন signal read (`input`) আর কোনটি drive (`output`) করবে, তা `modport` দিয়ে নির্ধারণ করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Separate TB and DUT modport views in myBus",
+          "language": "systemverilog",
+          "code": "interface myBus (input clk);\n  logic [7:0]  data;\n  logic      enable;\n\n  // From TestBench perspective, 'data' is input and 'enable' is output\n  modport TB  (input data, clk, output enable);  \n\n  // From DUT perspective, 'data' is output and 'enable' is input\n  modport DUT (output data, input enable, clk);\nendinterface",
+          "explanation": "একই `data` ও `enable` signal `TB` modport-এ এক direction এবং `DUT` modport-এ তার বিপরীত direction পায়—যে component যেটি ব্যবহার করবে তার নিজস্ব perspective অনুযায়ী।"
+        }
+      ]
+    },
+    {
+      "heading": "Connecting an Interface to a DUT",
+      "summary": "Top testbench module-এ interface object তৈরি করে DUT-এ সঠিক `modport` (যেমন `busIf.DUT`) pass করতে হয়। Testbench চাইলে সরাসরি full, undirected interface handle দিয়েও signal drive করতে পারে।",
+      "codeExamples": [
+        {
+          "title": "DUT and tb_top connected through myBus interface",
+          "language": "systemverilog",
+          "code": "module dut (myBus busIf);\n  always @ (posedge busIf.clk)\n    if (busIf.enable)\n      busIf.data <= busIf.data+1;\n    else\n      busIf.data <= 0;\nendmodule\n\n// Filename : tb_top.sv\nmodule tb_top;\n  bit clk;\n\n  // Create a clock\n  always #10 clk = ~clk;\n\n  // Create an interface object\n  myBus busIf (clk);\n\n  // Instantiate the DUT; pass modport DUT of busIf\n  dut dut0 (busIf.DUT);\n\n  // Testbench code : let's wiggle enable\n  initial begin\n    busIf.enable  <= 0;\n    #10 busIf.enable <= 1;\n    #40 busIf.enable <= 0;\n    #20 busIf.enable <= 1;\n    #100 $finish;\n  end\nendmodule",
+          "explanation": "`dut0` instantiate করার সময় নির্দিষ্টভাবে `busIf.DUT` modport pass করা হয়েছে। অন্যদিকে testbench-এর `initial` block সরাসরি `busIf.enable` drive করছে (undirected view)।"
+        }
+      ]
+    },
+    {
+      "heading": "Advantages & Parameterization",
+      "summary": "Interface শুধু signal-ই নয়—`task`, `function`, `parameter`, variable, functional coverage ও assertion-ও ধারণ করতে পারে। Module-এর মতোই parameter ব্যবহার করে signal width design অনুযায়ী adjust করা যায়।",
+      "bullets": [
+        "Interface-এর মাধ্যমেই transaction monitor ও record করা যায়।",
+        "অনেক port থাকলেও single handle দিয়ে connect করা যায়, ফলে connection সংক্ষিপ্ত ও কম error-prone হয়।",
+        "Parameterization-এর মাধ্যমে একই interface ভিন্ন ভিন্ন data/bus width-এর design-এ ব্যবহার করা যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Port-by-port connection vs interface handle",
+          "language": "systemverilog",
+          "code": "//Before interface\ndut dut0  (.data (data),\n           .enable (enable),\n           //  all other signals\n           );\n\n// With interface - higher level of abstraction possible\ndut dut0  (busIf.DUT);",
+          "explanation": "প্রতিটি signal আলাদাভাবে map করার বদলে একটি `busIf.DUT` pass করলেই উচ্চতর abstraction পাওয়া যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Clocking Blocks Inside an Interface",
+      "summary": "Testbench signal-গুলো clock-এর সাপেক্ষে ঠিক কখন sample এবং drive হবে, তা **clocking block** নিয়ন্ত্রণ করে। একটি interface-এ একাধিক clocking block থাকতে পারে এবং skew মান parameterize-ও করা যায়।",
+      "bullets": [
+        "এটি মূলত testbench-related signal-এর জন্য, যা race condition-এর একটি বড় অংশ দূর করে (সম্পূর্ণভাবে নয়)।",
+        "`default input #3ns output #2ns;` থাকলে clock posedge-এর 3ns আগে input sample এবং 2ns পরে output drive হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Clocking block declaration with input and output skew",
+          "language": "systemverilog",
+          "code": "interface my_int (input bit clk);\n\t// Rest of interface code\n\n\tclocking cb_clk @(posedge clk);\n\t\tdefault input #3ns output #2ns;\n\t\tinput enable;\n\t\toutput data;\n\tendclocking\nendinterface",
+          "explanation": "`cb_clk` প্রতিটি `posedge clk`-এ `enable` 3ns আগে sample এবং `data` 2ns পরে drive করার timing rule সেট করে।"
+        },
+        {
+          "title": "Waiting on and driving through a clocking block",
+          "language": "systemverilog",
+          "code": "// To wait for posedge of clock\n@busIf.cb_clk;\n\n// To use clocking block signals\nbusIf.cb_clk.enable = 1;",
+          "explanation": "Assignment-এর আগে আলাদাভাবে `posedge clk`-এর জন্য অপেক্ষা করতে হয় না—output skew থাকায় `enable` স্বয়ংক্রিয়ভাবে পরবর্তী posedge-এর 2ns পরে drive হবে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Timing Example",
+        "content": "`default input #3ns output #2ns;` থাকা অবস্থায় যদি `clk`-এর posedge 100ns-এ ঘটে, তবে input sample হবে **97ns**-এ এবং output drive হবে **102ns**-এ।"
+      }
+    },
+    {
+      "heading": "What It Synthesizes Into",
+      "summary": "Design-এ ব্যবহৃত interface হলো module-গুলোর মধ্যকার wire bundle। Synthesis tool এটিকে individual signal-এ flatten করে, আর `modport` কেবল প্রতি পাশের signal direction নির্ধারণ করে।",
+      "codeExamples": [
+        {
+          "title": "Synthesizable producer-consumer design using stream_if",
+          "language": "systemverilog",
+          "code": "interface stream_if;\n  logic       valid, ready;\n  logic [7:0] data;\n  modport src (output valid, data, input  ready);\n  modport dst (input  valid, data, output ready);\nendinterface\n\nmodule producer (input logic clk, rst_n, stream_if.src s);\n  always_ff @(posedge clk or negedge rst_n)\n    if (!rst_n) begin s.valid <= 1'b0; s.data <= '0; end\n    else if (!s.valid || s.ready) begin s.valid <= 1'b1; s.data <= s.data + 8'd1; end\nendmodule\n\nmodule consumer (input logic clk, rst_n, stream_if.dst s, output logic [7:0] last);\n  assign s.ready = 1'b1;\n  always_ff @(posedge clk or negedge rst_n)\n    if (!rst_n) last <= '0;\n    else if (s.valid) last <= s.data;\nendmodule\n\nmodule top (input logic clk, rst_n, output logic [7:0] last);\n  stream_if s ();\n  producer p (.clk, .rst_n, .s(s));\n  consumer c (.clk, .rst_n, .s(s), .last);\nendmodule",
+          "explanation": "Yosys (SkyWater 130 nm high-density library) দিয়ে synthesize করলে এটি **17 flip-flops** (producer-এর 8-bit counter ও `valid`, consumer-এর 8-bit `last`) এবং **26 logic cells** (মোট 43 cells) তৈরি করে—আলাদা `valid`, `ready`, `data` port লিখলেও ঠিক একই 43 cells তৈরি হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Read-Only MONITOR Modport",
+      "summary": "একটি passive monitor কখনোই কোনো signal drive করে না, তাই এর modport-এ প্রতিটি signal `input` হিসেবে declare করা হয়—অন্য modport-এ সেগুলো `output` হলেও।",
+      "codeExamples": [
+        {
+          "title": "Adding a passive MONITOR modport to myBus",
+          "language": "systemverilog",
+          "code": "interface myBus (input clk);\n  logic [7:0]  data;\n  logic      enable;\n\n  modport TB      (input data, clk, output enable);\n  modport DUT     (output data, input enable, clk);\n\n  // A passive observer - every signal is an input, nothing is ever driven\n  modport MONITOR (input data, enable, clk);\nendinterface",
+          "explanation": "`DUT` modport-এ `data` `output` হওয়া সত্ত্বেও `MONITOR` modport-এ সব signal (`data`, `enable`, `clk`) `input` হিসেবে দেওয়া হয়েছে, যাতে monitor ভুল করেও কিছু drive না করতে পারে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Interface Signal Type: logic vs bit",
+    "headers": ["Feature", "logic", "bit"],
+    "rows": [
+      ["States", "4-state (`0`, `1`, `X`, `Z`)", "2-state (`0`, `1`)"],
+      ["DUT drives `X` or `Z`", "Preserved as `X`/`Z` — bug caught", "Silently converted to `0` — bug hidden"],
+      ["Driving flexibility", "Both `assign` and procedural blocks", "Procedural (variable type), not for catching `X`/`Z`"]
+    ]
+  },
+  "commonMistakes": [
+    "**Interface signal `bit`, `wire` বা `reg` হিসেবে declare করা**: DUT-connected signal-এ `bit` ব্যবহার করলে `X`/`Z` চুপচাপ `0` হয়ে যায়; তাই `logic` ব্যবহার করা উচিত।",
+    "**DUT instantiate করার সময় ভুল `modport` pass করা**: `busIf.DUT`-এর বদলে `busIf.TB` দিলে opposite direction-এর কারণে compile error বা silently wrong behavior হতে পারে।",
+    "**Clocking block ছাড়া সরাসরি DUT signal drive/sample করা**: `busIf.cb_clk.data`-এর বদলে সরাসরি `busIf.data` access করলে simulator scheduling order-এর ওপর নির্ভরশীল race condition ফিরে আসে।"
+  ],
+  "interviewNotes": [
+    "Interface signal-এ `reg`/`wire` বা `bit`-এর বদলে `logic` কেন ব্যবহার করা হয়? — `logic` procedural ও continuous দুই ধরনের assignment support করে এবং 4-state `X`/`Z` ধরে রাখে।",
+    "Synthesis-এ interface কি অতিরিক্ত hardware তৈরি করে? — না, এটি individual wire-এ flatten হয়ে যায়; আলাদা port-এর সমান cell-ই তৈরি হয়।",
+    "Interface-এর ভেতরে signal ছাড়া আর কী কী থাকতে পারে? — `modport`, `clocking` block, `task`, `function`, `parameter`, variable, assertion এবং functional coverage।",
+    "Passive monitor-এর জন্য modport কীভাবে লেখা হয়? — সব signal (অন্য modport-এ `output` হলেও) `input` হিসেবে declare করা হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are integrating a reusable streaming handshake interface (`stream_bus_if` with `clk`, `valid`, `ready`, and `data`) between a pipelined RTL block, its testbench driver, and a passive protocol monitor so the same verification IP can be reused across projects without editing port lists.",
+    "tasks": [
+      "Encapsulate the streaming bus signals using a data type that supports both continuous and procedural driving while preserving full unknown and high-impedance visibility from the DUT.",
+      "Provide separate directional views for the active producer, active consumer/DUT, and a strictly passive observer so no component can accidentally drive a signal it does not own.",
+      "Add a clock-relative testbench timing block with explicit input sampling and output driving skews so driver and sampler accesses avoid direct-access race conditions without manual clock-edge delays before every assignment.",
+      "Demonstrate top-level instantiation connecting the DUT with its proper directional view while exposing an easy-to-reuse handle, and confirm whether introducing this interface changes synthesized gate count compared to discrete ports.",
+      "Verify what breaks if a 2-state signal type is chosen, if the wrong directional view is passed to the DUT, or if testbench code bypasses the timing block."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interface",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

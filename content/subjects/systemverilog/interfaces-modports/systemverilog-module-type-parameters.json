@@ -1,0 +1,123 @@
+{
+  "id": "systemverilog-module-type-parameters",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Module Type Parameters",
+  "summary": "Value parameter দিয়ে ভিন্ন bit width বা depth তৈরি করা যায়; ঠিক একইভাবে `parameter type` ব্যবহার করে একটি module, interface, বা program definition দিয়ে ভিন্ন ভিন্ন instance-এ ভিন্ন data type তৈরি করা যায়। এতে প্রতিটা data type-এর জন্য আলাদা করে পুরো block আবার লিখতে হয় না।",
+  "difficulty": "intermediate",
+  "tags": ["parameter type", "module", "interface", "program", "dependent parameter", "defparam", "override", "typedef"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "`parameter type` দিয়ে এমন একটি parameter declare করা হয় যার default ও override উভয়ই **data type** (plain value নয়)।",
+    "একই parameter list-এ আগে declare করা type parameter-এর উপর পরের value parameter-এর type নির্ভর করতে পারে (যেমন `parameter T RESET_VAL = '0`)।",
+    "Instantiation-এর সময় `#(.name(type))` syntax দিয়ে type parameter override করা যায়—built-in vector ছাড়াও `typedef` করা struct বা enum দেওয়া যায়।",
+    "`parameter type` কেবল module নয়, **interface** এবং **program**-এও একইভাবে কাজ করে।",
+    "Type parameter কখনো `defparam` দিয়ে override করা যায় না এবং override expression-এ hierarchical name ব্যবহার করা যায় না।"
+  ],
+  "usage": "যখন একই register, comparator, বা handshake interface-কে ভিন্ন payload width কিংবা user-defined `typedef` struct/enum-এর সাথে reuse করতে হয়, তখন source code duplicate না করে `parameter type` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Declaring a Type Parameter",
+      "summary": "সাধারণ `parameter`-এর পরিবর্তে `parameter type` লিখে একটি data type default হিসেবে দেওয়া হয়। এই type-টি সরাসরি port বা internal signal-এ ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Generic register with dependent value parameter",
+          "language": "systemverilog",
+          "code": "module generic_reg #(\n  parameter type T         = logic [7:0],\n  parameter      T RESET_VAL = '0\n) (\n  input  logic clk,\n  input  logic rst_n,\n  input  logic en,\n  input  T     d,\n  output T     q\n);\n\n  always_ff @(posedge clk or negedge rst_n)\n    if (!rst_n) q <= RESET_VAL;\n    else if (en) q <= d;\n\nendmodule",
+          "explanation": "`d` এবং `q` port-গুলোর type হলো `T`, যা default হিসেবে 8-bit `logic [7:0]`। `RESET_VAL` একটি সাধারণ value parameter, তবে এর type `int`-এর বদলে `T`—এটি বৈধ কারণ একই parameter list-এ `T` আগে declare করা হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Overriding a Type Parameter at Instantiation",
+      "summary": "Value parameter-এর মতোই instance করার সময় `#(.name(...))` দিয়ে type parameter override করা হয়—শুধু ভিতরে value-এর বদলে data type থাকে।",
+      "codeExamples": [
+        {
+          "title": "Instantiating generic_reg with default and overridden types",
+          "language": "systemverilog",
+          "code": "module top;\n  logic clk, rst_n, en;\n\n  // Uses the default: T = logic [7:0], RESET_VAL = '0\n  generic_reg reg8 (.clk, .rst_n, .en, .d(8'h00), .q());\n\n  // Overrides T to a 16-bit vector; RESET_VAL now defaults to a 16-bit '0 automatically\n  generic_reg #(.T(logic [15:0])) reg16 (.clk, .rst_n, .en, .d(16'hBEEF), .q());\nendmodule",
+          "explanation": "`reg8` default `logic [7:0]` ব্যবহার করে। `reg16`-এ `T` override করে `logic [15:0]` করলে `RESET_VAL` আলাদাভাবে override না করলেও স্বয়ংক্রিয়ভাবে 16-bit `'0` হয়ে যায়। চাইলে `typedef` করা struct বা enum-ও পাঠানো যায়।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check: Overriding Both T and RESET_VAL",
+        "content": "`generic_reg #(.T(logic [15:0]), .RESET_VAL(16'hFFFF)) reg16 (...)` লেখা সম্পূর্ণ বৈধ এবং compile হবে। এক্ষেত্রে `RESET_VAL` আর type-dependent default নেয় না; বরং দেওয়া explicit 16-bit value-টিই ব্যবহার করে।"
+      }
+    },
+    {
+      "heading": "Type Parameters on Interfaces",
+      "summary": "একই `parameter type` mechanism `interface`-এও কাজ করে, ফলে একই interface definition দিয়ে ভিন্ন payload type বহন করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Generic interface carrying parameterized payload type",
+          "language": "systemverilog",
+          "code": "interface generic_if #(parameter type T = logic [31:0]);\n  T     data;\n  logic valid;\n  logic ready;\nendinterface",
+          "explanation": "8-bit বা 64-bit design-এর জন্য দ্বিতীয় interface লেখার দরকার নেই। একবার default রেখে এবং একবার `T`-কে `logic [63:0]` দিয়ে override করে দুবার instantiate করলেই হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Restrictions Worth Knowing",
+      "summary": "Type parameter ব্যবহার করার সময় নিচের নিয়মগুলো অবশ্যই মেনে চলতে হয়:",
+      "bullets": [
+        "Type parameter-এ কেবল data type দেওয়া যায় (plain value নয়), এবং value parameter-এ কেবল value দেওয়া যায় (data type নয়)।",
+        "কোন parameter-টি কোন ধরনের তা গুলিয়ে ফেললে compile error হয়।",
+        "`defparam` statement দিয়ে type parameter override করা যায় না—শুধু instantiation point-এই override করতে হবে।",
+        "Type parameter-এর override expression-এ hierarchical name ব্যবহার করা যায় না। Plain type name, `typedef` name, অথবা package-scoped type reference বৈধ।"
+      ]
+    },
+    {
+      "heading": "Keeping Fixed-Width Outputs Alongside Type Parameters",
+      "summary": "কোনো module-এ সব port `T` type হতে হয় না; যেসব signal-এর width অপরিবর্তিত থাকবে সেগুলো সাধারণ `logic` রাখা যায়।",
+      "codeExamples": [
+        {
+          "title": "Generic comparator with fixed 1-bit match output",
+          "language": "systemverilog",
+          "code": "module generic_eq #(\n  parameter type T = logic [7:0]\n) (\n  input  T     a,\n  input  T     b,\n  output logic match\n);\n  assign match = (a == b);\nendmodule\n\nmodule top;\n  logic [7:0]  a8, b8;\n  logic [31:0] a32, b32;\n  logic        m8, m32;\n\n  generic_eq              cmp8  (.a(a8),  .b(b8),  .match(m8));\n  generic_eq #(.T(logic [31:0])) cmp32 (.a(a32), .b(b32), .match(m32));\nendmodule",
+          "explanation": "উভয় instance-এই `match` সবসময় 1-bit `logic` থাকে। কেবল `a` ও `b`-এর width `T` অনুযায়ী 8-bit (`cmp8`) এবং 32-bit (`cmp32`) হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Value Parameter vs Type Parameter",
+    "headers": ["Feature", "Value Parameter", "Type Parameter"],
+    "rows": [
+      ["Declaration", "`parameter ...` (e.g., `parameter T RESET_VAL = '0`)", "`parameter type T = logic [7:0]`"],
+      ["Accepts", "Plain values / expressions matching its type", "Data types only (built-in, `typedef` struct/enum, package-scoped type)"],
+      ["Instantiation Override", "`#(.name(value))`", "`#(.name(data_type))`"],
+      ["`defparam` Support", "Not restricted by the type-parameter rule", "Forbidden — instantiation override only"],
+      ["Hierarchical Override Name", "Depends on normal value rules", "Not allowed"]
+    ]
+  },
+  "commonMistakes": [
+    "**Dependent parameter না দেখে type parameter override করা**: `generic_reg`-এ `RESET_VAL`-এর default `'0` সরাসরি `T`-এর উপর নির্ভরশীল। `T`-কে এমন কোনো type (যেমন class handle) দিয়ে override করলে যেখানে `'0` অর্থহীন, সেখানে elaboration error হয় dependent parameter-এ—মূল override line-এ নয়, তাই প্রথমবার debug করতে ভুল হতে পারে।",
+    "**Type parameter connected module-এ auto-propagate হবে ভাবা**: Value parameter-এর মতোই একটি instance-এ override করলে অন্য instance বা তার সাথে যুক্ত আলাদা module-এর parameter পরিবর্তন হয় না। প্রতিটি parameterized module/interface/program স্বাধীন; প্রত্যেক দিকেই matching override দিতে হয়।",
+    "**Value এবং type parameter গুলিয়ে ফেলা**: Type parameter-এ plain value বা value parameter-এ data type দিলে compile error আসে।"
+  ],
+  "interviewNotes": [
+    "একই parameter list-এ পরে declare করা value parameter আগের `parameter type T`-কে নিজের type হিসেবে ব্যবহার করতে পারে (`parameter T RESET_VAL = '0`), এবং `T` override করলে তার default স্বয়ংক্রিয়ভাবে recompute হয়।",
+    "`defparam` দিয়ে type parameter override করা যায় না, এবং override expression-এ hierarchical path name ব্যবহার করা অবৈধ।",
+    "Type parameter শুধু module-এ নয়—`interface`, `program`, এবং parameterized class-এও একইভাবে ব্যবহার করা যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a reusable pipeline stage module `pipe_stage` and its companion handshake interface `pipe_if` to carry different payload formats across a multi-block SoC—narrow byte flags on control paths, wider buses on data paths, and custom packed structs on packet engines—without duplicating RTL source files.",
+    "tasks": [
+      "Parameterize both the pipeline stage module and the handshake interface with a payload type, keeping control/status flags as fixed single-bit signals.",
+      "Include a reset value parameter in the module whose type and default depend on the earlier type parameter.",
+      "Instantiate the design for default width, a wider vector width, a custom `typedef` type, and one case that explicitly overrides both the type and its dependent value parameter.",
+      "Explain why connected modules and interfaces must each receive matching overrides independently, what elaboration trap occurs if an incompatible type is supplied with the dependent default, and which override methods are disallowed for type parameters."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Module Type Parameters",
+      "url": "https://chipverify.com/systemverilog/systemverilog-module-type-parameters",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

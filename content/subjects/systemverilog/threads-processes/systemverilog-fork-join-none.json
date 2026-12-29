@@ -1,0 +1,131 @@
+{
+  "id": "systemverilog-fork-join-none",
+  "subjectId": "systemverilog",
+  "categoryId": "threads-processes",
+  "title": "SystemVerilog fork join_none",
+  "summary": "`fork...join_none`-এ parent thread **কোনো spawned thread-এর জন্য অপেক্ষা না করেই** সঙ্গে সঙ্গে পরের statement execute করে। সব forked thread স্বাধীনভাবে background-এ চলতে থাকে।",
+  "difficulty": "intermediate",
+  "tags": ["fork", "join_none", "automatic task", "loop", "nested fork", "background thread"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Parent thread `fork...join_none`-এর পর **০টি thread-এর জন্য** অপেক্ষা করে—অর্থাৎ delay `#0` হলেও parent-এর পরের statement আগেই চলে।",
+    "সব forked thread স্বাধীনভাবে background-এ চলতে থাকে এবং নিজেরাই বন্ধ হয় না।",
+    "Nested `fork...join_none`-এও কোনো level তার containing thread-কে block করে না।",
+    "একাধিক thread থেকে একই `task` কল করলে **`automatic`** বাধ্যতামূলক; নইলে delay latch হলেও shared argument (যেমন string) overwrite হয়ে যায়।",
+    "Loop-এর ভেতরে `fork...join_none` চালালে loop body-তে `automatic` local variable-এ loop variable snapshot নিতে হবে।"
+  ],
+  "usage": "Main test sequence block না করেই **persistent background task**—যেমন `forever` loop-সহ monitor বা scoreboard—চালু করতে `fork...join_none` সবচেয়ে বেশি ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Basic fork...join_none",
+      "summary": "Spawned thread-গুলোর কাজ শেষ হওয়ার আগেই parent সঙ্গে সঙ্গে পরের লাইনে চলে যায়।",
+      "codeExamples": [
+        {
+          "title": "Basic fork...join_none syntax",
+          "language": "systemverilog",
+          "code": "fork\n\t// Thread 1\n\t// Thread 2\n\t// ...\n\t// Thread N\njoin_none",
+          "explanation": "N-টি thread background-এ spawn করে parent কোনো wait ছাড়াই পরের statement-এ এগিয়ে যায়।"
+        },
+        {
+          "title": "Three background threads with join_none",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n\t\tfork\n          print (20, \"Thread1_0\");\n          print (30, \"Thread1_1\");\n          print (10, \"Thread2\");  \n\t\tjoin_none\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n\tend\n  \n  // Note that we need automatic task\n  task automatic print (int _time, string t_name);\n    #(_time) $display (\"[%0t] %s\", $time, t_name);\n  endtask\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[0] Main Thread: Fork join has finished\n[10] Thread2\n[20] Thread1_0\n[30] Thread1_1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`0ns`-এই `Main Thread: Fork join has finished` প্রিন্ট হয়। এরপর `Thread2` (`10ns`), `Thread1_0` (`20ns`), এবং `Thread1_1` (`30ns`) background-এ নিজ নিজ সময়ে execute হয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "তিনটি `print()` call-এর delay `#0` করে দিলেও কি `Main Thread: Fork join has finished` আগেই print হবে? — **হ্যাঁ**। Child-এর delay যত ছোটই হোক, `join_none` parent-কে সাথে সাথেই এগিয়ে যেতে দেয়।"
+      }
+    },
+    {
+      "heading": "Nested fork...join_none",
+      "summary": "Outer বা inner—কোনো `fork...join_none`-ই তার containing thread-কে block করে না।",
+      "codeExamples": [
+        {
+          "title": "Nested fork...join_none example",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n\t\tfork\n          begin\n\t\t\tfork\n              print (20, \"Thread1_0\");\n              print (30, \"Thread1_1\");\n            join_none\n            $display(\"[%0t] Nested fork has finished\", $time);\n          end\n          print (10, \"Thread2\");  \n        join_none\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n\tend\n  \n  // Note that we need automatic task\n  task automatic print (int _time, string t_name);\n    #(_time) $display (\"[%0t] %s\", $time, t_name);\n  endtask\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[0] Main Thread: Fork join has finished\n[0] Nested fork has finished\n[10] Thread2\n[20] Thread1_0\n[30] Thread1_1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Outer `join_none` সঙ্গে সঙ্গে main message print করে `0ns`-এ। একই `0ns`-এ `begin...end` block-এর inner `join_none`-ও কোনো অপেক্ষা না করে `Nested fork has finished` print করে দেয়; বাকি তিনটি `print()` পরে `10ns`, `20ns`, `30ns`-এ চলে।"
+        }
+      ]
+    },
+    {
+      "heading": "Why Do We Need an automatic Task?",
+      "summary": "`automatic` না দিলে task-টি static হয়, ফলে সব concurrent call একই `_time` ও `t_name` memory location share করে এবং পরের call আগের মান overwrite করে ফেলে।",
+      "codeExamples": [
+        {
+          "title": "Broken static (non-automatic) task called concurrently",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n    fork\n          print (20, \"Thread1_0\");\n          print (30, \"Thread1_1\");\n          print (10, \"Thread2\");  \n    join_none\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n  end\n\n  // Note that this is not an automatic task, its static\n  task print (int _time, string t_name);\n    #(_time) $display (\"[%0t] %s\", $time, t_name);\n  endtask\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[0] Main Thread: Fork join has finished\n[10] Thread2\n[20] Thread2\n[30] Thread2\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "তিনটি call-ই `0ns`-এ শুরু হয়ে suspend হওয়ার আগেই নিজের `#(_time)` delay latch করে নেয়—তাই timing ঠিক (`10`, `20`, `30`) থাকে। কিন্তু `t_name` পড়া হয় delay শেষে `$display`-এর সময়। তার আগেই শেষ call `print(10, \"Thread2\")` shared `t_name` overwrite করে ফেলায় তিনটিই `\"Thread2\"` প্রিন্ট করে!"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Call-Order Check",
+        "content": "Broken static task-এর call order যদি `print(30, \"Thread1_1\")`, `print(10, \"Thread2\")`, `print(20, \"Thread1_0\")` করা হয় তবে কী print হবে? — Timing থাকবে `10`, `20`, `30`, কিন্তু **তিনটিই `\"Thread1_0\"`** print করবে (কারণ সেটিই shared storage-এ শেষ লেখা নাম)।"
+      }
+    },
+    {
+      "heading": "Forking Inside a Loop (automatic Local Variable Fix)",
+      "summary": "Task ছাড়াই loop-এর ভেতরে `fork...join_none` চালালে সব process একই loop variable `i`-এর reference ধরে রাখে। Delay শেষে `$display` চালার সময় loop শেষ হয়ে যাওয়ায় সবাই সাধারণত শেষ মান (`5`) print করে।",
+      "codeExamples": [
+        {
+          "title": "Broken: forking inside a for loop without snapshot",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    for (int i = 0; i < 5; i++) begin\n      fork\n        #10 $display (\"[%0t] i = %0d\", $time, i);\n      join_none\n    end\n    #20 $finish;\n  end\nendmodule",
+          "explanation": "`i` একটিমাত্র shared storage location। Loop শেষ হতেই `i` হয়ে যায় `5` (`i < 5` fail করে)। ফলে `#10` পরে ৫টি forked process-ই `i`-এর বর্তমান মান `5` দেখতে পায়।"
+        },
+        {
+          "title": "Fixed: capturing an automatic local copy per iteration",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    for (int i = 0; i < 5; i++) begin\n      automatic int j = i;   // a fresh copy, local to this iteration\n      fork\n        #10 $display (\"[%0t] j = %0d\", $time, j);\n      join_none\n    end\n    #20 $finish;\n  end\nendmodule",
+          "explanation": "Loop body-তে `automatic int j = i;` থাকায় প্রতিটি iteration-এ `j`-এর সম্পূর্ণ নতুন copy তৈরি হয়। ফলে ৫টি forked process প্রত্যেকেই নিজের আলাদা মান (`0`–`4`) print করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Static Task Bug vs Loop Variable Bug",
+    "headers": ["Aspect", "Non-automatic Task Bug", "Fork Inside Loop Bug"],
+    "rows": [
+      ["Root cause", "সব concurrent call task-এর একই arguments/locals share করে", "সব forked thread একই loop variable `i` share করে"],
+      ["Symptom", "Delay ঠিক থাকে, কিন্তু সব call শেষ লেখা argument print করে", "সব spawned thread loop-এর final value (যেমন `5`) print করে"],
+      ["Fix", "`task automatic` declare করা", "Loop body-তে `automatic int j = i;` snapshot নেওয়া"]
+    ]
+  },
+  "commonMistakes": [
+    "**`join_none` অন্তত ১টি thread-এর অপেক্ষা করে ভাবা**: `join_none` ০টি thread-এর জন্য wait করে; অন্তত ১টির জন্য wait চাইলে `join_any` দরকার।",
+    "**Concurrent task-এ `automatic` না দেওয়া**: Timing ঠিক থাকলেও data চুপচাপ overwrite হয়ে যাওয়া খুব সূক্ষ্ম ও কঠিন bug তৈরি করে।",
+    "**Leftover background thread সামলাতে ভুলে যাওয়া**: `join_none`-এর thread নিজে থেকে থামে না; প্রয়োজনে `wait fork` বা `disable fork` ব্যবহার করতে হয়।",
+    "**Loop-এর ভেতরে snapshot ছাড়া fork করা**: `automatic int j = i;` না নিলে সব iteration-এর thread loop-এর শেষ মান দেখবে।"
+  ],
+  "interviewNotes": [
+    "Static task-এ `print(20, \"A\")`, `print(30, \"B\")`, `print(10, \"C\")` fork করলে timing ঠিক (`10`, `20`, `30`) থাকে অথচ নাম সব `\"C\"` আসে কেন? — কারণ `#(_time)` delay suspend হওয়ার আগেই evaluate হয়ে latch হয়, কিন্তু `t_name` delay-এর পর `$display`-তে পড়া হয় (যতক্ষণে শেষ call shared `t_name` overwrite করে ফেলেছে)।",
+    "Loop-এর ভেতরে `for (int i = 0; i < 5; i++) fork #10 $display(i); join_none` লিখলে বেশিরভাগ/সবগুলো `5` প্রিন্ট করে কেন? — `i` একটি shared variable; `#10` পরে loop শেষ হয়ে `i == 5` হয়ে থাকে। Fix: `automatic int j = i;`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A multi-lane packet generator spawns one background worker per active lane using a loop and a shared logging task (`delay`, `lane_name`) so the main test controller can immediately advance to monitoring and error injection.",
+    "tasks": [
+      "Launch all lane workers non-blockingly (including one nested non-blocking launch group) and confirm why the parent and nested continuation messages execute before any worker output regardless of delay length.",
+      "Reproduce the silent overwrite bug inside the shared non-automatic task and trace step-by-step why individual wait delays still stay accurate while every printed label collapses to the last-invoked argument; verify what happens when call order is permuted.",
+      "Reproduce the separate loop-variable sharing bug when forking directly inside the lane loop, then apply the distinct iteration-local fix rather than relying on a task qualifier.",
+      "Explain how leftover non-blocking workers behave at simulation end if neither waited on nor terminated."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog fork join_none",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fork-join-none",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

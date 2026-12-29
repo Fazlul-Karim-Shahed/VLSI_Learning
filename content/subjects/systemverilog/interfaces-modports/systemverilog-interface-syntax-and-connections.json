@@ -1,0 +1,173 @@
+{
+  "id": "systemverilog-interface-syntax-and-connections",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Interface Syntax and Connections",
+  "summary": "এই টপিকে `interface`-এর formal syntax, plain Verilog ও SystemVerilog design-এর সাথে connection করার পার্থক্য, বড় design-এ traditional port connection-এর সীমাবদ্ধতা, interface array এবং interface-এর ভেতরে `task`, `function`, assertion ও coverage রাখার উপায় আলোচনা করা হয়েছে।",
+  "difficulty": "basic",
+  "tags": ["interface", "syntax", "verilog", "systemverilog", "interface-array", "assertions", "coverage"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Interface `interface [name] ([port_list]); ... endinterface` আকারে লেখা হয় এবং port ছাড়াও define করা যায়।",
+    "একটি interface-এর ভেতরে **module instantiate করা যায় না**; তবে module-এর ভেতরে interface instantiate করা যায়।",
+    "Plain Verilog DUT-এর সাথে interface যুক্ত করলেও instantiation-এ প্রতিটি port আলাদাভাবেই map করতে হয়; কিন্তু SystemVerilog DUT পুরো interface handle-কে একটি port হিসেবে নিতে পারে।",
+    "Port-less interface instantiate করার সময়ও খালি `()` দিতে হয় (যেমন `mif m_if();`), নাহলে compile error হয়।",
+    "একাধিক module instance-এ একই interface instance pass করলে তারা একই physical signal share করে; স্বাধীন signal চাইলে আলাদা instance বা **interface array** ব্যবহার করতে হয়।",
+    "Interface-এর ভেতরে `task`, `function`, assertion ও `covergroup` রাখলে সেগুলো signal-এর সাথেই প্রতিটি instance-এ স্বয়ংক্রিয়ভাবে পাওয়া যায়।"
+  ],
+  "usage": "বড় SoC বা multi-slave design-এ বারবার একই bus/control port list পরিবর্তন ও maintain করার ঝামেলা এড়াতে, এবং protocol checking/reset helper logic এক জায়গায় centralize করতে ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Formal Interface Syntax",
+      "summary": "Module-এর মতোই interface port-সহ অথবা port-ছাড়া declare করা যায়। এতে signal ছাড়াও `function`, `task`, variable, `parameter`, `modport`, `clocking` block, assertion, coverage, `initial`/`always` procedure এবং continuous `assign` থাকতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Formal interface declaration syntax",
+          "language": "systemverilog",
+          "code": "interface [name] ([port_list]);\n\t[list_of_signals]\nendinterface",
+          "explanation": "Interface-এর সব signal ও member `interface` এবং `endinterface`-এর মাঝে declare করা হয়। মনে রাখতে হবে—module-এর ভেতরে interface instantiate করা যায়, কিন্তু interface-এর ভেতরে module instantiate করা যায় না।"
+        }
+      ]
+    },
+    {
+      "heading": "Connecting an Interface to a Verilog Design",
+      "summary": "Plain Verilog module interface handle সরাসরি port হিসেবে নিতে পারে না। তাই testbench-এ interface object বানালেও DUT instantiation-এ প্রতিটি signal আলাদাভাবেই (`.port(if.sig)`) connect করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Plain Verilog up-down counter DUT (counter_ud)",
+          "language": "verilog",
+          "code": "module counter_ud\n  #(parameter WIDTH = 4)\n  (\n  input \t\t\t\t\tclk,\n  input \t\t\t\t\trstn,\n  input wire [WIDTH-1:0]\tload,\n  input \t\t\t\t\tload_en,\n  input \t\t\t\t\tdown,\n  output \t\t\t\t\trollover,\n  output reg [WIDTH-1:0]\tcount\n);\n  \n  always @ (posedge clk or negedge rstn) begin\n    if (!rstn)\n   \t\tcount <= 0;\n    else\n      if (load_en)\n        count <= load;\n      else begin\n      \tif (down)\n        \tcount <= count - 1;\n      \telse\n        \tcount <= count + 1;\n      end\n  end\n  \n  assign rollover = &count;\nendmodule",
+          "explanation": "একটি parameterized up-down counter: `load_en` high থাকলে `load` value নেয়, `down` high থাকলে count কমে, নাহলে বাড়ে। সব bit `1` হলে (maximum মান) `rollover` high হয়।"
+        },
+        {
+          "title": "Connecting cnt_if to Verilog counter_ud port-by-port",
+          "language": "systemverilog",
+          "code": "interface cnt_if #(parameter WIDTH = 4) (input bit clk);\n  logic \t\t\trstn;\n  logic \t\t\tload_en;\n  logic [WIDTH-1:0] load;\n  logic [WIDTH-1:0] count;\n  logic \t\t\tdown;\n  logic \t\t\trollover;\nendinterface\n\nmodule tb;\n  reg clk;\n  \n  // TB Clock Generator used to provide the design\n  // with a clock -> here half_period = 10ns => 50 MHz\n  always #10 clk = ~clk;\n  \n  cnt_if \t  cnt_if0 (clk);\n  counter_ud  c0 ( \t.clk \t\t(cnt_if0.clk),\n                  \t.rstn \t\t(cnt_if0.rstn),\n                  \t.load \t\t(cnt_if0.load),\n                  \t.load_en \t(cnt_if0.load_en),\n                  \t.down \t\t(cnt_if0.down),\n                  \t.rollover \t(cnt_if0.rollover),\n                  \t.count \t\t(cnt_if0.count));\n  \n  initial begin\n    bit load_en, down;\n    bit [3:0] load;\n  \n    $monitor(\"[%0t] down=%0b load_en=%0b load=0x%0h count=0x%0h rollover=%0b\",\n    \t$time, cnt_if0.down, cnt_if0.load_en, cnt_if0.load, cnt_if0.count, cnt_if0.rollover);\n  \n    // Initialize testbench variables\n    clk <= 0;\n    cnt_if0.rstn <= 0;\n    cnt_if0.load_en <= 0;\n    cnt_if0.load <= 0;\n    cnt_if0.down <= 0;\n  \n    // Drive design out of reset after 5 clocks\n    repeat (5) @(posedge clk);\n    cnt_if0.rstn <= 1;\n  \n    // Drive stimulus -> repeat 5 times\n    for (int i = 0; i < 5; i++) begin\n  \n      // Drive inputs after some random delay\n      int delay = $urandom_range (1,30);\n      #(delay);\n  \n      // Randomize input values to be driven\n      std::randomize(load, load_en, down);\n  \n      // Assign tb values to interface signals\n      cnt_if0.load <= load;\n      cnt_if0.load_en <= load_en;\n      cnt_if0.down <= down;\n    end\n  \n    // Wait for 5 clocks and finish simulation\n    repeat(5) @ (posedge clk);\n    $finish;\n  end\nendmodule",
+          "output": "ncsim> run\n[0] down=0 load_en=0 load=0x0 count=0x0 rollover=0\n[96] down=1 load_en=1 load=0x1 count=0x0 rollover=0\n[102] down=0 load_en=0 load=0x9 count=0x0 rollover=0\n[108] down=1 load_en=1 load=0x1 count=0x0 rollover=0\n[110] down=1 load_en=1 load=0x1 count=0x1 rollover=0\n[114] down=1 load_en=0 load=0xc count=0x1 rollover=0\n[120] down=1 load_en=0 load=0x7 count=0x1 rollover=0\n[130] down=1 load_en=0 load=0x7 count=0x0 rollover=0\n[150] down=1 load_en=0 load=0x7 count=0xf rollover=1\n[170] down=1 load_en=0 load=0x7 count=0xe rollover=0\n[190] down=1 load_en=0 load=0x7 count=0xd rollover=0\nSimulation complete via $finish(1) at time 210 NS + 0",
+          "explanation": "এখানে `cnt_if0` ব্যবহার করলেও Verilog DUT `c0`-এর ৭টি port আলাদাভাবে map করতে হয়েছে। Time `150`-এ `count=0xf` (সব bit 1) হওয়ায় `rollover=1` হয়েছে; পরের cycle-এ (`170`) count কমে `0xe` হওয়ায় `rollover` আবার `0` হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Rollover Behavior",
+        "content": "Output log-এ `[150]` এবং `[170]` উভয় ক্ষেত্রেই `down=1`, কিন্তু `rollover` `[150]`-তে `1` আর `[170]`-তে `0` কেন? কারণ `assign rollover = &count;` শুধু `count=0xf` (সব bit 1) হলেই high হয়; `0xe`-তে নেমে গেলে low হয়ে যায়।"
+      }
+    },
+    {
+      "heading": "Connecting an Interface to a SystemVerilog Design",
+      "summary": "SystemVerilog module পুরো interface handle-কে একক port হিসেবে গ্রহণ করতে পারে। এতে instantiation-এর ৭টি port connection কমে মাত্র একটি handle-এ নেমে আসে।",
+      "codeExamples": [
+        {
+          "title": "SystemVerilog counter_ud accepting cnt_if directly",
+          "language": "systemverilog",
+          "code": "`timescale 1ns/1ns\n\n// This module accepts an interface object as the port list\nmodule counter_ud  #(parameter WIDTH = 4) (cnt_if _if);\n  always @ (posedge _if.clk or negedge _if.rstn) begin\n    if (!_if.rstn)\n   \t\t_if.count <= 0;\n    else\n      if (_if.load_en)\n        _if.count <= _if.load;\n      else begin\n        if (_if.down)\n        \t_if.count <= _if.count - 1;\n      \telse\n        \t_if.count <= _if.count + 1;\n      end\n  end\n  \n  assign _if.rollover = &_if.count;\nendmodule",
+          "explanation": "সব আলাদা port-এর বদলে module header-এ শুধু `(cnt_if _if)` নেওয়া হয়েছে এবং ভেতরে `_if.clk`, `_if.count` ইত্যাদি dot notation দিয়ে access করা হচ্ছে।"
+        },
+        {
+          "title": "Instantiating counter_ud with a single interface handle",
+          "language": "systemverilog",
+          "code": "// Interface definition is the same as before\n\nmodule tb;\n  reg clk;\n  \n  // TB Clock Generator used to provide the design\n  // with a clock -> here half_period = 10ns => 50 MHz\n  always #10 clk = ~clk;\n  \n  cnt_if \t  cnt_if0 (clk);\n  \n  // Note that here we just have to pass the interface handle\n  // to the design instead of connecting each individual signal\n  counter_ud  c0 (cnt_if0);\n  \n  // Stimulus remains the same as before",
+          "output": "ncsim> run\n[0] down=0 load_en=0 load=0x0 count=0x0 rollover=0\n[96] down=1 load_en=1 load=0x1 count=0x0 rollover=0\n[102] down=0 load_en=0 load=0x9 count=0x0 rollover=0\n[108] down=1 load_en=1 load=0x1 count=0x0 rollover=0\n[110] down=1 load_en=1 load=0x1 count=0x1 rollover=0\n[114] down=1 load_en=0 load=0xc count=0x1 rollover=0\n[120] down=1 load_en=0 load=0x7 count=0x1 rollover=0\n[130] down=1 load_en=0 load=0x7 count=0x0 rollover=0\n[150] down=1 load_en=0 load=0x7 count=0xf rollover=1\n[170] down=1 load_en=0 load=0x7 count=0xe rollover=0\n[190] down=1 load_en=0 load=0x7 count=0xd rollover=0\nSimulation complete via $finish(1) at time 210 NS + 0",
+          "explanation": "Stimulus ও simulation output একদম আগের মতোই থাকে, কিন্তু `counter_ud c0 (cnt_if0);` লাইনে একক handle পাস করেই পুরো connection সম্পন্ন হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "What Makes It Different From Verilog Ports?",
+      "summary": "Traditional Verilog port connection বড় design-এ (যেমন AXI/AHB bus বা ১২টি slave) খুবই repetitive, error-prone এবং maintain করা কঠিন। SystemVerilog interface সেই পরিবর্তন এক জায়গায় কেন্দ্রীভূত করে।",
+      "bullets": [
+        "**Verilog port-এর সমস্যা**: trace/debug/maintain করা কঠিন, ছোট edit-এ design ভেঙে যাওয়ার ঝুঁকি, এবং requirement বদলালে একাধিক module ও instance-এ duplicate edit করতে হয়।",
+        "**Shared-instance সতর্কতা**: নিচের উদাহরণে syntax সরল রাখতে ৩টি slave-কে একই `slave_if_inst`-এ জোড়া হয়েছে—বাস্তবে স্বাধীন control signal-এর জন্য প্রতিটি slave-এ আলাদা instance বা interface array দরকার।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Traditional Verilog port connections across multiple slaves",
+          "language": "verilog",
+          "code": "module d_slave ( input  clk,\n                           reset,\n                           enable,\n                           // Many more input signals\n                     output gnt,\n                            irq,\n                            // Many more output signals);\n   // Some design functionality\n   endmodule\n  \nmodule d_top ( [top_level_ports] );\n    reg [`NUM_SLAVES-1:0] clk;                  // Assume `NUM_SLAVES is a macro set to 2\n    reg [`NUM_SLAVES-1:0] tb_reset;\n    // Other declarations\n  \n\td_slave slave_0  (  .clk   (d_clk[0]),      // These connections have to be\n\t                  \t.reset (d_reset[0]) \t// repeated for all other slave instances\n\t                  \t\t...\n\t                  \t.gnt (d_gnt[0]),\n\t                  \t... );\n\n\td_slave slave_1  ( ... );\n\td_slave slave_2  ( ... );\nendmodule",
+          "explanation": "১২টি slave থাকলে `d_slave`-এ একটি নতুন port যোগ করলে `d_top`-এর ১২টি instance-এই সেটি আলাদাভাবে যোগ করতে হবে।"
+        },
+        {
+          "title": "Centralized connections using slave_if interface",
+          "language": "systemverilog",
+          "code": "interface slave_if (input logic clk, reset);\n\treg clk;\n\treg reset;\n\treg enable;\n\n\treg gnt;\n\t// Declarations for other signals follow\nendinterface\n\nmodule d_slave (slave_if s_if);\n\n\t// Design functionality\n\talways (s_if.enable & s_if.gnt) begin \t// interface signals are accessed by the handle \"s_if\"\n\t\t// Some behavior\n\tend\nendmodule\n\nmodule d_top (input clk, reset);\n\t// Create an instance of the slave interface\n\tslave_if \tslave_if_inst ( .clk (clk),\n\t                            .reset (reset));\n\n\td_slave \tslave_0 (.s_if (slave_if_inst));\n\td_slave \tslave_1 (.s_if (slave_if_inst));\n\td_slave \tslave_2 (.s_if (slave_if_inst));\nendmodule",
+          "explanation": "নতুন signal যোগ করতে হলে শুধু `slave_if`-এ এক জায়গায় যোগ করলেই সব `d_slave` instance সেটি পেয়ে যায়। তবে এখানে ৩টি slave একই `slave_if_inst` share করছে বলে তাদের `enable`/`gnt` আলাদা নয়।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check: Change Impact",
+        "content": "১২টি slave-সহ design-এ নতুন input signal যোগ করতে হলে Verilog port পদ্ধতিতে module header ও ১২টি instance—সবখানেই edit করতে হয়; interface পদ্ধতিতে শুধু `slave_if`-এ **এক জায়গায়** পরিবর্তন করলেই হয়।"
+      }
+    },
+    {
+      "heading": "Tasks, Functions, Assertions, and Coverage Inside an Interface",
+      "summary": "Interface-এর ভেতরে শুধু signal নয়—reset helper `task`, checking `function`, protocol `assert property` এবং `covergroup`-ও রাখা যায়। এতে যেকোনো testbench interface instantiate করলেই একই behavior, checking ও coverage স্বয়ংক্রিয়ভাবে পেয়ে যায়।",
+      "codeExamples": [
+        {
+          "title": "Extending cnt_if with task, function, assertion, and covergroup",
+          "language": "systemverilog",
+          "code": "interface cnt_if #(parameter WIDTH = 4) (input bit clk);\n  logic \t\t\trstn;\n  logic \t\t\tload_en;\n  logic [WIDTH-1:0] load;\n  logic [WIDTH-1:0] count;\n  logic \t\t\tdown;\n  logic \t\t\trollover;\n\n  // A task other testbench code can call to pulse reset for a few clocks\n  task automatic reset (input int cycles = 3);\n    rstn <= 0;\n    repeat (cycles) @ (posedge clk);\n    rstn <= 1;\n  endtask\n\n  // A function other testbench code can call to check if count is at its max value\n  function automatic bit is_max ();\n    return &count;\n  endfunction\n\n  // A lightweight assertion: count should stay at 0 while rstn is low\n  property p_reset_holds_count;\n    @(posedge clk) !rstn |-> count == 0;\n  endproperty\n  assert property (p_reset_holds_count);\n\n  // A minimal coverpoint tracking whether load_en was ever exercised\n  covergroup cg_load_en @ (posedge clk);\n    coverpoint load_en;\n  endgroup\n  cg_load_en cg_inst = new();\n\nendinterface",
+          "explanation": "`reset()` task প্রতিটি testbench-কে একই reset sequence দেয়, `is_max()` count maximum কি না চেক করে, `p_reset_holds_count` assertion reset-এ `count == 0` যাচাই করে, আর `cg_load_en` `load_en` coverage ট্র্যাক করে—কোনো আলাদা wiring ছাড়াই।"
+        },
+        {
+          "title": "Calling interface task and function through handle",
+          "language": "systemverilog",
+          "code": "initial begin\n  cnt_if0.reset();            // pulse reset for 3 clocks\n\n  if (cnt_if0.is_max())\n    $display(\"counter is at its max value\");\nend",
+          "explanation": "Signal-এর মতোই dot notation দিয়ে `cnt_if0.reset()` এবং `cnt_if0.is_max()` সরাসরি কল করা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Interface Arrays (Independent Per-Slave Interfaces)",
+      "summary": "একাধিক identical design instance-এ স্বাধীন signal দেওয়ার জন্য আলাদা আলাদা handle না লিখে interface-কে array হিসেবে declare করা যায়। Port-less interface array-তেও instantiate করার সময় `()` দিতে ভুললে compile error হয়।",
+      "codeExamples": [
+        {
+          "title": "Array of 3 slave_if instances giving each slave independent signals",
+          "language": "systemverilog",
+          "code": "module d_top (input clk, reset);\n\t// One interface instance per slave, instead of one shared instance\n\tslave_if \tslave_if_inst [2:0] ( .clk (clk),\n\t                                   .reset (reset));\n\n\td_slave \tslave_0 (.s_if (slave_if_inst[0]));\n\td_slave \tslave_1 (.s_if (slave_if_inst[1]));\n\td_slave \tslave_2 (.s_if (slave_if_inst[2]));\nendmodule",
+          "explanation": "`slave_if_inst[2:0]` ৩টি আলাদা instance তৈরি করে; `slave_0`, `slave_1`, `slave_2` প্রত্যেকে নিজের index ব্যবহার করায় তাদের `enable` ও `gnt` signal সম্পূর্ণ স্বাধীন থাকে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Verilog Port Connection vs SystemVerilog Interface",
+    "headers": ["Aspect", "Verilog Ports", "SystemVerilog Interface"],
+    "rows": [
+      ["Connection at DUT instantiation", "Every signal mapped one by one", "Single handle (for SV DUT); port-by-port if DUT is plain Verilog"],
+      ["Adding a new signal (12 slaves)", "Edit module port list + all 12 instantiations", "Edit once inside the interface"],
+      ["Built-in helpers & checks", "Separate logic in TB/modules", "Can bundle `task`, `function`, assertions, and `covergroup`"],
+      ["Containment rule", "Modules instantiate modules", "Modules instantiate interfaces, never the reverse"]
+    ]
+  },
+  "commonMistakes": [
+    "**Port-less interface instantiate করার সময় `()` বাদ দেওয়া**: `mif m_if;` compile error দেয়, কিন্তু `mif m_if();` কাজ করে—কারণ `()` ছাড়া parser declaration-এর ধরন আলাদা করতে পারে না।",
+    "**একই interface instance সব module-এ দিলে আলাদা signal পাওয়া যাবে ভাবা**: একাধিক instance একই `slave_if_inst` পেলে তারা একই physical signal share করে; স্বাধীন signal চাইলে আলাদা instance বা interface array লাগে।",
+    "**Interface-এর ভেতরে module instantiate করার চেষ্টা করা**: interface-এর ভেতরে task/function/assertion/coverage রাখা যায়, কিন্তু কখনো module instance রাখা যায় না।"
+  ],
+  "interviewNotes": [
+    "Interface-এর ভেতরে কি module instantiate করা যায়? — না; কেবল module-এর ভেতরে interface instantiate করা যায়।",
+    "Plain Verilog DUT-এর সাথে SystemVerilog interface ব্যবহার করলে কী সুবিধা/সীমাবদ্ধতা থাকে? — Signal grouping ও TB reuse পাওয়া যায়, কিন্তু Verilog DUT-এ port-by-port connection-ই লিখতে হয়; একক handle-এর সুবিধা শুধু SV DUT-এ।",
+    "Assertion ও covergroup interface-এর ভেতরে রাখার সুবিধা কী? — এগুলো interface-এর নিজের signal যাচাই করে, তাই আলাদা wiring বা duplication ছাড়াই প্রতিটি instance-এ স্বয়ংক্রিয়ভাবে যুক্ত থাকে।",
+    "Port-less interface instantiation-এ `()` বাধ্যতামূলক কেন? — Parser-কে অন্য declaration থেকে instantiation আলাদা করে বোঝানোর জন্য।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a verification harness around a multi-instance peripheral subsystem (using a reusable `slave_if` style interface and a parameterized counter/slave block) that must support both a legacy plain Verilog RTL instance and multiple independent SystemVerilog slave instances sharing the same clock and reset.",
+    "tasks": [
+      "Encapsulate the peripheral bus signals in a parameterized interface and demonstrate how its instantiation differs when targeting a legacy Verilog module versus a native SystemVerilog module.",
+      "Eliminate unwanted signal sharing among multiple slave instances so each instance controls its own independent handshake signals while sharing the common clock and reset.",
+      "Bundle a reusable reset helper routine, a quick status-checking routine, a reset invariant assertion, and a basic signal coverage model directly inside the interface so every consumer inherits them automatically without extra wiring.",
+      "Check what happens when adding a new signal to the interface compared to traditional port lists, and identify the syntax/containment failures caused by omitting instantiation parentheses on a port-less interface or attempting to instantiate a module inside an interface."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interface Syntax and Connections",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-syntax-and-connections",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

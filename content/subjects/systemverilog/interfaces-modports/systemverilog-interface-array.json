@@ -1,0 +1,109 @@
+{
+  "id": "systemverilog-interface-array",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Interface Array",
+  "summary": "যখন কোনো design বারবার replicate হয়—যেমন একাধিক identical DUT instance, wide bus-এর একাধিক lane, বা peripheral-এর একাধিক channel—তখন প্রতিটার জন্য আলাদা interface না লিখে array of interface instances ব্যবহার করা হয়। এতে প্রতিটি array element একটি স্বাধীন interface instance হিসেবে কাজ করে।",
+  "difficulty": "intermediate",
+  "tags": ["interface array", "implicit port connection", ".*", "NOIPRT", "instantiation", "empty port list"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "Interface array সাধারণ array syntax দিয়ে declare ও instantiate করা হয়—যেমন `myInterface wb_if [3:0] ();`।",
+    "Array-এর প্রতিটি element একটি **স্বাধীন** interface instance, যার নিজস্ব signal set থাকে।",
+    "একই interface port name ও local instance name হলে implicit port connection (`.*`) ব্যবহার করা যায়।",
+    "Interface port-এ variable-গুলো `ref` এবং net-গুলো `inout` access ধরে নেওয়া হয়।",
+    "Port-less interface হলেও instantiation-এর সময় অবশ্যই `()` দিতে হবে; নাহলে compile error হয়।"
+  ],
+  "usage": "N সংখ্যক identical peripheral, multi-lane SerDes, multi-channel DMA engine, অথবা একই testbench-এ সমান্তরাল একাধিক block verify করার জন্য interface array ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Declaring an Interface Array",
+      "summary": "Top-level testbench module-এ single interface-এর মতোই `[3:0]` range দিয়ে একাধিক interface instance একসাথে declare করা যায়। Empty port list-এর parentheses বাদ দিয়ে interface declare করা গেলেও instantiation-এ `()` জরুরি।",
+      "codeExamples": [
+        {
+          "title": "Single interface and 4-element interface array",
+          "language": "systemverilog",
+          "code": "// interface myInterface;\n\ninterface myInterface ();\n\treg \t\tgnt;\n\treg \t\tack;\n\treg [7:0]\tirq;\n\n\t...\nendinterface\n\nmodule tb;\n\t// Single interface handle\n\tmyInterface \tif0 ();  \n\n\t// An array of interfaces\n\tmyInterface \twb_if [3:0] ();\n\n\t// Rest of the testbench\nendmodule",
+          "explanation": "এখানে `if0` হলো একটি single interface instance, আর `wb_if` হলো ৪টি স্বাধীন `myInterface` instance-এর array।"
+        }
+      ]
+    },
+    {
+      "heading": "Connecting Individual Array Elements to a Design",
+      "summary": "অন্য যেকোনো array-এর মতো index করে প্রতিটি interface element-কে তার নিজস্ব design instance-এ connect করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Wiring 4 independent DUT instances to wb_if[0..3]",
+          "language": "systemverilog",
+          "code": "module myDesign ( myInterface dut_if,\n                  input logic clk);\n  \n\talways @(posedge clk)\n\t\tif (dut_if.ack)\n\t\t\tdut_if.gnt <= 1;\n\nendmodule\n\nmodule tb;\n\treg clk;\n\n\t// Single interface handle connection\n\tmyInterface  if0;\n\tmyDesign \t top (if0, clk);\n\n\t// Or connect by name\n\t// myDesign  top (.dut_if(if0), .clk(clk));\n\n\t// Multiple design instances connected to the appropriate\n\t// interface handle\n\tmyDesign \tmd0 (wb_if[0], clk);\n\tmyDesign \tmd1 (wb_if[1], clk);\n\tmyDesign \tmd2 (wb_if[2], clk);\n\tmyDesign \tmd3 (wb_if[3], clk);\n\nendmodule",
+          "explanation": "`md0` থেকে `md3` চারটি আলাদা instance যথাক্রমে `wb_if[0]` থেকে `wb_if[3]`-এ যুক্ত, ফলে প্রত্যেকটার আলাদা `ack`, `gnt`, এবং `irq` signal থাকে।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check: Sharing One Array Element",
+        "content": "`md0` এবং `md1` উভয়কে যদি আলাদা element-এর বদলে একই `wb_if[0]`-এ connect করা হয়, তবে দুজনেই একই `ack`, `gnt`, এবং `irq` signal share করবে—একটি instance যা drive করবে অন্যটিও তাই দেখবে।"
+      }
+    },
+    {
+      "heading": "Scaling Up to Larger Arrays",
+      "summary": "একই `interface_name array_name [N:0] ();` pattern দিয়ে যতগুলো channel বা lane দরকার ততগুলো instance তৈরি করে index অনুযায়ী connect করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Connecting an 8-element interface array (ch_if[7:0])",
+          "language": "systemverilog",
+          "code": "module tb;\n\treg clk;\n\n\t// An array of 8 interface instances\n\tmyInterface \tch_if [7:0] ();\n\n\t// 8 design instances, each connected to its own array element\n\tmyDesign \tch0 (ch_if[0], clk);\n\tmyDesign \tch1 (ch_if[1], clk);\n\tmyDesign \tch2 (ch_if[2], clk);\n\tmyDesign \tch3 (ch_if[3], clk);\n\tmyDesign \tch4 (ch_if[4], clk);\n\tmyDesign \tch5 (ch_if[5], clk);\n\tmyDesign \tch6 (ch_if[6], clk);\n\tmyDesign \tch7 (ch_if[7], clk);\n\nendmodule",
+          "explanation": "`ch0` থেকে `ch7` আটটি `myDesign` instance প্রতিটি নিজের `ch_if[i]` element পায়, তাই তাদের `ack`/`gnt`/`irq` signal পরস্পর থেকে সম্পূর্ণ স্বাধীন।"
+        }
+      ]
+    },
+    {
+      "heading": "Implicit Port Connections (.*) & Missing () Parsing Gotcha",
+      "summary": "Interface port-এ variable-গুলো `ref` ও net-গুলো `inout` হিসেবে ধরা হয়। Local interface instance-এর নাম আর design module-এর port name হুবহু এক হলে `.*` ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Implicit port connection with matching interface name",
+          "language": "systemverilog",
+          "code": "module tb;\n\treg clk;\n\n\tmyInterface \tdut_if();\n\n\t// Can use implicit port connection when all port signals have same name\n\tmyDesign \t\ttop (.*);\n\nendmodule",
+          "explanation": "এখানে testbench-এ interface instance-এর নাম `dut_if` এবং `myDesign`-এর port name-ও `dut_if`, তাই `.*` স্বয়ংক্রিয়ভাবে সব matching port connect করে দেয়।"
+        },
+        {
+          "title": "Compile error when omitting () on port-less interface instantiation",
+          "language": "systemverilog",
+          "code": "// Declare an interface without ports  \ninterface mif;\n  logic m_a;  \nendinterface\n\nmodule tb;\n  mif   m_if;      // ERROR !\n  mif   m_if();    // Okay  \nendmodule  ",
+          "output": "  mif \tm_if;\n      \t   |\nxmvlog: *E,NOIPRT (testbench.sv,12|10): Unrecognized declaration 'm_if' could be an unsupported keyword, a spelling mistake or missing instance port list '()' [SystemVerilog].  ",
+          "explanation": "Interface declaration-এ port list না থাকলেও instantiation-এ `()` না দিলে parser সেটিকে অন্য ধরনের declaration ভেবে `*E,NOIPRT` compile error দেয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**একাধিক design instance-কে একই array element-এ connect করা**: স্বাধীনভাবে কাজ করার কথা এমন দুটি instance একই element share করলে তাদের সব signal একসাথে মিশে যায়।",
+    "**Port-less interface instantiation-এ `()` বাদ দেওয়া**: `mif m_if;` compile error দেয় (`*E,NOIPRT`), যেখানে `mif m_if();` সঠিক। Array declaration-এও `()` দিতে হবে।",
+    "**Mismatched নাম থাকা সত্ত্বেও `.*` কাজ করবে ভাবা**: `.*` কেবল তখনই port connect করে যখন local signal/instance name এবং module port name হুবহু মিলে যায়; না মিললে নীরবে connection skip করে।"
+  ],
+  "interviewNotes": [
+    "Interface-কে module port হিসেবে ব্যবহার করলে তার variable-গুলো `ref` access এবং net-গুলো `inout` access ধরে নেওয়া হয়।",
+    "Port-less interface instantiate করার সময় `()` বাদ দিলে কেন error আসে? — কারণ parentheses ছাড়া parser এটিকে valid instance না ভেবে unrecognized declaration (`NOIPRT`) হিসেবে ধরে।",
+    "একটি interface array-এর প্রতিটি element সম্পূর্ণ আলাদা signal instance তৈরি করে—একই element একাধিক DUT-এ connect করলে signal contention/sharing ঘটে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are integrating a multi-channel DMA subsystem testbench with eight identical channel blocks (`dma_ch`) sharing a single clock, where each channel communicates over the same port-less handshake interface (`dma_if`). You also have a separate single-instance bring-up wrapper that relies on implicit port connection.",
+    "tasks": [
+      "Declare the port-less interface and instantiate an array covering all channels without triggering the missing-parentheses parser error.",
+      "Wire each channel instance to its own dedicated interface element so no two channels share handshake signals.",
+      "Add the single-instance wrapper using implicit port connection (`.*`) and explain the exact naming condition required so the interface port is not silently skipped.",
+      "Explain how variables versus nets inside an interface behave when passed through a module port, and describe what breaks if two channel instances accidentally reference the same array element."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interface Array",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-array",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

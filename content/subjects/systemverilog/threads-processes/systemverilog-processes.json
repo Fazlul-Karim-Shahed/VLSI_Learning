@@ -1,0 +1,108 @@
+{
+  "id": "systemverilog-processes",
+  "subjectId": "systemverilog",
+  "categoryId": "threads-processes",
+  "title": "SystemVerilog Processes",
+  "summary": "Simulation শুরু হওয়ার সাথে সাথে প্রতিটি `initial` ও `always` block নিজস্ব একটি **process** (বা **thread**) হিসেবে একসাথে (concurrently) চলে—এর জন্য কোনো `fork` লাগে না। একটি block-এর ভেতর থেকেই অতিরিক্ত concurrent child process তৈরি করতে `fork...join` family ব্যবহার করা হয়।",
+  "difficulty": "basic",
+  "tags": ["process", "thread", "concurrency", "fork", "join", "join_any", "join_none", "wait fork", "disable fork", "forever"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "প্রতিটি `initial` ও `always` block স্বয়ংক্রিয়ভাবেই আলাদা independent process; এখানে \"process\" ও \"thread\" প্রায় একই অর্থে ব্যবহৃত হয়।",
+    "একটি `initial` block সাধারণত sequentially চলে; ভেতর থেকে parallel কাজ চালাতে `fork...join` ব্যবহার করতে হয়।",
+    "`fork...join`, `fork...join_any`, এবং `fork...join_none`—তিনটিই একইভাবে child process তৈরি করে; পার্থক্য কেবল **parent process কখন resume করবে** তাতে।",
+    "`wait fork` বর্তমান process-এর সব **immediate child** শেষ হওয়া পর্যন্ত block করে থাকে।",
+    "`disable fork` বর্তমান process-এর সব active **descendant** (child, grandchild ইত্যাদি) সঙ্গে সঙ্গে terminate করে দেয়।"
+  ],
+  "usage": "Real testbench-এ DUT-এ stimulus drive করার পাশাপাশি আলাদা forked process-এ output monitor করা, এবং hung simulation এড়াতে `fork...join_any` দিয়ে timeout watchdog বানানো—এসব জায়গায় concurrent processes অপরিহার্য।",
+  "sections": [
+    {
+      "heading": "What Is a Process & Why Explicit Concurrency?",
+      "summary": "Module-level প্রতিটি `initial` ও `always` block কোনো special syntax ছাড়াই simulation-এর শুরু থেকে একসাথে চলে। তবে একটি একক `initial` block-এর ভেতরের statements ক্রমানুসারে (program order) চলে।",
+      "bullets": [
+        "Verification-এ একই logical flow-তে signal drive করা ও response দেখা, অথবা event-এর সাথে timeout race করানোর মতো কাজ একসাথে চালাতে হয়।",
+        "প্রতিটি কাজের জন্য আলাদা module-level `initial`/`always` block না লিখে `fork...join` দিয়ে একটি block থেকেই একাধিক concurrent child process spawn করা যায়।"
+      ]
+    },
+    {
+      "heading": "The fork...join Family",
+      "summary": "সব variant একই ধরনের child process spawn করে—শুধু `fork` execute করা parent process কখন সামনে এগোতে পারবে তাতে পার্থক্য আছে।",
+      "bullets": [
+        "**`fork...join`**: সব forked child শেষ হওয়া পর্যন্ত parent অপেক্ষা করে।",
+        "**`fork...join_any`**: যেকোনো একটি child শেষ হওয়ার সাথে সাথেই parent resume করে।",
+        "**`fork...join_none`**: কোনো child-এর জন্য অপেক্ষা না করে parent সঙ্গে সঙ্গে এগিয়ে যায়।"
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "কোনো নির্দিষ্ট event-এর জন্য অপেক্ষা করতে চান, কিন্তু fixed delay আগে শেষ হলে give up করে এগিয়ে যেতে চান—কোন variant নেবেন? — **`fork...join_any`**। একটি child-এ event-wait এবং আরেকটিতে timeout delay spawn করলে যেটি আগে শেষ হবে, parent তখনই resume করবে।"
+      }
+    },
+    {
+      "heading": "Controlling Spawned Processes",
+      "summary": "`fork...join_any` বা `fork...join_none`-এর পর parent এগিয়ে গেলেও কিছু child background-এ চলতে পারে। সেগুলোর ওপর control রাখতে দুটি statement ব্যবহৃত হয়।",
+      "bullets": [
+        "**`wait fork`**: বর্তমান process-এর spawn করা সব immediate child শেষ না হওয়া পর্যন্ত block করে।",
+        "**`disable fork`**: বর্তমান process-এর প্রত্যক্ষ বা পরোক্ষভাবে spawn করা সব running descendant process সঙ্গে সঙ্গে terminate করে।"
+      ]
+    },
+    {
+      "heading": "Repeating Work Concurrently: forever Loop",
+      "summary": "Forked child process-এর ভেতরে `forever` loop ব্যবহার করে পুরো test জুড়ে চলমান persistent background task তৈরি করা হয়।",
+      "bullets": [
+        "সাধারণ উদাহরণ: পুরো simulation জুড়ে signal watch করার জন্য background monitor।"
+      ]
+    },
+    {
+      "heading": "Scenario Matching Guide",
+      "summary": "Parent process-কে কতক্ষণ wait করতে হবে তার ওপর ভিত্তি করে সঠিক construct বেছে নিতে হয়।",
+      "table": {
+        "headers": ["Verification Scenario", "Best Construct", "Why"],
+        "rows": [
+          ["৩টি independent stimulus sequence parallel-এ চালিয়ে সব শেষ হলে পরের ধাপে যাওয়া", "`fork...join`", "সব child শেষ না হওয়া পর্যন্ত parent অপেক্ষা করে"],
+          ["একটি background monitor চালু করা যা পুরো test জুড়ে চলবে, parent অপেক্ষা করবে না", "`fork...join_none`", "Parent সঙ্গে সঙ্গে এগিয়ে যায়, monitor background-এ চলে"],
+          ["আগে `fork...join_none` দিয়ে spawn করা সব background task test শেষে complete হয়েছে কি না নিশ্চিত করা", "`wait fork`", "বর্তমান process-এর সব child শেষ হওয়া পর্যন্ত block করে"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "fork...join Variants & Control Statements",
+    "headers": ["Construct", "Parent / Scope Behavior"],
+    "rows": [
+      ["`fork...join`", "সব forked child শেষ হলে parent resume করে"],
+      ["`fork...join_any`", "যেকোনো একটি forked child শেষ হলেই parent resume করে"],
+      ["`fork...join_none`", "কোনো child-এর অপেক্ষা না করে parent সঙ্গে সঙ্গে resume করে"],
+      ["`wait fork`", "বর্তমান process-এর সব **immediate child** শেষ হওয়া পর্যন্ত অপেক্ষা করে"],
+      ["`disable fork`", "বর্তমান process-এর সব running **descendant** (children, grandchildren, ...) terminate করে"]
+    ]
+  },
+  "commonMistakes": [
+    "**সব forked block সঙ্গে সঙ্গে return করে ধরে নেওয়া**: শুধু `fork...join_none` সঙ্গে সঙ্গে return করে। `fork...join` সব child এবং `fork...join_any` অন্তত একটি child শেষ না হওয়া পর্যন্ত block করে থাকে।",
+    "**Test শেষে spawned process চলতে ছেড়ে দেওয়া**: `join_any` বা `join_none`-এর child process parent এগিয়ে গেলেও background-এ চলতে থাকে; explicitly wait বা disable না করলে `$finish` পর্যন্ত dangling activity থেকে যেতে পারে।",
+    "**Synchronization ছাড়া concurrent process-এ একই variable share করা**: দুটি forked process একই variable-এ read/write করলে simulator scheduling order-এর ওপর result নির্ভর করে (**race condition**); নিরাপদ coordination-এর জন্য `event`, `semaphore`, বা `mailbox` ব্যবহার করতে হয়।"
+  ],
+  "interviewNotes": [
+    "SystemVerilog-এ `fork` ছাড়া কি concurrency হয়? — হ্যাঁ, প্রতিটি `initial` ও `always` block স্বয়ংক্রিয়ভাবেই আলাদা concurrent process।",
+    "`wait fork` এবং `disable fork`-এর scope পার্থক্য কী? — `wait fork` কেবল **immediate children**-এর জন্য অপেক্ষা করে, কিন্তু `disable fork` **সব descendants** (child, grandchild ইত্যাদি) terminate করে।",
+    "Timeout watchdog সাধারণত কোন construct দিয়ে লেখা হয়? — `fork...join_any` (event-wait বনাম fixed delay race)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting the top-level run sequence for a bus controller verification block that must launch continuous protocol monitoring, coordinate multiple parallel stimulus streams, race handshake completion against a watchdog timer, and cleanly drain or stop all activity before ending the test.",
+    "tasks": [
+      "Assign the most appropriate concurrency construct to each phase—persistent monitoring, barrier-synchronized stimulus streams, event-vs-timeout racing, and end-of-test draining—explaining how long the parent thread waits in each case.",
+      "Compare the scope of waiting for spawned processes versus forcibly terminating them, especially when child threads themselves spawn nested worker threads.",
+      "Identify what goes wrong when concurrent child threads share status variables without synchronization and when leftover background threads are ignored at simulation exit."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Processes",
+      "url": "https://chipverify.com/systemverilog/systemverilog-processes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

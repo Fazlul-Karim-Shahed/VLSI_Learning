@@ -1,0 +1,178 @@
+{
+  "id": "systemverilog-clocking-blocks-part2",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Clocking Blocks Part 2",
+  "summary": "Part 1-এর পর এখানে **input skew** ও **output skew**-এর গভীর আচরণ, `#1step` এবং `#0`-এর প্রকৃত scheduling region, এবং একাধিক clocking block দিয়ে একই clock-এ ভিন্ন skew-এর waveform ও sampling ফলাফল দেখানো হয়েছে।",
+  "difficulty": "advanced",
+  "tags": ["clocking block", "input skew", "output skew", "#1step", "#0", "timescale", "preponed", "observed", "re-nba"],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [
+    "**Input skew**: clock edge-এর কত **আগে** signal sample হবে (বড় input skew মানে আরও অতীতের value sample করা)।",
+    "**Output skew**: clock edge-এর কত **পরে** signal drive হবে (বড় output skew মানে cycle-এর আরও পরে signal বদলানো)।",
+    "Bare number skew (যেমন `#2`) active `timescale` অনুসরণ করে; তাই precision দরকার হলে explicit unit (`#2ns`, `#1ps`) ব্যবহার করা নিরাপদ।",
+    "`#1step` Preponed region-এ sample করে—clock edge-এর ঠিক আগের স্থির, settled value দেয় (সবচেয়ে নিরাপদ input skew)।",
+    "`output #0` (বা no skew) আক্ষরিক zero delay নয়; এটি **Re-NBA** region-এ design-এর non-blocking assignment settle হওয়ার পর drive হয়।",
+    "Output clockvar-কে testbench থেকে read back করা যায় না—toggle করতে হলে আলাদা local copy variable (যেমন `req_val`) রাখতে হয়।"
+  ],
+  "usage": "DDR-এর মতো উভয় edge-এ sample হওয়া interface বা tight setup window-যুক্ত protocol-এ output skew সঠিকভাবে tune করতে হয় যাতে stimulus DUT-এর setup time নষ্ট না করে আরামদায়ক সময় আগে পৌঁছায়।",
+  "sections": [
+    {
+      "heading": "Skew Syntax & Timescale Dependence",
+      "summary": "Skew default হিসেবে অথবা প্রতি signal-এর জন্য আলাদা করে লেখা যায়। Explicit time unit (`#1ps`) বা active timescale-নির্ভর bare number (`#2`)—উভয়ই সমর্থিত।",
+      "codeExamples": [
+        {
+          "title": "Per-signal input, output, and inout skew syntax",
+          "language": "systemverilog",
+          "code": "clocking cb @(posedge clk);\n  input  #1ps  gnt;     // sample 1 ps before posedge clk\n  output #2    req;     // drive 2 time-units after posedge clk (follows timescale)\n  input  #1 output #3 sig;  // inout: sample 1 unit before, drive 3 units after\nendclocking",
+          "explanation": "`req`-এর bare `#2` active timescale `1ns/1ps` হলে 2ns, আর `1ps/1ps` হলে 2ps বোঝাবে। `inout` signal-এর জন্য একই লাইনে input ও output skew আলাদাভাবে লেখা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "The Special Cases: #1step (Input) and #0 (Output)",
+      "summary": "এই দুটি skew নির্দিষ্ট সময় না বলে SystemVerilog event scheduler-এর নির্দিষ্ট region নির্দেশ করে।",
+      "bullets": [
+        "**`input #1step`**: বর্তমান time step-এর **Preponed** region-এ sample করে—কোনো active logic চলার আগে আগের time step-এর শেষ settled value দেয়।",
+        "**`output #0` (বা no skew)**: একই time step-এর **Re-NBA** region-এ drive করে—design-এর সব non-blocking assignment শেষ হওয়ার পর।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Race-free input sampling with #1step",
+          "language": "systemverilog",
+          "code": "clocking cb @(posedge clk);\n  input #1step gnt;   // sample gnt in the Preponed region — always safe\nendclocking",
+          "explanation": "কোনো active event-এর আগে sample করায় `#1step` সম্পূর্ণ race-free input read নিশ্চিত করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Complete Request-Grant Example",
+      "summary": "নিচের উদাহরণে `gnt` clock edge-এর 1ns আগে sample হয় এবং `req` clock edge-এর 5ns পরে drive হয়।",
+      "codeExamples": [
+        {
+          "title": "DUT",
+          "language": "systemverilog",
+          "code": "module des (input logic req, clk, output logic gnt);\n  always @(posedge clk)\n    gnt <= req ? 1 : 0;\nendmodule",
+          "explanation": "`posedge clk`-এ `req` অনুযায়ী `gnt` update হয়।"
+        },
+        {
+          "title": "Interface with explicit input and output skews",
+          "language": "systemverilog",
+          "code": "interface req_gnt_if (input logic clk);\n  logic gnt;\n  logic req;\n\n  clocking cb @(posedge clk);\n    input  #1ns gnt;   // sample gnt 1ns before posedge\n    output #5ns req;   // drive  req 5ns after  posedge\n  endclocking\nendinterface",
+          "explanation": "`gnt`-এর input skew `1ns` এবং `req`-এর output skew `5ns`।"
+        },
+        {
+          "title": "Testbench using local copy for output clockvar",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic clk;\n\n  initial clk = 0;\n  always #10 clk = ~clk;   // 20ns period, posedge at 10, 30, 50 ...\n\n  logic req_val = 0;       // testbench copy of req: an output clockvar cannot be read back\n\n  req_gnt_if vif (.clk(clk));\n  des dut (.clk(clk), .req(vif.req), .gnt(vif.gnt));\n\n  initial begin\n    vif.cb.req <= req_val;\n\n    // Toggle req several times at random intervals\n    repeat (5) begin\n      repeat ($urandom_range(1,3)) @(vif.cb);\n      req_val = ~req_val;\n      vif.cb.req <= req_val;\n    end\n\n    #40 $finish;\n  end\nendmodule",
+          "explanation": "Output clockvar (`vif.cb.req`) read back করা যায় না বলে `req_val` local copy রাখা হয়েছে। Waveform-এ `vif.req` প্রতিটি `posedge clk`-এর ঠিক 5ns পরে পরিবর্তিত হবে।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check: Direct Assignment Bypass",
+        "content": "`vif.cb.req`-এর বদলে সরাসরি `vif.req <= ~vif.req` লিখলে statement-টি execute হওয়ার মুহূর্তেই signal বদলে যাবে—5ns output skew প্রয়োগ হবে না।"
+      }
+    },
+    {
+      "heading": "Output Skew in Detail (Multiple Clocking Blocks on One Clock)",
+      "summary": "SystemVerilog একই clock event-এ একাধিক clocking block রাখতে দেয়, যেখানে প্রতিটির নিজস্ব skew থাকতে পারে। নিচের উদাহরণে `#0ns`, `#2ns`, এবং `#5ns` পাশাপাশি তুলনা করা হয়েছে।",
+      "codeExamples": [
+        {
+          "title": "Interface with three different output skews",
+          "language": "systemverilog",
+          "code": "interface _if (input logic clk);\n  logic req;\n\n  clocking cb_0 @(posedge clk);\n    output #0ns req;    // driven in Re-NBA region (same edge)\n  endclocking\n\n  clocking cb_1 @(posedge clk);\n    output #2ns req;    // driven 2ns after posedge\n  endclocking\n\n  clocking cb_2 @(posedge clk);\n    output #5ns req;    // driven 5ns after posedge\n  endclocking\nendinterface",
+          "explanation": "তিনটি clocking block-ই `@(posedge clk)`-এ বাঁধা, তবে তাদের output skew যথাক্রমে Re-NBA (`#0ns`), 2ns, এবং 5ns।"
+        },
+        {
+          "title": "Testbench comparing three output skews across rounds",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic clk;\n\n  initial clk = 0;\n  always #10 clk = ~clk;\n\n  _if vif (.clk(clk));\n\n  initial begin\n    for (int i = 0; i < 3; i++) begin\n      repeat (2) @(vif.cb_0);   // wait 2 posedges\n\n      case (i)\n        0: vif.cb_0.req <= 1;   // driven at Re-NBA of posedge\n        1: vif.cb_1.req <= 1;   // driven 2ns after posedge\n        2: vif.cb_2.req <= 1;   // driven 5ns after posedge\n      endcase\n\n      repeat (2) @(vif.cb_0);\n      vif.req <= 0;             // direct reset between rounds (no clocking block skew intended here)\n    end\n    #20 $finish;\n  end\nendmodule",
+          "explanation": "Waveform-এ একই clock edge-এর সাপেক্ষে `req` তিন রাউন্ডে Re-NBA, 2ns পরে, এবং 5ns পরে high হয়। Round-এর মাঝখানে `vif.req <= 0;` কেবল housekeeping reset-এর জন্য সরাসরি লেখা হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Input Skew in Detail (#0 vs #1step vs #1ns vs #2ns)",
+      "summary": "দ্রুত পরিবর্তনশীল একটি signal-কে একই clock edge-এর ভিন্ন offset-এ sample করলে কীভাবে আলাদা value পাওয়া যায় তা এই উদাহরণে স্পষ্ট দেখা যায়।",
+      "codeExamples": [
+        {
+          "title": "DUT driving random 4-bit value every 1ns",
+          "language": "systemverilog",
+          "code": "module des (output logic [3:0] gnt);\n  always #1 gnt <= $random;\nendmodule",
+          "explanation": "প্রতি 1ns পরপর `gnt` বদলায়, ফলে ভিন্ন sampling time-এ ভিন্ন value ধরা পড়ে।"
+        },
+        {
+          "title": "Interface with four input skews on the same clock",
+          "language": "systemverilog",
+          "code": "interface _if (input logic clk);\n  logic [3:0] gnt;\n\n  clocking cb_0 @(posedge clk);\n    input #0     gnt;      // sample at posedge, in Observed region\n  endclocking\n\n  clocking cb_1 @(posedge clk);\n    input #1step gnt;      // sample in Preponed region (just before posedge)\n  endclocking\n\n  clocking cb_2 @(posedge clk);\n    input #1ns   gnt;      // sample 1ns before posedge\n  endclocking\n\n  clocking cb_3 @(posedge clk);\n    input #2ns   gnt;      // sample 2ns before posedge\n  endclocking\nendinterface",
+          "explanation": "`cb_0` Observed region-এ, `cb_1` Preponed region-এ, `cb_2` edge-এর 1ns আগে, এবং `cb_3` edge-এর 2ns আগে `gnt` sample করে।"
+        },
+        {
+          "title": "Parallel fork printing sampled values",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic clk;\n\n  initial clk = 0;\n  always #5 clk = ~clk;   // 10ns period\n\n  _if    vif (.clk(clk));\n  des    dut (.gnt(vif.gnt));\n\n  initial begin\n    fork\n      begin @(vif.cb_0); $display(\"cb_0 (#0    ): gnt = 0x%0h\", vif.cb_0.gnt); end\n      begin @(vif.cb_1); $display(\"cb_1 (#1step): gnt = 0x%0h\", vif.cb_1.gnt); end\n      begin @(vif.cb_2); $display(\"cb_2 (#1ns  ): gnt = 0x%0h\", vif.cb_2.gnt); end\n      begin @(vif.cb_3); $display(\"cb_3 (#2ns  ): gnt = 0x%0h\", vif.cb_3.gnt); end\n    join\n    #10 $finish;\n  end\nendmodule",
+          "output": "cb_3 (#2ns  ): gnt = 0x9\ncb_2 (#1ns  ): gnt = 0x3\ncb_1 (#1step): gnt = 0x3\ncb_0 (#0    ): gnt = 0xd",
+          "explanation": "প্রথম `posedge clk` ঘটে `5ns`-এ: `cb_3` 3ns-এ (`0x9`), `cb_2` 4ns-এ (`0x3`), `cb_1` 5ns-এর Preponed region-এ (4ns-এর settled `0x3`), এবং `cb_0` 5ns-এর Observed region-এ active update-এর পরের নতুন মান (`0xd`) পড়ে। তাই `#0`-এ একই edge-এর নতুন value ধরে ফেলার ঝুঁকি থাকে, আর `#1step` সবচেয়ে নিরাপদ।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Practice Calculation: Input Sample Time",
+        "content": "Clock period 20ns, `posedge` 100ns-এ, এবং `input #3ns gnt` হলে `gnt` sample হবে **97ns**-এ (`100ns - 3ns`)। Input skew সবসময় clock edge থেকে বিয়োগ হয়।"
+      }
+    },
+    {
+      "heading": "Choosing the Right Skew: Practical Guidelines",
+      "summary": "বাস্তব testbench-এ skew নির্ধারণের জন্য চারটি মূল নীতি:",
+      "bullets": [
+        "Input-এর জন্য বিশেষ কোনো সময়-offset দরকার না হলে সবসময় `#1step` ব্যবহার করুন।",
+        "Output-এর জন্য ছোট positive skew (যেমন `#1ns` বা `#2ns`) দিন যা clock edge-এর পরে drive করে এবং DUT-এর setup time রক্ষা করে; Re-NBA scheduling না বুঝে `#0` এড়িয়ে চলুন।",
+        "Clock period-এর সাথে মিল রেখে skew দিন (যেমন 10ns clock-এ `output #8ns` পরের edge-এর খুব কাছে পৌঁছে setup time ভাঙতে পারে)।",
+        "Bare number (`#5`) ব্যবহারের আগে file-এর active timescale নিশ্চিত করুন, অথবা explicit unit (`#5ns`) লিখুন।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Input Skew Scheduling Regions & Timing Comparison",
+    "headers": ["Input Skew", "When Sampled (for posedge at 5ns)", "Scheduling Region", "Safety / Note"],
+    "rows": [
+      ["`#1step`", "Just before 5ns edge (previous settled value)", "Preponed", "Safest default; eliminates race conditions"],
+      ["`#0`", "At 5ns edge, after active events", "Observed", "Risky; may capture new value updated on the same edge"],
+      ["`#1ns`", "4ns (1ns before edge)", "Timed offset before edge", "Captures historical value 1ns earlier"],
+      ["`#2ns`", "3ns (2ns before edge)", "Timed offset before edge", "Captures historical value 2ns earlier"]
+    ]
+  },
+  "commonMistakes": [
+    "**Clocking block bypass করে সরাসরি signal drive করা**: `vif.req <= 1` লিখলে output skew একদমই প্রয়োগ হয় না। Stimulus সবসময় `vif.cb.req <= 1` দিয়ে drive করতে হবে।",
+    "**Direction convention গুলিয়ে ফেলা**: Clocking block-এ `input` মানে testbench পড়ে; ভুল করে তাতে drive করলে compile error বা `X` আসে।",
+    "**`output #0` মানে \"no delay\" ভাবা**: এটি আক্ষরিক zero delay নয়, বরং design-এর non-blocking assignment শেষ হওয়ার পরের **Re-NBA** region।",
+    "**Timescale চেক না করে bare number skew দেওয়া**: `output #5 req` timescale ভেদে 5ns বা 5ps হতে পারে; তাই explicit unit (`#5ns`) ভালো।",
+    "**Output clockvar read back করার চেষ্টা করা**: Testbench-এ output clockvar পড়া যায় না—toggle করতে হলে আলাদা local copy variable (যেমন `req_val`) রাখতে হয়।"
+  ],
+  "interviewNotes": [
+    "`input #1step` এবং `input #0`-এর পার্থক্য: `#1step` **Preponed** region-এ (active events-এর আগে, settled previous value) sample করে, আর `#0` **Observed** region-এ (active events-এর পরে, ফলে একই edge-এর নতুন value ধরে ফেলার ঝুঁকি থাকে)।",
+    "`output #0` (বা default output skew) **Re-NBA** region-এ drive হয়—design-এর non-blocking assignment-গুলোর পর।",
+    "একই clock event-এ একাধিক clocking block declare করা যায়, প্রতিটি নিজস্ব independent skew বজায় রাখে।",
+    "Output skew edge-এ **যোগ** হয় (`100ns + 3ns = 103ns`), আর input skew edge থেকে **বিয়োগ** হয় (`100ns - 3ns = 97ns`)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are debugging subtle timing mismatches on a fast-changing handshake bus where your testbench sometimes observes brand-new same-edge updates while stimulus intermittently lands dangerously close to the next clock edge. You want to build a small timing characterization bench using multiple clocking blocks attached to the same clock.",
+    "tasks": [
+      "Create an interface with parallel clocking blocks on the same clock event: one set comparing multiple output skews (including zero skew and positive timed skews) and another set comparing `#1step`, `#0`, and two distinct positive input skews.",
+      "Drive a rapidly toggling DUT signal and sample it concurrently across all input-skew clocking blocks using parallel threads, explaining why each thread captures a different value and which skew is race-free.",
+      "Toggle a driven output safely without reading back an output clockvar, and clearly distinguish intentional housekeeping resets from skewed stimulus.",
+      "Identify the scheduling region for `#1step`, input `#0`, and output `#0`, explain the bare-number timescale pitfall, and calculate safe sampling/driving times relative to a given clock period so setup timing is preserved."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Clocking Blocks Part 2",
+      "url": "https://chipverify.com/systemverilog/systemverilog-clocking-blocks-part2",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "id": "systemverilog-fork-join",
+  "subjectId": "systemverilog",
+  "categoryId": "threads-processes",
+  "title": "SystemVerilog fork join",
+  "summary": "`fork...join` একই সাথে একাধিক procedural thread spawn করে এবং **সবগুলো thread শেষ না হওয়া পর্যন্ত** parent thread-কে suspended রাখে। কোনো `begin...end` block ভেতরে থাকলে সেটি একটি একক thread হিসেবে গণ্য হয়।",
+  "difficulty": "basic",
+  "tags": ["fork", "join", "threads", "nested fork", "automatic task", "concurrency"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Parent thread সবসময় **slowest spawned thread** শেষ না হওয়া পর্যন্ত `join`-এ অপেক্ষা করে।",
+    "একটি `begin...end` block-কে `fork` **একটি একক thread** হিসেবে ধরে—ভেতরের সব statement শেষ হলেই কেবল ওই thread শেষ হয়।",
+    "Nested `fork...join`-এর ক্ষেত্রে outer `join` পুরো inner block-টিকে নিজের একটি thread হিসেবে বিবেচনা করে।",
+    "একাধিক concurrent thread থেকে একই `task` কল করলে সেটি অবশ্যই **`automatic`** হিসেবে declare করতে হবে।"
+  ],
+  "usage": "Testbench-এ synchronization point তৈরিতে `fork...join` আদর্শ—যেমন একাধিক independent stimulus generator বা agent parallel-এ চালিয়ে সব শেষ হলে তারপর result checking বা পরের test phase শুরু করা।",
+  "sections": [
+    {
+      "heading": "Syntax & Basic fork...join",
+      "summary": "`fork` ও `join`-এর ভেতরের প্রতিটি statement (বা `begin...end` block) একই simulation time-এ আলাদা thread হিসেবে শুরু হয়।",
+      "codeExamples": [
+        {
+          "title": "Basic fork...join syntax",
+          "language": "systemverilog",
+          "code": "fork\n\t// Thread 1\n\t// Thread 2\n\t// ...\n\t// Thread 3\njoin",
+          "explanation": "`fork` এবং `join`-এর মধ্যের প্রতিটি branch একই সময়ে চালু হয়; সব branch শেষ হলেই `join`-এর পরের statement execute হয়।"
+        },
+        {
+          "title": "Three parallel threads with a begin/end block",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n\t\tfork\n\t\t\t// Thread 1\n\t\t\t#30 $display (\"[%0t] Thread1 finished\", $time);\n\n\t\t\t// Thread 2\n          \tbegin\n              \t#5 $display (\"[%0t] Thread2 ...\", $time);\n\t\t\t\t#10 $display (\"[%0t] Thread2 finished\", $time);\n            end\n  \n            // Thread 3\n\t\t\t#20 $display (\"[%0t] Thread3 finished\", $time);\n\t\tjoin\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n\tend\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[5] Thread2 ...\n[15] Thread2 finished\n[20] Thread3 finished\n[30] Thread1 finished\n[30] Main Thread: Fork join has finished\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "তিনটি thread-ই `0ns`-এ শুরু হয়। `Thread2` একটি `begin...end` block হওয়ায় `#5 + #10 = 15ns`-এ শেষ হয়, `Thread3` `20ns`-এ এবং `Thread1` `30ns`-এ। Slowest thread `30ns`-এ শেষ হওয়ায় main thread ঠিক `30ns`-এ resume করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "উপরের উদাহরণে `Thread1`-এর delay `#30`-এর বদলে `#8` হলে main thread কখন resume করবে? — **`20ns`**-এ, কারণ তখন finish times হবে `8ns`, `15ns`, `20ns`, এবং slowest thread হবে `Thread3` (`20ns`)।"
+      }
+    },
+    {
+      "heading": "Nested fork...join",
+      "summary": "একটি `fork...join`-এর ভেতরে আরেকটি `fork...join` রাখা যায়। Outer `join` পুরো inner block-টিকে একটি single thread হিসেবে গণ্য করে।",
+      "codeExamples": [
+        {
+          "title": "Example #1: Nested fork...join with automatic task",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n\t\tfork\n\t\t\tfork\n              print (20, \"Thread1_0\");\n              print (30, \"Thread1_1\");\n            join\n          print (10, \"Thread2\");  \n\t\tjoin\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n\tend\n  \n  // Note that this task has to be automatic\n  task automatic print (int _time, string t_name);\n    #(_time) $display (\"[%0t] %s\", $time, t_name);\n  endtask\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[10] Thread2\n[20] Thread1_0\n[30] Thread1_1\n[30] Main Thread: Fork join has finished\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Inner `fork...join` (`Thread1_0` = 20ns, `Thread1_1` = 30ns) শেষ হয় `30ns`-এ, আর `Thread2` শেষ হয় `10ns`-এ। Outer `join` দুটির max (`30ns`) পর্যন্ত অপেক্ষা করে। তিনটি thread একসাথে `print` কল করায় `automatic` না দিলে `_time` ও `t_name` share হয়ে একে অপরকে overwrite করত।"
+        },
+        {
+          "title": "Example #2: Nested fork...join with begin/end blocks",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      $display (\"[%0t] Main Thread: Fork join going to start\", $time);\n\t\tfork\n\t\t\tfork // Thread 1\n              #50 $display (\"[%0t] Thread1_0 ...\", $time);\n              #70 $display (\"[%0t] Thread1_1 ...\", $time);\n              begin\n                #10 $display (\"[%0t] Thread1_2 ...\", $time);\n                #100 $display (\"[%0t] Thread1_2 finished\", $time);\n              end\n            join\n\n\t\t\t// Thread 2\n          \tbegin\n              \t#5 $display (\"[%0t] Thread2 ...\", $time);\n\t\t\t\t#10 $display (\"[%0t] Thread2 finished\", $time);\n            end\n  \n            // Thread 3\n\t\t\t#20 $display (\"[%0t] Thread3 finished\", $time);\n\t\tjoin\n      $display (\"[%0t] Main Thread: Fork join has finished\", $time);\n\tend\nendmodule",
+          "output": "ncsim> run\n[0] Main Thread: Fork join going to start\n[5] Thread2 ...\n[10] Thread1_2 ...\n[15] Thread2 finished\n[20] Thread3 finished\n[50] Thread1_0 ...\n[70] Thread1_1 ...\n[110] Thread1_2 finished\n[110] Main Thread: Fork join has finished\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Inner `fork` তিনটি thread চালু করে—`50ns`, `70ns`, এবং `10ns + 100ns = 110ns`; তাই inner `join` শেষ হয় `110ns`-এ। Outer `join` inner block (`110ns`), `Thread2` (`15ns`), এবং `Thread3` (`20ns`)-এর মধ্যে slowest (`110ns`) পর্যন্ত অপেক্ষা করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Why Concurrent Tasks Must Be automatic",
+      "summary": "একাধিক thread থেকে একই non-automatic (static) `task` কল করলে সব call একটিমাত্র shared storage copy ব্যবহার করে।",
+      "bullets": [
+        "`automatic` দিলে প্রতিটি concurrent call নিজের আলাদা local variable ও argument copy পায়।",
+        "এটি না দিলে একটি thread-এর call অন্য thread-এর চলমান argument বা local data চুপচাপ corrupt করতে পারে।"
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`fork...join` সঙ্গে সঙ্গে resume করে ভাবা**: Plain `fork...join` সব spawned thread শেষ না হওয়া পর্যন্ত parent-কে block করে রাখে; দ্রুত resume চাইলে `join_any` বা `join_none` ব্যবহার করতে হয়।",
+    "**Concurrent `task`-এ `automatic` ভুলে যাওয়া**: Static task-এর local variables ও arguments সব call share করে—ফলে timing-dependent silent data corruption ঘটে।",
+    "**Nested `fork...join` স্বাধীনভাবে শেষ হয় ধরে নেওয়া**: Outer `join` পুরো inner block-কে নিজের একটি thread হিসেবে দেখে, তাই inner ও outer মিলিয়ে সবচেয়ে ধীর thread পর্যন্ত অপেক্ষা করতে হয়।"
+  ],
+  "interviewNotes": [
+    "একটি `fork...join`-এর ভেতরে `begin...end` block দিলে কয়টি thread তৈরি হয়? — **১টি** thread; ভেতরের statements sequentially চলে।",
+    "`fork...join` মোট কত সময় block থাকে? — সব spawned (ও nested) thread-এর মধ্যে **slowest thread**-এর finish time পর্যন্ত।",
+    "একাধিক thread থেকে একই `task` কল করলে কী keyword বাধ্যতামূলক? — **`automatic`** (নইলে shared argument/local variable overwrite হয়)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "During a SoC reset verification phase, a `ResetSeq` coordinator must simultaneously bring up independent clock-domain checks, a multi-step link-training sequence, and a nested peripheral calibration group—without advancing to traffic generation until every single sub-operation finishes.",
+    "tasks": [
+      "Structure the parallel bring-up using nested blocking forks and sequential sub-blocks so single-step and multi-step operations execute concurrently while obeying a strict global completion barrier.",
+      "Invoke a shared parameterized timing-and-logging helper task concurrently from multiple branches at both inner and outer fork levels, proving why its lifetime qualifier is mandatory to prevent silent corruption.",
+      "Trace the exact completion order and final barrier resume timestamp when changing branch delays makes an inner sequential block slower than every outer branch, and contrast that with when an outer branch dominates."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog fork join",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fork-join",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

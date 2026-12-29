@@ -1,0 +1,172 @@
+{
+  "id": "systemverilog-modport",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "SystemVerilog Modport",
+  "summary": "`modport` একটি interface-এর ভেতরের signal-গুলোর direction নির্ধারণ করে, যাতে প্রতিটি connected module কেবল তার অনুমোদিত direction-এই signal read বা drive করতে পারে। Direction-গুলো সবসময় সেই module-এর ভেতর থেকে দেখার perspective অনুযায়ী declare করা হয়।",
+  "difficulty": "intermediate",
+  "tags": ["modport", "interface", "clocking-block", "master-slave", "generic-interface", "driver-conflict"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "সাধারণ interface-এ net default-এ **`inout`** থাকে, ফলে দুটি module একসাথে drive করলে `X` (driver conflict) হতে পারে—`modport` এই সমস্যা রোধ করে।",
+    "একই interface-এ একাধিক `modport` রাখা যায় (যেমন `master`, `slave`, `TB`, `DUT`, `monitor`)।",
+    "**Named port bundle**-এ design module-এর port list নিজেই modport fix করে দেয় (যেমন `myInterface.dut0 _if`); testbench শুধু পুরো interface দেয়।",
+    "**Connecting port bundle**-এ design পুরো interface বা generic `interface` নেয়, এবং testbench instantiation-এর সময় modport দেয় (যেমন `._if(_if.dut0)`)।",
+    "একটি modport সরাসরি একটি `clocking` block এবং তার পাশে সাধারণ async signal (যেমন `output rstn`) একসাথে রাখতে পারে।"
+  ],
+  "usage": "একই physical bus interface-কে master ও slave-এর মাঝে, অথবা DUT ও testbench/passive monitor-এর মাঝে safely share করতে—যাতে কেউ ভুল signal drive না করতে পারে।",
+  "sections": [
+    {
+      "heading": "Why Modport Is Needed & Syntax",
+      "summary": "Modport ছাড়া interface-এর netগুলো default-এ `inout` থাকায় testbench ও DUT উভয়ই একসাথে ভিন্ন মান drive করে `X` তৈরি করতে পারে। `modport` প্রতি পাশের access restrict করে।",
+      "codeExamples": [
+        {
+          "title": "Basic modport syntax",
+          "language": "systemverilog",
+          "code": "modport  [identifier]  (\n\tinput  [port_list],\n\toutput [port_list]\n);",
+          "explanation": "প্রতিটি `modport` list-এ ওই view ব্যবহারকারী module-এর সাপেক্ষে কোন signal `input` আর কোনটি `output` তা নির্ধারণ করা হয়।"
+        },
+        {
+          "title": "Mirror-image modports dut0 and dut1 inside myInterface",
+          "language": "systemverilog",
+          "code": "interface \tmyInterface;\n\tlogic \tack;\n\tlogic \tgnt;\n\tlogic \tsel;\n\tlogic \tirq0;\n\n\t// ack and sel are inputs to the dut0, while gnt and irq0 are outputs\n\tmodport  dut0 (\n\t\tinput \tack, sel,\n\t\toutput \tgnt, irq0\n\t);\n\n\t// ack and sel are outputs from dut1, while gnt and irq0 are inputs\n\tmodport  dut1 (\n\t\tinput \tgnt, irq0,\n\t\toutput \tack, sel\n\t);\nendinterface",
+          "explanation": "`dut0`-তে `ack, sel` input এবং `gnt, irq0` output; `dut1`-এ ঠিক এর বিপরীত direction দেওয়া হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Named Port Bundle vs Connecting Port Bundle vs Generic Interface",
+      "summary": "Modport কোন জায়গায় নির্ধারিত হবে তার ওপর ভিত্তি করে ৩টি connection style ব্যবহার করা হয়: design port list-এ (`myInterface.dut0`), instantiation-এ (`_if.dut0`), অথবা generic `interface` port-এ modport pass করে।",
+      "codeExamples": [
+        {
+          "title": "Named port bundle (modport fixed by design port list)",
+          "language": "systemverilog",
+          "code": "module dut0  ( myInterface.dut0  _if);\n\t...\nendmodule\n\nmodule dut1  ( myInterface.dut1 _if);\n\t...\nendmodule\n\nmodule tb;\n\tmyInterface \t_if ();\n\tdut0  \td0 \t( .* );\n\tdut1 \td1 \t( .* );\nendmodule",
+          "explanation": "`dut0` ও `dut1` নিজের port list-এই modport নির্ধারণ করে দিয়েছে, তাই `tb` শুধু পুরো `_if` object `.*` দিয়ে pass করেছে।"
+        },
+        {
+          "title": "Connecting port bundle (modport chosen by testbench)",
+          "language": "systemverilog",
+          "code": "module dut0  ( myInterface  _if);\n\t...\nendmodule\n\nmodule dut1  ( myInterface _if);\n\t...\nendmodule\n\nmodule tb;\n\tmyInterface \t_if ();\n\tdut0  \td0 \t( ._if (_if.dut0));\n\tdut1 \td1 \t( ._if (_if.dut1));\nendmodule",
+          "explanation": "Design module সাধারণ `myInterface` handle নিয়েছে, তাই কোন modport view পাবে তা `tb` instantiation-এর সময় `._if(_if.dut0)` ও `._if(_if.dut1)` দিয়ে নির্ধারণ করেছে।"
+        },
+        {
+          "title": "Generic interface port receiving a specific modport",
+          "language": "systemverilog",
+          "code": "module dut0  ( interface  _if);\n\t...\nendmodule\n\nmodule dut1  ( interface _if);\n\t...\nendmodule\n\nmodule tb;\n\tmyInterface \t_if;\n\tdut0  \td0 \t( ._if (_if.dut0));\n\tdut1 \td1 \t( ._if (_if.dut1));\nendmodule",
+          "explanation": "Generic `interface` handle-ও উপরের hierarchy থেকে pass করা নির্দিষ্ট modport (`_if.dut0` / `_if.dut1`) গ্রহণ করতে পারে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Who Picks the Modport?",
+        "content": "Named port bundle-এ design-এর নিজের port list modport fix করে; connecting port bundle-এ testbench instantiation-এর সময় modport নির্ধারণ করে।"
+      }
+    },
+    {
+      "heading": "Complete Design Example: Master & Slave Sharing ms_if",
+      "summary": "একটি `master` ও `slave` একই physical bus (`ms_if`) share করছে: master `sready` high থাকলে address ও data পাঠায়, আর slave সেগুলো internal register-এ capture করে (address 3 থেকে 0-তে wrap হলে ১ clock wait নেয়)।",
+      "codeExamples": [
+        {
+          "title": "ms_if interface with master and slave modports",
+          "language": "systemverilog",
+          "code": "interface ms_if (input clk);\n  logic sready;      // Indicates if slave is ready to accept data\n  logic rstn;        // Active low reset\n  logic [1:0] addr;  // Address\n  logic [7:0] data;  // Data\n  \n  modport slave ( input addr, data, rstn, clk,\n                 output sready);\n  \n  modport master ( output addr, data,\n                  input  clk, sready, rstn);\nendinterface",
+          "explanation": "`master` শুধু `addr`/`data` drive করে এবং `slave` শুধু `sready` drive করে—ফলে দুজনের মধ্যে কোনো bus conflict হয় না।"
+        },
+        {
+          "title": "Master module driving pipelined addr and data",
+          "language": "systemverilog",
+          "code": "// This module accepts an interface with modport \"master\"\n// Master sends transactions in a pipelined format\n// CLK    1   2   3   4   5   6\n// ADDR   A0  A1  A2  A3  A0  A1\n// DATA       D0  D1  D2  D3  D4\nmodule master ( ms_if.master mif);\n  always @ (posedge mif.clk) begin\n  \n  \t// If reset is applied, set addr and data to default values\n    if (! mif.rstn) begin\n      mif.addr <= 0;\n      mif.data <= 0;\n  \n    // Else increment addr, and assign data accordingly if slave is ready\n    end else begin\n    // Send new addr and data only if slave is ready\n      if (mif.sready) begin\n      \tmif.addr <= mif.addr + 1;\n      \tmif.data <= (mif.addr * 4);\n\n     // Else maintain current addr and data\n      end else begin\n        mif.addr <= mif.addr;\n        mif.data <= mif.data;\n      end\n    end\n  end\nendmodule",
+          "explanation": "দুটি assignment-ই non-blocking এবং একই clock edge-এ বর্তমান `mif.addr` পড়ে—তাই `data` increment হওয়ার আগের `addr * 4` মান নেয় এবং timing comment অনুযায়ী `addr`-এর চেয়ে ১ cycle পরে আসে।"
+        },
+        {
+          "title": "Slave module capturing data and asserting sready",
+          "language": "systemverilog",
+          "code": "module slave (ms_if.slave sif);\n  reg [7:0] reg_a;\n  reg [7:0]\treg_b;\n  reg \t\treg_c;\n  reg [3:0] reg_d;\n  \n  reg\t\tdly;\n  reg [3:0] addr_dly;\n\n  always @ (posedge sif.clk) begin\n    if (! sif.rstn) begin\n      addr_dly <= 0;\n    end else begin\n      addr_dly <= sif.addr;\n    end\n  end\n  \n  always @ (posedge sif.clk) begin\n    if (! sif.rstn) begin\n      \treg_a <= 0;\n    \treg_b <= 0;\n    \treg_c <= 0;\n    \treg_d <= 0;\n  \tend else begin\n      case (addr_dly)\n        0 : reg_a <= sif.data;\n        1 : reg_b <= sif.data;\n        2 : reg_c <= sif.data;\n        3 : reg_d <= sif.data;\n      endcase\n    end\n  end\n  \n  assign sif.sready = ~(sif.addr[1] & sif.addr[0]) | ~dly;\n  \n  always @ (posedge sif.clk) begin\n    if (! sif.rstn)\n      dly <= 1;\n    else\n      dly <= sif.sready;\n  end\n\nendmodule",
+          "explanation": "Slave `addr`-কে ১ cycle delay (`addr_dly`) করে matching `sif.data` সঠিক register-এ (`reg_a`–`reg_d`) রাখে, আর `addr==3` হলে `sready` ১ clock-এর জন্য low করে।"
+        },
+        {
+          "title": "Top design and testbench connecting master and slave",
+          "language": "systemverilog",
+          "code": "module d_top (ms_if tif);\n\t// Pass the \"master\" modport to master\n  \tmaster \tm0 (tif.master);\n\n  \t// Pass the \"slave\" modport to slave\n  \tslave \ts0 (tif.slave);\nendmodule\n\nmodule tb;\n  reg clk;\n  always #10 clk = ~clk;\n  \n  ms_if \tif0 (clk);\n  d_top \td0  (if0);  \n  \n  // Let the stimulus run for 20 clocks and stop\n  initial begin\n    clk <= 0;\n    if0.rstn <= 0;\n    repeat (5) @ (posedge clk);\n    if0.rstn <= 1;\n  \n    repeat (20) @ (posedge clk);\n    $finish;\n  end\nendmodule",
+          "explanation": "এখানে `m0` ও `s0` একই `ms_if` instance share করছে এবং সেটাই সঠিক, কারণ master ও slave-এর একই physical bus signal ব্যবহার করতে হয়। `tb` ৫ clock reset দিয়ে ২০ clock simulation চালায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Combining a Modport with a Clocking Block",
+      "summary": "বাস্তব verification-এ testbench-facing `modport` সরাসরি একটি `clocking` block reference করে—এতে একসাথে clocking block-এর race-free timing ও modport-এর access restriction পাওয়া যায়। Async `rstn`-এর মতো signal clocking block-এর বাইরে plain signal হিসেবে রাখা হয়।",
+      "codeExamples": [
+        {
+          "title": "req_gnt_if mixing clocking cb and plain async rstn in TB modport",
+          "language": "systemverilog",
+          "code": "interface req_gnt_if (input logic clk);\n  logic req;\n  logic gnt;\n  logic rstn;\n\n  clocking cb @(posedge clk);\n    default input #1step output #2ns;\n    output req;   // testbench drives: goes into design\n    input  gnt;   // testbench reads: comes from design\n  endclocking\n\n  // TB gets the clocking block's timed view of req/gnt, plus a direct\n  // (unclocked) handle on rstn, since reset is typically async\n  modport TB  (clocking cb, output rstn);\n\n  // DUT gets a plain, undirected-by-clock view - it doesn't need skew,\n  // it just needs correct signal directions\n  modport DUT (input req, rstn, clk, output gnt);\nendinterface",
+          "explanation": "`TB` modport-এ `clocking cb` দিয়ে timed `req`/`gnt` এবং তার পাশে plain `output rstn` রাখা হয়েছে, কারণ async reset-কে clock skew-এর ভেতরে আনা যুক্তিসঙ্গত নয়। `DUT` শুধু plain direction view পায়।"
+        },
+        {
+          "title": "DUT and testbench using DUT modport vs clocking block",
+          "language": "systemverilog",
+          "code": "module des (input logic clk, req, rstn, output logic gnt);\n  always @ (posedge clk or negedge rstn)\n    if (!rstn) gnt <= 0;\n    else       gnt <= req;\nendmodule\n\nmodule d_top (req_gnt_if.DUT dif);\n  des dut0 (.clk(dif.clk), .req(dif.req), .rstn(dif.rstn), .gnt(dif.gnt));\nendmodule\n\nmodule tb;\n  logic clk;\n  always #10 clk = ~clk;\n\n  req_gnt_if vif (.clk(clk));\n  d_top      d0  (vif.DUT);\n\n  initial begin\n    vif.rstn    <= 0;\n    vif.cb.req  <= 0;\n\n    repeat (3) @(vif.cb);\n    vif.rstn <= 1;\n\n    repeat (2) @(vif.cb);\n    vif.cb.req <= 1;\n\n    repeat (5) @(vif.cb);\n    $finish;\n  end\nendmodule",
+          "explanation": "`d0` কেবল `vif.DUT` view পায় (clocking block সম্পর্কে জানেই না)। `tb` `vif.cb.req` দিয়ে timedভাবে `req` drive করে এবং `vif.rstn` সরাসরি drive করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Why rstn Stays Outside cb",
+        "content": "Reset সাধারণত asynchronous, তাই এটিকে clocking block-এর synchronous skew-এর ভেতরে রাখা হলে অপ্রয়োজনীয় clock-relative timing আরোপিত হয়। তাই `modport TB (clocking cb, output rstn);` হিসেবে আলাদা রাখা হয়।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Passive monitor Modport on ms_if",
+      "summary": "`ms_if`-এ একটি read-only `monitor` modport যোগ করতে হলে প্রতিটি signal (`addr`, `data`, `rstn`, `clk`, `sready`) `input` হিসেবে declare করতে হবে।",
+      "codeExamples": [
+        {
+          "title": "Adding read-only monitor modport to ms_if",
+          "language": "systemverilog",
+          "code": "interface ms_if (input clk);\n  logic sready;\n  logic rstn;\n  logic [1:0] addr;\n  logic [7:0] data;\n  \n  modport slave ( input addr, data, rstn, clk,\n                 output sready);\n  \n  modport master ( output addr, data,\n                  input  clk, sready, rstn);\n\n  // A passive observer - every signal is an input, nothing is ever driven\n  modport monitor ( input addr, data, rstn, clk, sready );\nendinterface",
+          "explanation": "`slave` modport-এ `sready` `output` হলেও `monitor` modport-এ সব signal `input`—যাতে monitor পুরো bus observe করে কিন্তু কখনো কিছু drive করতে না পারে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Named Port Bundle vs Connecting Port Bundle",
+    "headers": ["Aspect", "Named Port Bundle", "Connecting Port Bundle"],
+    "rows": [
+      ["Module port declaration", "Fixed modport (e.g., `myInterface.dut0 _if`)", "Whole interface (e.g., `myInterface _if` or `interface _if`)"],
+      ["Who chooses the modport?", "Design module's own port list", "Testbench at instantiation (`._if(_if.dut0)`)"],
+      ["Instantiation syntax", "`dut0 d0 (.*);` (whole interface passed)", "`dut0 d0 (._if(_if.dut0));` (explicit modport passed)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Interface বা modport নামে case-sensitivity typo**: `myinterface` এবং `myInterface` সম্পূর্ণ ভিন্ন identifier, যা compile error ঘটায়।",
+    "**Shared interface-এ modport বাদ দেওয়া**: Modport না থাকলে সব net default-এ `inout` থাকে—ফলে দুই পাশ একসাথে drive করলে silently `X` তৈরি হয়।",
+    "**কে modport choose করছে তা গুলিয়ে ফেলা**: Named ও connecting style মিশিয়ে ফেললে কোথাও modport specify না হওয়ার বা conflict হওয়ার ঝুঁকি থাকে।",
+    "**Async reset-সহ সব signal clocking block-এ ঢোকানো**: Async signal-এ synchronous skew যুক্তিহীন; তাই সেগুলো modport-এ plain `input`/`output` হিসেবে রাখা উচিত।"
+  ],
+  "interviewNotes": [
+    "Modport ছাড়া interface-এ signal direction কী থাকে? — Net default-এ `inout` থাকে, ফলে multi-driver conflict (`X`) হতে পারে।",
+    "Modport-এ signal direction কার perspective-এ লেখা হয়? — যে module ওই modport view ব্যবহার করছে, তার ভেতর থেকে।",
+    "Named ও connecting port bundle-এর মধ্যে পার্থক্য কী? — Named-এ design port list modport fix করে; connecting-এ testbench instantiation-এ modport pass করে।",
+    "Modport-এ `clocking` block ও plain signal একসাথে রাখা যায় কি? — হ্যাঁ, যেমন `modport TB (clocking cb, output rstn);`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are connecting a pipelined bus master, a slave with backpressure, a passive bus monitor, and a synchronous/async testbench driver across a shared request/data interface (`bus_if` with `clk`, `rstn`, address/data, and ready/handshake signals) without risking multi-driver bus conflicts.",
+    "tasks": [
+      "Define separate directional views for the active initiator, the responding slave, and a read-only passive observer over the same physical interface instance.",
+      "Demonstrate all three ways a module can receive its directional view—fixed in the module port list, selected at instantiation against a named interface, and passed into a generic interface port.",
+      "Combine a clocking block for synchronous testbench signals with a plain unclocked directional handle for the asynchronous reset inside the testbench-facing view, keeping the DUT side purely directional.",
+      "Verify why omitting directional views on a shared interface risks unknown bus contention, why async reset should stay outside the clocking block, and what happens with case-sensitivity typos or mixed bundle styles."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Modport",
+      "url": "https://chipverify.com/systemverilog/systemverilog-modport",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}
