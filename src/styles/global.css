@@ -71,7 +71,8 @@
   --code-header: #1e2126;
   --code-header-hover: #252930;
   --code-output-bg: #1c1f24;
-  --code-border: #2a2e36;
+  --code-border: rgba(255, 255, 255, 0.06);
+  --code-outer-border: rgba(28, 25, 20, 0.08);
   --code-text: #ece9e2;
   --code-text-secondary: #a8a49b;
   --code-text-muted: #7c7a74;
@@ -167,7 +168,8 @@
   --code-header: #1e2126;
   --code-header-hover: #252930;
   --code-output-bg: #1c1f24;
-  --code-border: #272b32;
+  --code-border: rgba(255, 255, 255, 0.055);
+  --code-outer-border: rgba(255, 255, 255, 0.055);
   --code-text: #ece9e2;
   --code-text-secondary: #a8a49b;
   --code-text-muted: #76736b;

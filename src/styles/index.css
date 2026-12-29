@@ -1131,7 +1131,7 @@ kbd {
 /* Code Block + Inline Explanation */
 .code-example-wrap {
   margin: 22px 0 28px;
-  border: 1px solid var(--code-border);
+  border: 1px solid var(--code-outer-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--code-bg);
@@ -1309,7 +1309,7 @@ kbd {
 }
 
 .code-explanation {
-  border-top: 1px solid var(--code-border);
+  border-top: 1px solid var(--border);
   background: var(--surface);
   padding: 15px 20px;
   font-size: 0.93rem;
