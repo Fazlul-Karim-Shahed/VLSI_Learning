@@ -1,0 +1,23 @@
+{
+  "id": "uvm-using-decl-macro-in-tlm",
+  "subjectId": "uvm",
+  "categoryId": "tlm",
+  "title": "UVM TLM Analysis _decl Macros",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM TLM Analysis _decl Macros",
+      "url": "https://chipverify.com/uvm/using-decl-macro-in-tlm",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

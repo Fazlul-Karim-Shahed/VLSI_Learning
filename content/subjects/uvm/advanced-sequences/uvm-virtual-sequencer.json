@@ -1,0 +1,23 @@
+{
+  "id": "uvm-virtual-sequencer",
+  "subjectId": "uvm",
+  "categoryId": "advanced-sequences",
+  "title": "UVM Virtual Sequencer",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Virtual Sequencer",
+      "url": "https://chipverify.com/uvm/uvm-virtual-sequencer",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

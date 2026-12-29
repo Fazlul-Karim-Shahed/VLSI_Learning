@@ -1,0 +1,23 @@
+{
+  "id": "uvm-configure-components",
+  "subjectId": "uvm",
+  "categoryId": "factory-and-configuration",
+  "title": "Configuring UVM Components",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Configuring UVM Components",
+      "url": "https://chipverify.com/uvm/configure-components",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

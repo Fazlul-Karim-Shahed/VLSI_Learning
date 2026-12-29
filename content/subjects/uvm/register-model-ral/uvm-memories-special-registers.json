@@ -1,0 +1,23 @@
+{
+  "id": "uvm-memories-special-registers",
+  "subjectId": "uvm",
+  "categoryId": "register-model-ral",
+  "title": "UVM Memories and Special Registers",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Memories and Special Registers",
+      "url": "https://chipverify.com/uvm/uvm-memories-special-registers",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

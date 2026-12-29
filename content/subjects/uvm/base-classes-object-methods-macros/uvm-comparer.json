@@ -1,0 +1,23 @@
+{
+  "id": "uvm-comparer",
+  "subjectId": "uvm",
+  "categoryId": "base-classes-object-methods-macros",
+  "title": "UVM Comparer",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Comparer",
+      "url": "https://chipverify.com/uvm/uvm-comparer",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

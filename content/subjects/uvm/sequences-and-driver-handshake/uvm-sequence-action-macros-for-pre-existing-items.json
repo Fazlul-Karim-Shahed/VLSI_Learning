@@ -1,0 +1,23 @@
+{
+  "id": "uvm-sequence-action-macros-for-pre-existing-items",
+  "subjectId": "uvm",
+  "categoryId": "sequences-and-driver-handshake",
+  "title": "UVM Sequence Action Macros",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Sequence Action Macros",
+      "url": "https://chipverify.com/uvm/sequence-action-macros-for-pre-existing-items",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "uvm-apb-agent",
+  "subjectId": "uvm",
+  "categoryId": "uvm-examples",
+  "title": "UVM APB Agent",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM APB Agent",
+      "url": "https://chipverify.com/uvm/uvm-apb-agent",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

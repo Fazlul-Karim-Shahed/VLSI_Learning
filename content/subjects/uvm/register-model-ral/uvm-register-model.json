@@ -1,0 +1,23 @@
+{
+  "id": "uvm-register-model",
+  "subjectId": "uvm",
+  "categoryId": "register-model-ral",
+  "title": "UVM Register Model Classes",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Register Model Classes",
+      "url": "https://chipverify.com/uvm/uvm-register-model",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

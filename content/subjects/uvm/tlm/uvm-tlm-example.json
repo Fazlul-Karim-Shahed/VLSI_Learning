@@ -1,0 +1,23 @@
+{
+  "id": "uvm-tlm-example",
+  "subjectId": "uvm",
+  "categoryId": "tlm",
+  "title": "UVM TLM Example",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 11,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM TLM Example",
+      "url": "https://chipverify.com/uvm/uvm-tlm-example",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

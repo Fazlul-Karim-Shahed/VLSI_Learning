@@ -1,0 +1,23 @@
+{
+  "id": "uvm-register-backdoor-access",
+  "subjectId": "uvm",
+  "categoryId": "register-model-ral",
+  "title": "UVM Register Backdoor Access",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Register Backdoor Access",
+      "url": "https://chipverify.com/uvm/uvm-register-backdoor-access",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "uvm-reactive-sequence",
+  "subjectId": "uvm",
+  "categoryId": "advanced-sequences",
+  "title": "UVM Reactive Sequence",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Reactive Sequence",
+      "url": "https://chipverify.com/uvm/uvm-reactive-sequence",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

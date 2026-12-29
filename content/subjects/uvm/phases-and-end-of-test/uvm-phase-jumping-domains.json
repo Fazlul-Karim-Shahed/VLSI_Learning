@@ -1,0 +1,23 @@
+{
+  "id": "uvm-phase-jumping-domains",
+  "subjectId": "uvm",
+  "categoryId": "phases-and-end-of-test",
+  "title": "UVM Phase Jumping and Domains",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Phase Jumping and Domains",
+      "url": "https://chipverify.com/uvm/uvm-phase-jumping-domains",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "uvm-end-of-test-heartbeat",
+  "subjectId": "uvm",
+  "categoryId": "phases-and-end-of-test",
+  "title": "UVM End of Test and Heartbeat",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM End of Test and Heartbeat",
+      "url": "https://chipverify.com/uvm/uvm-end-of-test-heartbeat",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

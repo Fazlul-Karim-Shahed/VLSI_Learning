@@ -1,0 +1,23 @@
+{
+  "id": "uvm-reporting-classes",
+  "subjectId": "uvm",
+  "categoryId": "reporting-and-debugging",
+  "title": "Reporting Classes",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Reporting Classes",
+      "url": "https://chipverify.com/uvm/reporting-classes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

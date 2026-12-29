@@ -1,0 +1,23 @@
+{
+  "id": "uvm-user-defined-phase",
+  "subjectId": "uvm",
+  "categoryId": "phases-and-end-of-test",
+  "title": "UVM User-Defined Phases",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM User-Defined Phases",
+      "url": "https://chipverify.com/uvm/uvm-user-defined-phase",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

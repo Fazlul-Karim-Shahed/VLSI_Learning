@@ -1,0 +1,23 @@
+{
+  "id": "uvm-interview-questions-set-1",
+  "subjectId": "uvm",
+  "categoryId": "interview-questions",
+  "title": "UVM Interview Questions Set 1",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Interview Questions Set 1",
+      "url": "https://chipverify.com/uvm/uvm-interview-questions-set-1",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

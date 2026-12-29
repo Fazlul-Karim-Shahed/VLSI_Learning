@@ -21,17 +21,24 @@
     "order": 3
   },
   {
+    "id": "uvm",
+    "name": "UVM",
+    "description": "Universal Verification Methodology — testbench architecture, TLM, phases, factory, config DB, sequences, RAL, and reusable VIPs.",
+    "icon": "layers",
+    "order": 4
+  },
+  {
     "id": "fpga",
     "name": "FPGA",
     "description": "LUTs, flip-flops, block RAM, DSP slices, synthesis flow, implementation, and static timing constraints.",
     "icon": "circuit-board",
-    "order": 4
+    "order": 5
   },
   {
     "id": "digital-electronics",
     "name": "Digital Electronics",
     "description": "Boolean algebra, combinational and sequential circuits, flip-flops, counters, setup/hold timing, and CMOS basics.",
     "icon": "binary",
-    "order": 5
+    "order": 6
   }
 ]

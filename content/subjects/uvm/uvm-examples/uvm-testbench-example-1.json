@@ -1,0 +1,23 @@
+{
+  "id": "uvm-testbench-example-1",
+  "subjectId": "uvm",
+  "categoryId": "uvm-examples",
+  "title": "UVM Testbench Example 1",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Testbench Example 1",
+      "url": "https://chipverify.com/uvm/uvm-testbench-example-1",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

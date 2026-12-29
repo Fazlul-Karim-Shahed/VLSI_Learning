@@ -1,0 +1,23 @@
+{
+  "id": "uvm-tlm-nonblocking-get-port",
+  "subjectId": "uvm",
+  "categoryId": "tlm",
+  "title": "UVM TLM Non-blocking Get Port",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM TLM Non-blocking Get Port",
+      "url": "https://chipverify.com/uvm/uvm-tlm-nonblocking-get-port",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

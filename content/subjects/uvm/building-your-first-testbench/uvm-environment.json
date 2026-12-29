@@ -1,0 +1,23 @@
+{
+  "id": "uvm-environment",
+  "subjectId": "uvm",
+  "categoryId": "building-your-first-testbench",
+  "title": "UVM Environment",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 13,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Environment",
+      "url": "https://chipverify.com/uvm/uvm-environment",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

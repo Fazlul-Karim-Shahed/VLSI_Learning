@@ -1,0 +1,23 @@
+{
+  "id": "uvm-register-access-methods",
+  "subjectId": "uvm",
+  "categoryId": "register-model-ral",
+  "title": "UVM Register Access Methods",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Register Access Methods",
+      "url": "https://chipverify.com/uvm/uvm-register-access-methods",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

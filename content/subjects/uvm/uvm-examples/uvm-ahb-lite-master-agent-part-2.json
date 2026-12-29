@@ -1,0 +1,23 @@
+{
+  "id": "uvm-ahb-lite-master-agent-part-2",
+  "subjectId": "uvm",
+  "categoryId": "uvm-examples",
+  "title": "UVM AHB-L Master Agent Part 2",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM AHB-L Master Agent Part 2",
+      "url": "https://chipverify.com/uvm/uvm-ahb-lite-master-agent-part-2",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

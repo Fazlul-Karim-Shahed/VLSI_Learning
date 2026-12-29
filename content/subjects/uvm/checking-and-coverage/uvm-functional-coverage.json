@@ -1,0 +1,23 @@
+{
+  "id": "uvm-functional-coverage",
+  "subjectId": "uvm",
+  "categoryId": "checking-and-coverage",
+  "title": "UVM Functional Coverage",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Functional Coverage",
+      "url": "https://chipverify.com/uvm/uvm-functional-coverage",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

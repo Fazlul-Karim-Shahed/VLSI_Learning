@@ -1,0 +1,92 @@
+[
+  {
+    "id": "introduction",
+    "name": "Introduction",
+    "description": "UVM overview, installation, hello world example, and class library reference.",
+    "order": 1
+  },
+  {
+    "id": "building-your-first-testbench",
+    "name": "Building Your First Testbench",
+    "description": "Core UVM building blocks from uvm_object and driver/monitor/sequencer through full testbench assembly.",
+    "order": 2
+  },
+  {
+    "id": "base-classes-object-methods-macros",
+    "name": "Base Classes, Object Methods and Macros",
+    "description": "UVM base classes, uvm_root, copy/clone/compare/print/pack methods, transaction recording, and utility/field macros.",
+    "order": 3
+  },
+  {
+    "id": "phases-and-end-of-test",
+    "name": "Phases and End of Test",
+    "description": "Build/connect/run phases, objections, user-defined phases, heartbeat, phase jumping, and domains.",
+    "order": 4
+  },
+  {
+    "id": "factory-and-configuration",
+    "name": "Factory and Configuration",
+    "description": "Factory overrides, configuring components, uvm_config_db, uvm_resource_db, and parameterized classes.",
+    "order": 5
+  },
+  {
+    "id": "tlm",
+    "name": "TLM (Transaction Level Modeling)",
+    "description": "TLM blocking/non-blocking ports, analysis ports, FIFOs, port/export/imp hierarchy, sockets, and _decl macros.",
+    "order": 6
+  },
+  {
+    "id": "events-and-callbacks",
+    "name": "Events and Callbacks",
+    "description": "Synchronization and extensibility using uvm_event, uvm_event_pool, and uvm_callback.",
+    "order": 7
+  },
+  {
+    "id": "sequences-and-driver-handshake",
+    "name": "Sequences and the Driver Handshake",
+    "description": "get_next_item/get-put handshakes, start() vs uvm_do macros, sequence responses, and configuration.",
+    "order": 8
+  },
+  {
+    "id": "advanced-sequences",
+    "name": "Advanced Sequences",
+    "description": "Virtual sequencers/sequences, sequence libraries, arbitration, lock/grab, pipelining, reactive sequences, interrupts, and layering.",
+    "order": 9
+  },
+  {
+    "id": "checking-and-coverage",
+    "name": "Checking and Coverage",
+    "description": "Scoreboard architectures, SystemVerilog assertions in UVM, and functional coverage integration.",
+    "order": 10
+  },
+  {
+    "id": "reporting-and-debugging",
+    "name": "Reporting and Debugging",
+    "description": "UVM reporting classes and functions, command-line debug options, and debugging common failures.",
+    "order": 11
+  },
+  {
+    "id": "register-model-ral",
+    "name": "Register Model (RAL)",
+    "description": "Register abstraction layer, register environment, frontdoor/backdoor access, HDL routines, sequences, memories, and checking.",
+    "order": 12
+  },
+  {
+    "id": "reuse-and-project-guidelines",
+    "name": "Reuse and Project Guidelines",
+    "description": "Project organization, block-to-system reuse, abstract/concrete classes, singletons, and reusable VIPs.",
+    "order": 13
+  },
+  {
+    "id": "uvm-examples",
+    "name": "UVM Examples",
+    "description": "Complete UVM testbench examples including APB and AHB-Lite master agents.",
+    "order": 14
+  },
+  {
+    "id": "interview-questions",
+    "name": "Interview Questions",
+    "description": "Curated UVM interview question sets (Sets 1–4).",
+    "order": 15
+  }
+]

@@ -1,0 +1,23 @@
+{
+  "id": "uvm-defining-the-transaction-class",
+  "subjectId": "uvm",
+  "categoryId": "building-your-first-testbench",
+  "title": "Defining the UVM Transaction Class",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Defining the UVM Transaction Class",
+      "url": "https://chipverify.com/uvm/uvm-defining-the-transaction-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

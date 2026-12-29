@@ -1,0 +1,23 @@
+{
+  "id": "uvm-full-uvm-testbench",
+  "subjectId": "uvm",
+  "categoryId": "building-your-first-testbench",
+  "title": "Full UVM Testbench",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 17,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Full UVM Testbench",
+      "url": "https://chipverify.com/uvm/full-uvm-testbench",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

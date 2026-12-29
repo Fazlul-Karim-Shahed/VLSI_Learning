@@ -1,0 +1,23 @@
+{
+  "id": "uvm-connecting-register-env",
+  "subjectId": "uvm",
+  "categoryId": "register-model-ral",
+  "title": "Connecting the UVM Register Environment",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Connecting the UVM Register Environment",
+      "url": "https://chipverify.com/uvm/connecting-register-env",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

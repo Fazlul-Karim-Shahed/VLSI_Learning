@@ -1,0 +1,23 @@
+{
+  "id": "uvm-how-to-execute-sequences-via-start-method",
+  "subjectId": "uvm",
+  "categoryId": "sequences-and-driver-handshake",
+  "title": "Executing Sequences with start()",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Executing Sequences with start()",
+      "url": "https://chipverify.com/uvm/how-to-execute-sequences-via-start-method",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

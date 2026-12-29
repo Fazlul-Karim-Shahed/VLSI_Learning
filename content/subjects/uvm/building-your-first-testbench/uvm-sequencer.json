@@ -1,0 +1,23 @@
+{
+  "id": "uvm-sequencer",
+  "subjectId": "uvm",
+  "categoryId": "building-your-first-testbench",
+  "title": "UVM Sequencer",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Sequencer",
+      "url": "https://chipverify.com/uvm/uvm-sequencer",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

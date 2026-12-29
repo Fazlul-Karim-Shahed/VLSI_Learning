@@ -1,0 +1,23 @@
+{
+  "id": "uvm-abstract-concrete-classes",
+  "subjectId": "uvm",
+  "categoryId": "reuse-and-project-guidelines",
+  "title": "UVM Abstract and Concrete Classes",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "uvm"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "UVM Abstract and Concrete Classes",
+      "url": "https://chipverify.com/uvm/uvm-abstract-concrete-classes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}
