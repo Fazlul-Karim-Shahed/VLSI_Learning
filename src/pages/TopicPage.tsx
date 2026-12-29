@@ -17,7 +17,114 @@ import { formatDisplayDate, getTopic, slugifyHeading } from '../lib/content';
 import { CodeBlock } from '../components/CodeBlock';
 import { RichText } from '../components/RichText';
 import { SubjectIcon } from '../components/SubjectIcon';
-import type { Callout, PracticeQuestion } from '../types/knowledge';
+import type { Callout, PracticeQuestion, TopicSection } from '../types/knowledge';
+
+function SectionContent({ section }: { section: TopicSection }) {
+  return (
+    <>
+      {section.summary && (
+        <p className="article-text">
+          <RichText text={section.summary} />
+        </p>
+      )}
+
+      {section.bullets && section.bullets.length > 0 && (
+        <ul className="article-list">
+          {section.bullets.map((item, bIdx) => (
+            <li key={bIdx}>
+              <RichText text={item} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {section.table && (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                {section.table.headers.map((h, hIdx) => (
+                  <th key={hIdx}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {section.table.rows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx}>
+                      <RichText text={cell} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {section.codeExamples &&
+        section.codeExamples.map((example, cIdx) => (
+          <CodeBlock key={cIdx} example={example} />
+        ))}
+
+      {section.callout && (
+        <div className={`callout callout-${section.callout.type}`}>
+          <div className="callout-title">
+            <CalloutIcon type={section.callout.type} />
+            <span>{section.callout.title || section.callout.type}</span>
+          </div>
+          <div>
+            <RichText text={section.callout.content} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function InterviewQuestionItem({
+  section,
+  index,
+  id,
+}: {
+  section: TopicSection;
+  index: number;
+  id: string;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const num = String(index + 1).padStart(2, '0');
+
+  return (
+    <div id={id} className={`iq-card ${isOpen ? 'open' : ''}`}>
+      <button
+        type="button"
+        className="iq-toggle"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+      >
+        <ChevronRight
+          size={16}
+          className={`code-chevron iq-chevron ${isOpen ? 'rotated' : ''}`}
+        />
+        <span className="iq-num">{num}</span>
+        <span className="iq-question">{section.heading}</span>
+        {isOpen && <span className="iq-toggle-hint">Hide</span>}
+      </button>
+
+      <div
+        className={`collapsible-panel ${isOpen ? 'open' : ''}`}
+        aria-hidden={!isOpen}
+      >
+        <div className="collapsible-inner">
+          <div className="iq-answer">
+            <SectionContent section={section} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function PracticeQuestionSection({ practice }: { practice: PracticeQuestion }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -137,6 +244,7 @@ export function TopicPage() {
   }
 
   const { subject, category, topic, prevTopic, nextTopic } = ctx;
+  const isInterviewQuestions = category.id === 'interview-questions';
 
   return (
     <div className="reader-layout">
@@ -248,72 +356,33 @@ export function TopicPage() {
           </div>
         )}
 
-        {topic.sections.map((section, idx) => {
-          const secId = section.id || slugifyHeading(section.heading) || `section-${idx}`;
-          return (
-            <section key={secId} id={secId} className="article-block">
-              <h2 className="article-h2">{section.heading}</h2>
-
-              {section.summary && (
-                <p className="article-text">
-                  <RichText text={section.summary} />
-                </p>
-              )}
-
-              {section.bullets && section.bullets.length > 0 && (
-                <ul className="article-list">
-                  {section.bullets.map((item, bIdx) => (
-                    <li key={bIdx}>
-                      <RichText text={item} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {section.table && (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        {section.table.headers.map((h, hIdx) => (
-                          <th key={hIdx}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.table.rows.map((row, rIdx) => (
-                        <tr key={rIdx}>
-                          {row.map((cell, cIdx) => (
-                            <td key={cIdx}>
-                              <RichText text={cell} />
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {section.codeExamples &&
-                section.codeExamples.map((example, cIdx) => (
-                  <CodeBlock key={cIdx} example={example} />
-                ))}
-
-              {section.callout && (
-                <div className={`callout callout-${section.callout.type}`}>
-                  <div className="callout-title">
-                    <CalloutIcon type={section.callout.type} />
-                    <span>{section.callout.title || section.callout.type}</span>
-                  </div>
-                  <div>
-                    <RichText text={section.callout.content} />
-                  </div>
-                </div>
-              )}
-            </section>
-          );
-        })}
+        {isInterviewQuestions ? (
+          <section id="interview-questions-list" className="article-block">
+            <div className="iq-list">
+              {topic.sections.map((section, idx) => {
+                const secId = section.id || slugifyHeading(section.heading) || `section-${idx}`;
+                return (
+                  <InterviewQuestionItem
+                    key={`${subject.id}/${category.id}/${topic.id}/${secId}`}
+                    id={secId}
+                    section={section}
+                    index={idx}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        ) : (
+          topic.sections.map((section, idx) => {
+            const secId = section.id || slugifyHeading(section.heading) || `section-${idx}`;
+            return (
+              <section key={secId} id={secId} className="article-block">
+                <h2 className="article-h2">{section.heading}</h2>
+                <SectionContent section={section} />
+              </section>
+            );
+          })
+        )}
 
         {topic.differences && (
           <section id="differences" className="article-block">

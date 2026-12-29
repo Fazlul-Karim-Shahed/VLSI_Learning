@@ -1435,6 +1435,106 @@ kbd {
   color: var(--note-text);
 }
 
+/* Collapsible Interview Questions (question-only until clicked) */
+.iq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.iq-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.iq-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.iq-card.open {
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.iq-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--transition-fast);
+}
+
+.iq-toggle:hover {
+  background: var(--surface-subtle);
+}
+
+.iq-card.open .iq-toggle {
+  background: var(--accent-soft);
+}
+
+.iq-chevron {
+  flex-shrink: 0;
+}
+
+.iq-num {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: var(--font-weight-medium);
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.iq-card.open .iq-num {
+  color: var(--accent);
+}
+
+.iq-question {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.iq-card.open .iq-question {
+  color: var(--accent);
+}
+
+.iq-toggle-hint {
+  margin-left: auto;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding-left: 8px;
+}
+
+.iq-toggle:hover .iq-toggle-hint {
+  color: var(--accent);
+}
+
+.iq-answer {
+  border-top: 1px solid var(--border);
+  padding: 20px 24px 22px;
+}
+
+.iq-answer > :last-child {
+  margin-bottom: 0;
+}
+
 /* Practice Question (Collapsible, hint-free, calm editorial block) */
 .practice-box {
   border: 0;
@@ -2084,5 +2184,15 @@ kbd {
     padding: 13px 8px 13px 12px;
     flex-wrap: wrap;
     gap: 8px;
+  }
+  .iq-toggle {
+    padding: 15px 16px;
+    gap: 10px;
+  }
+  .iq-question {
+    font-size: 1.02rem;
+  }
+  .iq-answer {
+    padding: 16px 16px 18px;
   }
 }
