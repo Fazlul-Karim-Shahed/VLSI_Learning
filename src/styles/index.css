@@ -1131,7 +1131,7 @@ kbd {
 /* Code Block + Inline Explanation */
 .code-example-wrap {
   margin: 22px 0 28px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--code-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--code-bg);
@@ -1148,7 +1148,7 @@ kbd {
 }
 
 .code-header:hover {
-  background: var(--surface-hover);
+  background: var(--code-header-hover);
 }
 
 /* Smooth accordion expand/collapse using CSS Grid rows */
@@ -1172,7 +1172,8 @@ kbd {
 }
 
 .code-body {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--code-border);
+  background: var(--code-bg);
 }
 
 .code-toggle-btn {
@@ -1194,6 +1195,14 @@ kbd {
   transition: transform var(--transition-collapse), color var(--transition-fast);
 }
 
+.code-header .code-chevron {
+  color: var(--code-text-muted);
+}
+
+.code-header .code-chevron.rotated {
+  color: var(--code-accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .collapsible-panel,
   .code-chevron {
@@ -1209,14 +1218,14 @@ kbd {
 .code-toggle-hint {
   margin-left: auto;
   font-size: 0.74rem;
-  color: var(--text-muted);
+  color: var(--code-text-muted);
   white-space: nowrap;
   flex-shrink: 0;
   padding-left: 8px;
 }
 
 .code-toggle-btn:hover .code-toggle-hint {
-  color: var(--accent);
+  color: var(--code-accent);
 }
 
 .code-lang {
@@ -1224,14 +1233,14 @@ kbd {
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--accent);
+  color: var(--code-accent);
   font-weight: var(--font-weight-medium);
   flex-shrink: 0;
 }
 
 .code-title {
   font-size: 0.8rem;
-  color: var(--text-secondary);
+  color: var(--code-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1245,7 +1254,7 @@ kbd {
   border-radius: var(--radius-xs);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--code-text-secondary);
   font-size: 0.75rem;
   cursor: pointer;
   flex-shrink: 0;
@@ -1253,9 +1262,9 @@ kbd {
 }
 
 .copy-btn:hover {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--border);
+  background: var(--code-header-hover);
+  color: var(--code-text);
+  border-color: var(--code-border);
 }
 
 .code-pre {
@@ -1278,13 +1287,13 @@ kbd {
 .syn-operator { color: var(--syn-operator); }
 
 .code-output {
-  border-top: 1px dashed var(--border-strong);
+  border-top: 1px dashed var(--code-border);
   padding: 12px 20px;
-  background: var(--surface-subtle);
+  background: var(--code-output-bg);
   font-family: var(--font-mono);
   font-size: 0.8rem;
   line-height: 1.65;
-  color: var(--text-secondary);
+  color: var(--code-text-secondary);
   white-space: pre-wrap;
 }
 
@@ -1295,12 +1304,12 @@ kbd {
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--text-muted);
+  color: var(--code-text-muted);
   margin-bottom: 5px;
 }
 
 .code-explanation {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--code-border);
   background: var(--surface);
   padding: 15px 20px;
   font-size: 0.93rem;
