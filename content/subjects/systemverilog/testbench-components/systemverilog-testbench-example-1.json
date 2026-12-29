@@ -1,0 +1,151 @@
+{
+  "id": "systemverilog-testbench-example-1",
+  "subjectId": "systemverilog",
+  "categoryId": "testbench-components",
+  "title": "SystemVerilog Testbench Example 1",
+  "summary": "এটি একটি register-controller peripheral (`reg_ctrl`) যাচাই করার complete modular testbench (transaction, driver, monitor, scoreboard, environment, test ও interface)। এই environment-এ generator নেই, তাই stimulus সরাসরি `test` class থেকেই `mailbox`-এর মাধ্যমে driver-এ পাঠানো হয়।",
+  "difficulty": "advanced",
+  "tags": ["testbench", "reg-ctrl", "virtual-interface", "mailbox", "scoreboard", "environment", "uvm"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "Driver ও monitor একই **virtual interface** share করে—কিন্তু কেবল driver signal drive করে, monitor শুধু observe করে।",
+    "Async যোগাযোগের জন্য দুটি **mailbox** ব্যবহৃত হয়: `test -> driver` (`drv_mbx`) এবং `monitor -> scoreboard` (`scb_mbx`)।",
+    "Read operation-এ ১ extra clock latency থাকায় monitor read-এর সময় একটি অতিরিক্ত `@(posedge vif.clk)` অপেক্ষা করে `rdata` sample করে।",
+    "Scoreboard প্রতিটি address-এর জন্য `refq[256]` রাখে; কোনো address-এ প্রথমবার read হলে `refq[addr] == null` দেখে DUT-এর `RESET_VAL` (`16'h1234`)-এর সাথে তুলনা করে।",
+    "`t0.run()` কল করার **আগেই** `t0.e0.vif = _if` assign করতে হয়, নাহলে `env::run()` driver/monitor-কে `null` handle দিয়ে দেবে।",
+    "সব component `forever` loop-এ চললে `join_any` কখনো resolve হয় না—তাই এখানে `join_none` ইচ্ছার সাথে বেশি মানানসই।"
+  ],
+  "usage": "এই driver/monitor/scoreboard/environment/test বিভাজনই হলো UVM architecture-এর ভিত্তি—যেখানে একই `env` পুনর্ব্যবহার করে ভিন্ন ভিন্ন `test` চালানো যায়।",
+  "sections": [
+    {
+      "heading": "Design (Register Controller)",
+      "summary": "`reg_ctrl` একটি simple memory-mapped peripheral: write এক clock-এ সম্পন্ন হয়, কিন্তু read-এ `ready` এক cycle low হয়ে পরের clock-এ `rdata` দেয়।",
+      "codeExamples": [
+        {
+          "title": "DUT: reg_ctrl",
+          "language": "systemverilog",
+          "code": "// Note that in this protocol, write data is provided\n// in a single clock along with the address while read\n// data is received on the next clock, and no transactions\n// can be started during that time indicated by \"ready\"\n// signal.\n\nmodule reg_ctrl\n  # (\n     parameter ADDR_WIDTH \t= 8,\n     parameter DATA_WIDTH \t= 16,\n     parameter DEPTH \t\t= 256,\n     parameter RESET_VAL  \t= 16'h1234\n  )\n  ( input \t\t\t\t\tclk,\n  \tinput \t\t\t\t\trstn,\n    input [ADDR_WIDTH-1:0] \taddr,\n    input \t\t\t\t\tsel,\n  \tinput \t\t\t\t\twr,\n    input [DATA_WIDTH-1:0] \twdata,\n    output reg [DATA_WIDTH-1:0] \trdata,\n    output reg\t\t\t\tready);\n  \n  \t// Some memory element to store data for each addr\n    reg [DATA_WIDTH-1:0] ctrl [DEPTH];\n  \n  reg  ready_dly;\n  wire ready_pe;\n  \n  // If reset is asserted, clear the memory element\n  // Else store data to addr for valid writes\n  // For reads, provide read data back\n  always @ (posedge clk) begin\n    if (!rstn) begin\n      for (int i = 0; i < DEPTH; i += 1) begin\n        ctrl[i] <= RESET_VAL;\n      end\n    end else begin\n    \tif (sel & ready & wr) begin\n      \t\tctrl[addr] <= wdata;\n    \tend\n\n    \tif (sel & ready & !wr) begin\n          rdata <= ctrl[addr];\n  \t\tend else begin\n          rdata <= 0;\n        end\n    end\n  end\n  \n  // Ready is driven using this always block\n  // During reset, drive ready as 1\n  // Else drive ready low for a clock low\n  // for a read until the data is given back\n  always @ (posedge clk) begin\n    if (!rstn) begin\n      ready <= 1;\n    end else begin\n      if (sel & ready_pe) begin\n      \tready <= 1;\n      end\n\t if (sel & ready & !wr) begin\n       ready <= 0;\n     end\n    end\n  end\n  \n  // Drive internal signal accordingly\n  always @ (posedge clk) begin\n    if (!rstn) ready_dly <= 1;\n   \t\telse ready_dly <= ready;\n  end\n  \n   assign ready_pe = ~ready & ready_dly;\nendmodule",
+          "explanation": "Reset-এ সব location `RESET_VAL` (`16'h1234`)-এ সেট হয়। `sel & ready & !wr` হলে read শুরু হয়ে পরের clock-এ `rdata` বের হয় এবং `ready` এক cycle low থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Transaction Object (reg_item)",
+      "summary": "একটি register access বোঝাতে `reg_item` class-এ `addr`, `wdata`, `wr` হলো `rand`, আর DUT থেকে পাওয়া `rdata` হলো সাধারণ field।",
+      "codeExamples": [
+        {
+          "title": "Transaction class: reg_item",
+          "language": "systemverilog",
+          "code": "class reg_item;\n  // This is the base transaction object that will be used\n  // in the environment to initiate new transactions and\n  // capture transactions at DUT interface\n  rand \tbit [7:0] \taddr;\n  rand \tbit [15:0] \twdata;\n  \t\tbit [15:0] \trdata;\n  rand \tbit \t\twr;\n  \n  // This function allows us to print contents of the data packet\n  // so that it is easier to track in a logfile\n  function void print(string tag=\"\");\n    $display (\"T=%0t [%s] addr=0x%0h wr=%0d wdata=0x%0h rdata=0x%0h\",\n              \t\t\t$time, tag, addr, wr, wdata, rdata);\n  endfunction\nendclass",
+          "explanation": "Driver stimulus randomize করার সময় `addr`, `wdata`, `wr` তৈরি হয়, আর read transaction-এ monitor `rdata` পূরণ করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Driver & Monitor",
+      "summary": "Driver `drv_mbx` থেকে transaction নিয়ে `ready` handshake সম্পন্ন করে; monitor একই interface observe করে `scb_mbx`-এ পাঠায়।",
+      "codeExamples": [
+        {
+          "title": "Driver class",
+          "language": "systemverilog",
+          "code": "// The driver is responsible for driving transactions to the DUT\n// All it does is to get a transaction from the mailbox if it is\n// available and drive it out into the DUT interface. But do this only if the\n// design is ready to accept new transactions\nclass driver;\n  virtual reg_if vif;\n  event drv_done;\n  mailbox drv_mbx;\n  \n  task run();\n    $display (\"T=%0t [Driver] starting ...\", $time);\n    @ (posedge vif.clk);\n  \n    // Try to get a new transaction every time and then assign\n    // packet contents to the interface. But do this only if the\n    // design is ready to accept new transactions\n    forever begin\n      reg_item item;\n  \n      $display (\"T=%0t [Driver] waiting for item ...\", $time);\n      drv_mbx.get(item);  \n\t  item.print(\"Driver\");\n      vif.sel <= 1;\n      vif.addr \t<= item.addr;\n      vif.wr \t<= item.wr;\n      vif.wdata <= item.wdata;\n      @ (posedge vif.clk);\n      while (!vif.ready)  begin\n        $display (\"T=%0t [Driver] wait until ready is high\", $time);\n        @(posedge vif.clk);\n      end\n  \n      // When transfer is over, raise the done event\n      vif.sel <= 0;\n      ->drv_done;\n    end  \n  endtask\nendclass",
+          "explanation": "প্রতিটি transfer শেষে `vif.sel <= 0` করে `->drv_done` trigger করা হয়; এই environment-এ generator না থাকায় কেউ এটি wait করে না, কিন্তু ভবিষ্যতের generator-এর জন্য প্রস্তুত রাখা হয়েছে।"
+        },
+        {
+          "title": "Monitor class",
+          "language": "systemverilog",
+          "code": "// The monitor has a virtual interface handle with which it can monitor\n// the events happening on the interface. It sees new transactions and then\n// captures information into a packet and sends it to the scoreboard\n// using another mailbox.\nclass monitor;\n  virtual reg_if vif;\n  mailbox scb_mbx; \t\t// Mailbox connected to scoreboard\n  \n  task run();\n    $display (\"T=%0t [Monitor] starting ...\", $time);\n  \n    // Check forever at every clock edge to see if there is a\n    // valid transaction and if yes, capture info into a class\n    // object and send it to the scoreboard when the transaction\n    // is over.\n    forever begin\n      @ (posedge vif.clk);\n      if (vif.sel) begin\n        reg_item item = new;\n        item.addr = vif.addr;\n        item.wr = vif.wr;\n        item.wdata = vif.wdata;\n\n        if (!vif.wr) begin\n          @(posedge vif.clk);\n        \titem.rdata = vif.rdata;\n        end\n        item.print(\"Monitor\");\n        scb_mbx.put(item);\n      end\n    end\n  endtask\nendclass",
+          "explanation": "Read transaction (`!vif.wr`) হলে DUT-এর ১-cycle read latency-এর সাথে মিলিয়ে monitor আরও একটি `@(posedge vif.clk)` অপেক্ষা করে `rdata` sample করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Scoreboard",
+      "summary": "Scoreboard প্রতিটি address-এ সর্বশেষ লেখা মান `refq[256]`-এ সংরক্ষণ করে পরের read-এর সাথে তুলনা করে।",
+      "codeExamples": [
+        {
+          "title": "Scoreboard class",
+          "language": "systemverilog",
+          "code": "// The scoreboard is responsible to check data integrity. Since the design\n// stores data it receives for each address, scoreboard helps to check if the\n// same data is received when the same address is read at any later point\n// in time. So the scoreboard has a \"memory\" element which updates it\n// internally for every write operation.\nclass scoreboard;\n  mailbox scb_mbx;\n  \n  reg_item refq[256];\n  \n  task run();\n    forever begin\n      reg_item item;\n      scb_mbx.get(item);\n      item.print(\"Scoreboard\");\n  \n      if (item.wr) begin\n        if (refq[item.addr] == null)\n          refq[item.addr] = new;\n  \n        refq[item.addr] = item;\n        $display (\"T=%0t [Scoreboard] Store addr=0x%0h wr=0x%0h data=0x%0h\", $time, item.addr, item.wr, item.wdata);\n      end\n  \n        if (!item.wr) begin\n          if (refq[item.addr] == null)\n            if (item.rdata != 'h1234)\n              \t$display (\"T=%0t [Scoreboard] ERROR! First time read, addr=0x%0h exp=1234 act=0x%0h\",\n                        \t\t\t\t\t\t\t\t\t\t$time, item.addr, item.rdata);\n          \telse\n          \t\t$display (\"T=%0t [Scoreboard] PASS! First time read, addr=0x%0h exp=1234 act=0x%0h\",\n                    \t\t\t\t\t\t\t\t\t\t\t$time, item.addr, item.rdata);\n          else\n            if (item.rdata != refq[item.addr].wdata)\n              $display (\"T=%0t [Scoreboard] ERROR! addr=0x%0h exp=0x%0h act=0x%0h\",\n                        $time, item.addr, refq[item.addr].wdata, item.rdata);\n           else\n             $display (\"T=%0t [Scoreboard] PASS! addr=0x%0h exp=0x%0h act=0x%0h\",\n                       $time, item.addr, refq[item.addr].wdata, item.rdata);\n        end\n    end\n  endtask\nendclass",
+          "explanation": "কোনো address-এ আগে কিছু না লেখা হলে `refq[item.addr]` `null` থাকে; তখন প্রথম read-টি DUT-এর `RESET_VAL` (`16'h1234`)-এর সাথে compare করা হয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`refq[item.addr] == null` হলে scoreboard `'h1234`-এর সাথে কেন মেলায়? — কারণ `reg_ctrl`-এর `RESET_VAL` parameter-টি `16'h1234`।"
+      }
+    },
+    {
+      "heading": "Environment & Test",
+      "summary": "`env` শুধু components instantiate ও connect করে; `test` সেই `env` চালিয়ে সরাসরি write-then-read stimulus পাঠায়।",
+      "codeExamples": [
+        {
+          "title": "Environment class",
+          "language": "systemverilog",
+          "code": "// The environment is a container object simply to hold all verification\n// components together. This environment can then be reused later and all\n// components in it would be automatically connected and available for use\n// This is an environment without a generator.\nclass env;\n  driver \t\t\td0; \t\t// Driver to design\n  monitor \t\t\tm0; \t\t// Monitor from design\n  scoreboard \t\ts0; \t\t// Scoreboard connected to monitor\n  mailbox \t\t\tscb_mbx; \t// Top level mailbox for SCB <-> MON\n  virtual reg_if \tvif; \t\t// Virtual interface handle\n  \n  // Instantiate all testbench components\n  function new();\n    d0 = new;\n    m0 = new;\n    s0 = new;\n    scb_mbx = new();\n  endfunction\n  \n  // Assign handles and start all components so that\n  // they all become active and wait for transactions to be\n  // available\n  virtual task run();\n    d0.vif = vif;\n    m0.vif = vif;\n    m0.scb_mbx = scb_mbx;\n    s0.scb_mbx = scb_mbx;\n  \n    fork\n    \ts0.run();\n\t\td0.run();\n    \tm0.run();\n    join_any\n  endtask\nendclass",
+          "explanation": "`s0.run()`, `d0.run()`, `m0.run()` তিনটিই `forever` loop বলে `join_any` কখনো return করে না; `test::run()` এটি `join_none` দিয়ে কল করে বলে সমস্যা হয় না—তবে এখানে `join_none` বেশি যথাযথ।"
+        },
+        {
+          "title": "Test class with direct stimulus",
+          "language": "systemverilog",
+          "code": "// an environment without the generator and hence the stimulus should be\n// written in the test.\nclass test;\n  env e0;\n  mailbox drv_mbx;\n  \n  function new();\n    drv_mbx = new();\n    e0 = new();\n  endfunction\n  \n  virtual task run();\n    e0.d0.drv_mbx = drv_mbx;\n  \n    fork\n    \te0.run();\n    join_none\n  \n    apply_stim();\n  endtask\n  \n  virtual task apply_stim();\n    reg_item item;\n  \n    $display (\"T=%0t [Test] Starting stimulus ...\", $time);\n    item = new;\n    item.randomize() with { addr == 8'haa; wr == 1; };\n    drv_mbx.put(item);\n  \n    item = new;\n    item.randomize() with { addr == 8'haa; wr == 0; };\n    drv_mbx.put(item);\n  endtask\nendclass",
+          "explanation": "`8'haa` address-এ প্রথমে write ও পরে read করে scoreboard-এর stored-reference check যাচাই করা হয়েছে।"
+        },
+        {
+          "title": "Extension: Adding a second write-read pair (8'h55)",
+          "language": "systemverilog",
+          "code": "virtual task apply_stim();\n  reg_item item;\n\n  $display (\"T=%0t [Test] Starting stimulus ...\", $time);\n  item = new;\n  item.randomize() with { addr == 8'haa; wr == 1; };\n  drv_mbx.put(item);\n\n  item = new;\n  item.randomize() with { addr == 8'haa; wr == 0; };\n  drv_mbx.put(item);\n\n  item = new;\n  item.randomize() with { addr == 8'h55; wr == 1; };\n  drv_mbx.put(item);\n\n  item = new;\n  item.randomize() with { addr == 8'h55; wr == 0; };\n  drv_mbx.put(item);\nendtask",
+          "explanation": "`refq` address অনুযায়ী indexed বলে অন্য কোনো class পরিবর্তন না করেই `8'h55` pair স্বাধীনভাবে যাচাই হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Interface & Testbench Top",
+      "summary": "`reg_if` সব DUT signal একত্র করে একটি virtual handle দেয়, আর `tb` module clock, reset ও test শুরু করে শেষে `$finish` কল করে।",
+      "codeExamples": [
+        {
+          "title": "Interface: reg_if",
+          "language": "systemverilog",
+          "code": "// The interface allows verification components to access DUT signals\n// using a virtual interface handle\ninterface reg_if (input bit clk);\n  logic rstn;\n  logic [7:0] addr;\n  logic [15:0] wdata;\n  logic [15:0] rdata;\n  logic \t\twr;\n  logic \t\tsel;\n  logic \t\tready;\nendinterface",
+          "explanation": "সব interface signal এক জায়গায় থাকায় driver ও monitor কেবল `virtual reg_if vif` দিয়েই DUT-এর সাথে যুক্ত হতে পারে।"
+        },
+        {
+          "title": "Top-level testbench module: tb",
+          "language": "systemverilog",
+          "code": "// Top level testbench contains the interface, DUT and test handles which\n// can be used to start test components once the DUT comes out of reset. Or\n// the reset can also be a part of the test class in which case all you need\n// to do is start the test's run method.\nmodule tb;\n  reg clk;\n  \n  always #10 clk = ~clk;\n  reg_if _if (clk);\n  \n  reg_ctrl u0 ( .clk (clk),\n            \t.addr (_if.addr),\n               \t.rstn(_if.rstn),\n            \t.sel  (_if.sel),\n               \t.wr (_if.wr),\n            \t.wdata (_if.wdata),\n            \t.rdata (_if.rdata),\n            \t.ready (_if.ready));\n  \n  initial begin\n    test t0;\n  \n    clk <= 0;\n    _if.rstn <= 0;\n    _if.sel <= 0;\n    #20 _if.rstn <= 1;\n  \n    t0 = new;\n    t0.e0.vif = _if;\n    t0.run();\n  \n    // Once the main stimulus is over, wait for some time\n    // until all transactions are finished and then end\n    // simulation. Note that $finish is required because\n    // there are components that are running forever in\n    // the background like clk, monitor, driver, etc\n    #200 $finish;\n  end\n  \n  // Simulator dependent system tasks that can be used to\n  // dump simulation waves.\n  initial begin\n    $dumpfile(\"dump.vcd\");\n    $dumpvars;\n  end\nendmodule",
+          "explanation": "`t0.run()`-এর আগেই `t0.e0.vif = _if` assign করতে হয়; clock ও `forever` loop চালু থাকায় `#200 $finish` আবশ্যক।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`t0.run()`-এর পর `t0.e0.vif` assign করা**: `env::run()` শুরুতেই `d0.vif = vif` ও `m0.vif = vif` করে, তাই আগে না দিলে `null` handle error হয়।",
+    "**সব `forever` component-এ `join_any` ব্যবহার করা**: কোনো task-ই শেষ না হলে `join_any` কখনো resolve হয় না; `join_none` ইচ্ছাটিকে স্পষ্টভাবে বোঝায়।",
+    "**Read transaction-এ extra clock wait বাদ দেওয়া**: `reg_ctrl`-এর ১-cycle read latency না মানলে monitor ভুল `rdata` sample করবে।"
+  ],
+  "interviewNotes": [
+    "একটি reusable layered testbench-এ `env`-এর ভূমিকা কী? — শুধু components instantiate, wire ও চালু করা, যাতে ভিন্ন ভিন্ন test একই environment reuse করতে পারে।",
+    "Scoreboard-এ `refq[addr] == null` branch কেন দরকার? — কোনো address-এ write হওয়ার আগে read করলে DUT-এর `RESET_VAL` যাচাই করতে।",
+    "Driver-এ `drv_done` event কেন রাখা হয়েছে যদি এই example-এ কেউ wait না করে? — ভবিষ্যতে generator যুক্ত হলে stimulus pacing করার জন্য।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a reusable generator-less SystemVerilog verification environment for a synchronous register-bank peripheral (`reg_bus_if` with `clk`, `rstn`, `sel`, `wr`, `addr`, `wdata`, `rdata`, and `ready`) where writes complete in a single cycle and reads stall `ready` for one cycle before returning data.",
+    "tasks": [
+      "Assemble modular transaction, driver, monitor, scoreboard, environment, and test classes connected asynchronously through mailboxes and a shared virtual interface (ensuring proper handle assignment order before starting the environment).",
+      "Respect the asymmetric read/write handshake in both driver and monitor so reads capture valid data on the delayed cycle without overlapping stalled transfers.",
+      "Track per-address expected state in the scoreboard so reads before any write validate against the design's reset value while subsequent reads validate against the most recently written value.",
+      "Drive directed write-then-read sequences to multiple independent addresses directly from the test class, choose the fork-join style that matches all-forever components, and explain why an explicit simulation stop is needed."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Testbench Example 1",
+      "url": "https://chipverify.com/systemverilog/systemverilog-testbench-example-1",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

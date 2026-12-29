@@ -76,5 +76,23 @@
     "name": "Interprocess Communication",
     "description": "Synchronizing and passing transactions across threads using events, semaphores, and mailboxes.",
     "order": 13
+  },
+  {
+    "id": "testbench-components",
+    "name": "Testbench Components",
+    "description": "Program blocks, command-line arguments, file I/O, and complete layered SystemVerilog testbench examples.",
+    "order": 14
+  },
+  {
+    "id": "advanced-features",
+    "name": "Advanced Features",
+    "description": "Macros, scope resolution, functions/tasks, access control, extern, $unit, packages, callbacks, DPI, and quick refresher.",
+    "order": 15
+  },
+  {
+    "id": "interview-questions",
+    "name": "Interview Questions",
+    "description": "Curated SystemVerilog interview question sets covering RTL, OOP, constraints, assertions, scheduling, and verification.",
+    "order": 16
   }
 ]

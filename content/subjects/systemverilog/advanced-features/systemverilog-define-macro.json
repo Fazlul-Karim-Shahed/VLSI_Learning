@@ -1,0 +1,160 @@
+{
+  "id": "systemverilog-define-macro",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog `define Macro",
+  "summary": "`define হলো একটি compiler directive যা compilation-এর আগেই পুরো code জুড়ে global **text substitution** করে—এটি কোনো function নয়। SystemVerilog এতে default arguments, string-এর ভেতর argument substitution, escaped quote substitution এবং token concatenation যোগ করে।",
+  "difficulty": "basic",
+  "tags": ["define", "macro", "text-substitution", "default-arguments", "concatenation", "compiler-directive"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "`define compilation-এর আগে সরাসরি **text substitution** করে—এটি runtime বা compile-time function নয়।",
+    "Formal argument list macro name-এর ঠিক পরই parentheses-এ কমা দিয়ে লিখতে হয়; ব্যবহারের সময় macro name ও `(`-এর মাঝে whitespace রাখা বৈধ।",
+    "Default argument থাকলে trailing বা ফাঁকা (` , `) slot-এ default value ব্যবহৃত হয়; কিন্তু default ছাড়া কোনো argument বাদ দিলে বা বেশি argument দিলে compile error হয়।",
+    "সাধারণ Verilog quote `\"...\"`-এর ভেতর macro argument replace হয় না; ভেতরে replace করতে হলে quote-এর আগে grave accent বসাতে হয়।",
+    "দুটি text macro একত্রে জোড়া দিয়ে একটি identifier বানাতে SystemVerilog-এ double grave accent (``) ব্যবহৃত হয়।",
+    "Macro definition-এ real Verilog **keyword** (যেমন `module`, `wire`)-ও formal argument হিসেবে ব্যবহার করা যায়।"
+  ],
+  "usage": "পুনরায় ব্যবহারযোগ্য constant, conditional `ifdef` block, bus-width parameter, debug display wrapper এবং signal-path assignment তৈরি করতে macro ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Basic Text Substitution & Conditional Use",
+      "summary": "একটি constant বা খালি flag macro define করে wire width নির্ধারণ এবং `ifdef` দিয়ে conditional logic include করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Constant and flag macros with conditional generate",
+          "language": "systemverilog",
+          "code": "`define  WIDTH       16        // Define macro WIDTH, substitute 16 \n`define  EN_ADDR               // Define macro EN_ADDR, substitute nothing\n\nwire   [`WIDTH-1:0]   addr;    // Declares a 16-bit wire\n\n`ifdef EN_ADDR                 // Instantiate an adder if EN_ADDR macro is defined\n  genvar i;\n  generate \n    // Code to instantiate an adder\n  endgenerate\n`endif",
+          "explanation": "Compilation-এর আগে WIDTH-এর জায়গায় সরাসরি `16` বসে যায়, তাই `addr` ১৬-বিট wire হয়। EN_ADDR-এর কোনো value না থাকলেও এটি defined থাকায় conditional `generate` block-টি অন্তর্ভুক্ত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "`define Without Default Arguments",
+      "summary": "Default value না থাকলে macro call-এ প্রতিটি formal argument ঠিকমতো দিতে হয়; কম বা বেশি দিলে compile error হয়।",
+      "bullets": [
+        "Macro call-এ name এবং `(`-এর মাঝে whitespace থাকতে পারে।",
+        "`$display`-এ `%s` string চাইলে unquoted identifier (যেমন `ADDR`) দিলে hierarchical lookup error হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Macro with required arguments and invalid call cases",
+          "language": "systemverilog",
+          "code": "`define   ADD(name, a, b)    $display(\"%s a=%0d b=%0d sum=%0d\", name, a, b, a + b);\n\nmodule tb;\n  \n  bit [3:0]   a;\n  bit [3:0]   b;\n  \n  initial begin\n    std::randomize(a, b);    \n    \n    // The macro below will be replaced by the display statement\n    // Remember ! `define is not a function, it is text substitution\n    // before compilation\n    `ADD(\"\", a, b)\n        \n    // ERROR ! Hierarchical name component lookup failed for 'ADDR' at 'tb'\n    // First argument in the display statement requires it to be a string\n    // `ADD(ADDR, a, b)\n    \n    // Text substitute a with 3 and b with 4\n    `ADD(\"ADDER\", 3, 4)\n    \n    // Notice the extra space in the first argument\n    `ADD(\" INST \", 3, 4)\n    \n    // ERROR ! Macro is missing trailing arguments that have no default values\n    // 'b' does not have a default argument and none is passed during macro call\n    //`ADD(3, )\n    \n    // ERROR ! Macro is missing trailing arguments that have no default values (1 instead of 3)\n    // `ADD(5)\n    \n    // ERROR ! Too many actual macro arguments (4 instead of 3)\n    //`ADD(\"STH\", 4, 5, 6)    \n    \n    // Whitespace between `ADD and (\n    `ADD (\"SPACE\", 1, 1)\n  end  \nendmodule",
+          "output": "xcelium> run\n  a=6 b=7 sum=13\nADDER a=3 b=4 sum=7\n INST  a=3 b=4 sum=7\nSPACE a=1 b=1 sum=2\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রতিটি call সরাসরি `$display(...)` দিয়ে replace হয়; `\" INST \"`-এর ভেতরের extra space অবিকৃত থাকে এবং macro name ও `(`-এর মাঝের whitespace বৈধ। প্রথম argument string না দিয়ে `ADDR` দিলে hierarchical lookup error হয়; কম বা বেশি argument দিলেও compile error দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "`define With Default Arguments",
+      "summary": "Formal argument-এ default value দিলে call-এ কম argument বা ফাঁকা slot রাখা যায়—missing argument-এ default বসে।",
+      "codeExamples": [
+        {
+          "title": "Macro with default values and empty argument slots",
+          "language": "systemverilog",
+          "code": "`define   ADD(name=\"INST\", a=5, b)    $display(\"%s a=%0d b=%0d sum=%0d\", name, a, b, a + b);\n\nmodule tb;  \n  initial begin            \n    // Text substitute a with 3 and b with 4\n    `ADD(\"ADDER\", 3, 4)    \n    \n    // name is left empty, so its default (\"INST\") is used instead; a and b are both explicitly passed\n    `ADD( , 3, 1)\n    \n    // First argument\n    `ADD(, , 5)\n    \n    // Whitespace between `ADD and (\n    `ADD (\"SPACE\", 1, 2)\n  end  \nendmodule",
+          "output": "xcelium> run\nADDER a=3 b=4 sum=7\nINST a=3 b=1 sum=4\nINST a=5 b=5 sum=10\nSPACE a=1 b=2 sum=3\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "এখানে `name` (`\"INST\"`) ও `a` (`5`)-এর default আছে, কিন্তু `b` বাধ্যতামূলক। `( , 3, 1)`-এ `name` এবং `(, , 5)`-এ `name` ও `a` উভয়েই নিজের default value নেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "String Substitution & Escaped Quotes",
+      "summary": "Verilog-এ quotation mark-এর ভেতরের text literal থাকে, তাই argument replace হয় না। SystemVerilog-এ quote-এর আগে grave accent দিলে string-এর ভেতরের argument-ও replace হয়।",
+      "codeExamples": [
+        {
+          "title": "Plain Verilog quotes (no substitution inside string)",
+          "language": "systemverilog",
+          "code": "`define show_txn(addr, data) \\\n   $display(\"addr=0x%0h data=0x%0h\", addr, data);\n\nmodule tb;\n  initial begin\n    `show_txn(8'hf0, 8'h1d)\n  end\nendmodule",
+          "output": "xcelium> run\naddr=0xf0 data=0x1d\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "সাধারণ `\"...\"` ব্যবহার করায় string-এর ভেতরের `addr` ও `data` word দুটি replace হয়নি—literal হিসেবেই প্রিন্ট হয়েছে।"
+        },
+        {
+          "title": "SystemVerilog quote substitution with grave accent",
+          "language": "systemverilog",
+          "code": "// Note (`) before (\")\n`define show_txn(addr, data) \\\n$display(`\"addr=0x%0h data=0x%0h`\", addr, data);\n\nmodule tb;\n  initial begin\n    `show_txn(8'hf0, 8'h1d)\n  end\nendmodule",
+          "output": "xcelium> run\n8'hf0=0xf0 8'h1d=0x1d\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Double quote-এর আগে grave accent বসানোয় string-এর ভেতরের `addr` ও `data`-ও যথাক্রমে `8'hf0` এবং `8'h1d` দিয়ে replace হয়েছে।"
+        },
+        {
+          "title": "Escaped quotes inside a literal string",
+          "language": "systemverilog",
+          "code": "`define show_txn(addr, data) \\\n$display(\"addr=0x%0h \\\"data\\\"=0x%0h\", addr, data);\n\nmodule tb;\n  initial begin\n    `show_txn(8'hf0, 8'h1d)\n  end\nendmodule",
+          "output": "xcelium> run\naddr=0xf0 \"data\"=0x1d\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "String-এর ভেতর literal double quote প্রিন্ট করতে `\\\"` escape ব্যবহার করা হয়েছে; grave accent না থাকায় `data` replace হয়নি।"
+        },
+        {
+          "title": "Substituting inside escaped quotes within a string",
+          "language": "systemverilog",
+          "code": "`define show_txn(addr, data) \n$display(`\"addr=0x%0h ``\"data``\"=0x%0h`\", addr, data);\n\nmodule tb;\n  initial begin\n    `show_txn(8'hf0, 8'h1d)\n  end\nendmodule",
+          "output": "xcelium> run\n8'hf0=0xf0 \"8'h1d\"=0x1d\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "ভেতরের escaped quote ও outer string—দুটিতেই grave accent থাকায় `addr` এবং quoted `data` দুটিই replace হয়ে `\"8'h1d\"=0x1d` প্রিন্ট হয়েছে। (নোট: source snippet-এ প্রথম লাইনের শেষে line-continuation `\\` বাদ পড়েছে; বাস্তবে multi-line macro-তে `\\` প্রয়োজন।)"
+        }
+      ]
+    },
+    {
+      "heading": "Concatenating Macros & Keywords as Arguments",
+      "summary": "Verilog-এ দুটি macro জুড়ে identifier বানালে মাঝে whitespace পড়ে যায়। SystemVerilog-এ double grave accent (``) দিয়ে সরাসরি token জোড়া লাগানো যায়।",
+      "codeExamples": [
+        {
+          "title": "Macro concatenation using double grave accent",
+          "language": "systemverilog",
+          "code": "`define MODULE \ttb\n`define SIGNAL \ta\n\n`define CONCAT(mod, sig)     assign ``mod.``sig = 1;\n\nmodule tb;\n  \n  wire a;\n  \n  `CONCAT(`MODULE, `SIGNAL)\n    \n  initial begin\n    $strobe(\"a=0x%0h\", a);\n  end\nendmodule",
+          "output": "xcelium> run\na=0x1\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Double grave accent কোনো extra whitespace ছাড়াই token দুটি জোড়া লাগিয়ে `assign tb.a = 1;` তৈরি করে; ফলে `$strobe` দেখায় `a=0x1`।"
+        },
+        {
+          "title": "Using Verilog keywords as macro formal arguments",
+          "language": "systemverilog",
+          "code": "// Both arguments to the text macro are real Verilog keywords\n`define   PATH(module, wire)       ``module.``wire",
+          "explanation": "Macro argument কেবল text placeholder হওয়ায় `module` বা `wire`-এর মতো reserved Verilog keyword-ও formal argument নাম হিসেবে ব্যবহার করা যায়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Special Characters in SystemVerilog Macro Expansion",
+    "headers": ["Syntax", "Behavior", "Example Result"],
+    "rows": [
+      ["\"...\"", "Literal string (arguments inside are NOT substituted)", "addr=0xf0 data=0x1d"],
+      ["grave accent before each quote", "String with argument substitution enabled (see code example above)", "8'hf0=0xf0 8'h1d=0x1d"],
+      ["\\\"text\\\"", "Escaped literal quotes inside string (no substitution)", "addr=0xf0 \"data\"=0x1d"],
+      ["grave accent before outer and inner escaped quotes", "Argument substitution inside escaped quotes (as shown in source snippet)", "8'hf0=0xf0 \"8'h1d\"=0x1d"],
+      ["``", "Concatenates macro tokens without inserting whitespace", "assign tb.a = 1;"]
+    ]
+  },
+  "commonMistakes": [
+    "**Macro-কে function মনে করা**: এটি compile-এর আগে plain text replacement; type checking বা function-call semantics থাকে না।",
+    "**String parameter-এ unquoted identifier পাঠানো**: `$display(\"%s\", ...)`-এ `ADDR` পাঠালে hierarchical lookup error হয়।",
+    "**Required argument বাদ দেওয়া বা বেশি পাঠানো**: Default না থাকা trailing argument বাদ দিলে বা অতিরিক্ত argument দিলে compile error হয়।",
+    "**String-এর ভেতর substitution আশা করে সাধারণ quote ব্যবহার**: Quote-এর আগে grave accent না দিলে ভেতরের argument literal-ই থেকে যায়।",
+    "**Macro জোড়া দিতে whitespace বা সাধারণ syntax ব্যবহার**: Token concatenation-এর জন্য double grave accent (``) জরুরি।"
+  ],
+  "interviewNotes": [
+    "`define macro আর function-এর মূল পার্থক্য কী? — Macro হলো pre-compile **text substitution**, যেখানে function হলো compiled, typed subroutine।",
+    "Macro string-এর ভেতর argument name ও value দুটিই কীভাবে প্রিন্ট করবেন? — Double quote-এর আগে grave accent বসিয়ে string delimiter লিখুন।",
+    "দুটি macro যুক্ত করে একটি hierarchical path বানানোর SystemVerilog syntax কী? — Double grave accent (``) token concatenation।",
+    "Macro call-এ macro name এবং opening parenthesis-এর মাঝে space দিলে কি error হয়? — না, whitespace অনুমোদিত।",
+    "Verilog-এর reserved keyword কি macro formal argument হতে পারে? — হ্যাঁ, macro preprocessor পর্যায়ে কাজ করে বলে `module`, `wire` ইত্যাদি ব্যবহার করা যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A configurable verification environment uses preprocessor macros to conditionally enable debug monitors, construct hierarchical register assignment paths across parameterized blocks, and log both signal expressions and runtime values inside readable console messages.",
+    "tasks": [
+      "Create constant and flag macros alongside conditional compilation blocks to control bit widths and optional module instantiation.",
+      "Design a logging macro with mixed defaulted and non-defaulted formal arguments, verify empty-slot and name-to-parenthesis whitespace calls, and confirm why missing required args, excess args, or unquoted string identifiers fail compilation.",
+      "Demonstrate the exact difference in formatted output between plain quoted macro strings, substitution-enabled strings, escaped inner quotes, and substituted inner quotes.",
+      "Build a token-concatenating path macro that connects two separate macros into a valid hierarchical assignment without whitespace, and verify whether reserved Verilog keywords are accepted as macro argument names."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog `define Macro",
+      "url": "https://chipverify.com/systemverilog/systemverilog-define-macro",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

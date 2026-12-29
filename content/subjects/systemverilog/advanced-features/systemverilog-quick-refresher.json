@@ -1,0 +1,317 @@
+{
+  "id": "systemverilog-quick-refresher",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog Quick Refresher",
+  "summary": "Verilog-এর (IEEE 1364) superset হিসেবে SystemVerilog (IEEE 1800) কী কী নতুন সুবিধা যোগ করেছে—Data types, `always_comb`/`always_ff`, `unique`/`priority`, Interfaces, Clocking blocks, OOP, Constrained Randomization, SVA, Coverage, IPC, DPI, RTL pattern এবং UVM essentials—তার সম্পূর্ণ quick-revision cheat sheet।",
+  "difficulty": "advanced",
+  "tags": ["quick-refresher", "cheat-sheet", "revision", "rtl", "verification", "uvm", "synthesis"],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [
+    "SystemVerilog (IEEE 1800) হলো Verilog-এর (IEEE 1364) **superset**—valid Verilog কোড SystemVerilog-এও valid।",
+    "RTL-এ `wire`/`reg`-এর বদলে **`logic`** ব্যবহার করুন (একাধিক driver থাকলে শুধু `wire`)।",
+    "Plain `always`-এর বদলে সবসময় **`always_comb`** (`=`), **`always_ff`** (`<=`), এবং **`always_latch`** (`=`) ব্যবহার করুন।",
+    "Synthesizable FSM-এ explicit width-সহ **`typedef enum logic [N:0]`** এবং bus bundle-এ **`struct packed`** ব্যবহার করুন।",
+    "Legacy `full_case`/`parallel_case` pragma-র বদলে **`unique`**, **`unique0`**, বা **`priority`** ব্যবহার করুন।",
+    "Class-ভিত্তিক testbench ও signal-level RTL-এর মধ্যে bridge হলো **`virtual interface`**; timing race এড়াতে **`clocking block`** ব্যবহার করুন।"
+  ],
+  "usage": "Interview-এর আগে দ্রুত পুরো SystemVerilog (RTL + Verification) revise করার জন্য এই এক-পৃষ্ঠার cheat sheet ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "Data Types: 2-State vs 4-State, Enums, Structs & Unions",
+      "summary": "SystemVerilog-এ `logic` একাই `wire` ও `reg`-এর কাজ করে; simulation গতি বাড়াতে testbench-এ 2-state type (`bit`, `int`, `byte`, `longint`) ব্যবহৃত হয়।",
+      "table": {
+        "headers": ["Type", "Width", "Values", "Signed?", "Use"],
+        "rows": [
+          ["`logic`", "User-defined", "0, 1, x, z", "Unsigned", "Replaces both `wire` and `reg`"],
+          ["`reg`", "User-defined", "0, 1, x, z", "Unsigned", "Legacy — use `logic` instead"],
+          ["`integer`", "32", "0, 1, x, z", "Signed", "Legacy — use `int` instead"],
+          ["`bit`", "User-defined", "0, 1", "Unsigned", "Two-state for testbench (faster simulation)"],
+          ["`byte`", "8", "0, 1", "Signed", "Small signed integers"],
+          ["`shortint`", "16", "0, 1", "Signed", "16-bit signed"],
+          ["`int`", "32", "0, 1", "Signed", "Loop variables, counters"],
+          ["`longint`", "64", "0, 1", "Signed", "64-bit signed"],
+          ["`real`", "64", "float", "—", "Floating-point (not synthesizable)"],
+          ["`shortreal`", "32", "float", "—", "32-bit float (not synthesizable)"],
+          ["`string`", "Dynamic", "chars", "—", "Text manipulation (not synthesizable)"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Basic SV data types and enumerations",
+          "language": "systemverilog",
+          "code": "logic [7:0]  data;       // replaces both wire and reg\nlogic        clk, rst_n;\nbit   [31:0] tb_counter; // two-state — faster in simulation\n\nbyte   b = 8'hFF;        // 8-bit signed\nint    i = -42;          // 32-bit signed\nlongint l;               // 64-bit signed\nstring s = \"hello\";      // dynamic string\n\n// Basic enum (default type: int)\ntypedef enum {IDLE, RUN, DONE, ERROR} state_t;\nstate_t state, next_state;\n\n// Explicit encoding\ntypedef enum logic [2:0] {\n  S_IDLE  = 3'b001,\n  S_RUN   = 3'b010,\n  S_DONE  = 3'b100\n} state_e;\n\n// Enum methods\nstate.name();        // returns string: \"IDLE\"\nstate.next();        // next value in enumeration\nstate.prev();        // previous value\nstate.num();         // number of values in enum\nstate.first();       // first value\nstate.last();        // last value",
+          "explanation": "Synthesizable FSM-এর জন্য সবসময় explicit base type (যেমন `enum logic [2:0]`) দেওয়া উচিত যাতে encoding width নিয়ন্ত্রিত থাকে।"
+        },
+        {
+          "title": "Packed/unpacked structs, packed union & typedef",
+          "language": "systemverilog",
+          "code": "// Packed struct — maps to a contiguous bit vector (synthesizable)\ntypedef struct packed {\n  logic [3:0]  opcode;\n  logic [11:0] address;\n  logic [7:0]  data;\n} instruction_t;                    // total: 24 bits\n\ninstruction_t instr;\nassign instr.opcode = 4'hA;\nassign instr.address = 12'h100;\nlogic [23:0] raw = instr;           // can cast to plain vector\n\n// Unpacked struct — fields may have gaps (for testbench modeling)\ntypedef struct {\n  int    id;\n  string name;\n  real   score;\n} student_t;\n\n// Packed union — all members share same bits\ntypedef union packed {\n  logic [31:0]          word;\n  logic [3:0][7:0]      bytes;     // 4 bytes\n  struct packed {\n    logic [15:0] upper;\n    logic [15:0] lower;\n  } halves;\n} word_u;\n\nword_u w;\nw.word = 32'hDEAD_BEEF;\n// w.bytes[3] == 8'hDE, w.halves.lower == 16'hBEEF\n\ntypedef logic [7:0]  byte_t;\ntypedef logic [31:0] word_t;\ntypedef logic [15:0] addr_t;\n\ntypedef struct packed {\n  addr_t addr;\n  word_t data;\n  logic  valid;\n} bus_req_t;",
+          "explanation": "RTL synthesis-এর জন্য `struct packed`/`union packed` ব্যবহৃত হয়; unpacked struct কেবল verification modeling-এর জন্য।"
+        }
+      ]
+    },
+    {
+      "heading": "Arrays, Manipulation Methods, Strings & Casting",
+      "summary": "Fixed/packed array RTL-এর জন্য; dynamic, associative ও queue verification-এর জন্য। Locator, reduction ও ordering method-গুলো array বিশ্লেষণ সহজ করে।",
+      "codeExamples": [
+        {
+          "title": "Array kinds and manipulation methods",
+          "language": "systemverilog",
+          "code": "// Packed array — contiguous bits (synthesizable)\nlogic [3:0][7:0] packed_arr;       // 32 bits: 4 bytes packed together\n\n// Unpacked fixed-size array (synthesizable)\nlogic [7:0] mem [0:255];           // 256 entries of 8 bits\nlogic [7:0] rom [256];             // same thing — shorthand\n\n// Dynamic array (not synthesizable — verification)\nint dyn[];\ninitial begin\n  dyn = new[10];                   // allocate 10 elements\n  dyn = new[20](dyn);              // resize, preserve contents\n  dyn.delete();                    // free\nend\n\n// Associative array (not synthesizable — verification)\nint lookup [string];               // string-indexed\nint sparse [int];                  // integer-indexed\ninitial begin\n  lookup[\"alpha\"] = 1;\n  lookup[\"beta\"]  = 2;\n  if (lookup.exists(\"alpha\")) $display(\"found\");\n  lookup.delete(\"beta\");\nend\n\n// Queue (not synthesizable — verification)\nint q [$];                         // unbounded queue\nint bq [$:255];                    // bounded queue (max 256 entries)\ninitial begin\n  int val, sz;\n  q.push_back(10);\n  q.push_front(5);\n  val = q.pop_front();\n  q.insert(1, 7);\n  q.delete(0);\n  sz = q.size();\nend\n\nint arr[] = '{3, 1, 4, 1, 5, 9};\nint res[$];\nres = arr.find with (item > 3);          // {4, 5, 9}\nres = arr.find_index with (item == 1);   // {1, 3}\nres = arr.find_first with (item > 4);    // {5}\nres = arr.find_last with (item > 4);     // {9}\nres = arr.min();                         // {1}\nres = arr.max();                         // {9}\nres = arr.unique();                      // {3, 1, 4, 5, 9}\nint s = arr.sum();                       // 23\nint p = arr.product();                   // 540\narr.sort(); arr.rsort(); arr.reverse(); arr.shuffle();",
+          "explanation": "Dynamic array (`[]`), associative array (`[key_type]`) এবং queue (`[$]`) কেবল simulation-এ ব্যবহৃত হয়।"
+        },
+        {
+          "title": "Strings and static/dynamic casting",
+          "language": "systemverilog",
+          "code": "string s = \"Hello\";\nint len  = s.len();              // 5\ns = {s, \" World\"};              // concatenation: \"Hello World\"\nstring up = s.toupper();        // \"HELLO WORLD\"\nstring lo = s.tolower();        // \"hello world\"\nbyte c = s.getc(0);             // 'H' (ASCII 72)\ns.putc(0, \"h\");                 // \"hello World\"\nstring sub = s.substr(0, 4);   // \"hello\"\nint idx = s.atoi();             // string to integer\ns.itoa(42);                     // integer to string\n\n// Static cast — compile-time check\nint i = int'(3.14);                       // real -> int: 3\nlogic [7:0] b = 8'(some_wider_signal);    // truncate\nlogic signed [7:0] sb = signed'(b);       // unsigned -> signed\nstate_e st = state_e'(3);                 // int -> enum\n\n// $cast — dynamic cast with runtime check (returns 1 on success)\nif (!$cast(child_handle, base_handle))\n  $error(\"Cast failed\");\n\n// Type query\n$typename(variable)      // returns type name as string (for debug)\n$bits(type_or_expr)      // number of bits",
+          "explanation": "Static cast (`type'(expr)`) compile-time-এ চেক হয়; `$cast()` runtime-এ নিরাপদ dynamic downcasting ও enum check করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Packages, Module Style & Implicit Port Connections",
+      "summary": "Shared type ও parameter-এর জন্য `package` ব্যবহার করুন; module header-এ package import ও `parameter type` যোগ করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Package, SV module header & .* connections",
+          "language": "systemverilog",
+          "code": "package bus_pkg;\n  typedef enum logic [1:0] {READ, WRITE, IDLE} cmd_e;\n  typedef struct packed {\n    cmd_e        cmd;\n    logic [15:0] addr;\n    logic [31:0] data;\n  } bus_req_t;\n  parameter int BUS_WIDTH = 32;\n  function automatic logic [3:0] encode(input logic [15:0] val);\n    return val[3:0] ^ val[7:4];\n  endfunction\nendpackage\n\nimport bus_pkg::*;         // wildcard import (or explicit: import bus_pkg::bus_req_t;)\n\nmodule my_module\n  import bus_pkg::*;                   // package import before ports\n#(\n  parameter int WIDTH = 8,\n  parameter int DEPTH = 16,\n  parameter type DATA_T = logic [7:0]  // parameterized type\n)(\n  input  logic               clk,\n  input  logic               rst_n,\n  input  DATA_T              data_in,\n  output DATA_T              data_out,\n  output logic               valid\n);\n  localparam int ADDR_W = $clog2(DEPTH);\nendmodule\n\n// Implicit port connections\nmy_module u_mod (\n  .*,\n  .data_in  (fifo_data)\n);",
+          "explanation": "বড় RTL design-এ explicit port connection নিরাপদ কারণ `.*` অনিচ্ছাকৃত signal চুপচাপ connect করে ফেলতে পারে; testbench-এ `.*` সুবিধাজনক।"
+        }
+      ]
+    },
+    {
+      "heading": "Always Blocks & unique / priority Conditionals",
+      "summary": "Explicit `always_comb`/`always_ff`/`always_latch` এবং `unique`/`priority` keyword-গুলো synthesis intent স্পষ্ট করে এবং runtime ও compile-time bug ধরে।",
+      "table": {
+        "headers": ["Block", "Purpose", "Assignment", "Sensitivity"],
+        "rows": [
+          ["`always_comb`", "Combinational logic", "`=` (blocking)", "Automatic (all reads)"],
+          ["`always_ff`", "Sequential logic (flip-flops)", "`<=` (non-blocking)", "Explicit edge list"],
+          ["`always_latch`", "Intentional latches", "`=` (blocking)", "Automatic"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "always_comb, always_ff, always_latch, unique & priority",
+          "language": "systemverilog",
+          "code": "always_comb begin\n  unique case (sel)\n    2'b00: y = a;\n    2'b01: y = b;\n    2'b10: y = c;\n    2'b11: y = d;\n  endcase\nend\n\nalways_comb begin\n  priority case (1'b1)\n    req[3]: grant = 4'b1000;\n    req[2]: grant = 4'b0100;\n    req[1]: grant = 4'b0010;\n    req[0]: grant = 4'b0001;\n    default: grant = 4'b0000;\n  endcase\nend\n\nalways_ff @(posedge clk or negedge rst_n) begin\n  if (!rst_n)  q <= '0;\n  else         q <= d;\nend\n\nalways_latch begin\n  if (enable) q = d;\nend",
+          "explanation": "One-hot mux/decoder-এ `unique case` এবং priority encoder-এ `priority case`/`priority if` ব্যবহার করলে synthesis ও simulation উভয় জায়গাতেই চেক পাওয়া যায়।"
+        }
+      ],
+      "bullets": [
+        "`unique`: Full = Yes, Parallel = Yes (no match বা multiple match-এ warning)।",
+        "`unique0`: Full = No, Parallel = Yes (শুধু multiple match-এ warning)।",
+        "`priority`: Full = Yes, Parallel = No (no match-এ warning, first match wins)।"
+      ]
+    },
+    {
+      "heading": "Interfaces, Modports, Clocking Blocks & Virtual Interfaces",
+      "summary": "`interface` সম্পর্কিত signal-গুলোকে bundle করে, `modport` দিক (direction) নির্ধারণ করে, `clocking block` testbench timing race দূর করে, আর `virtual interface` class-এর সাথে RTL interface যুক্ত করে।",
+      "codeExamples": [
+        {
+          "title": "axi_lite_if with modports and virtual interface Driver",
+          "language": "systemverilog",
+          "code": "interface axi_lite_if #(\n  parameter int ADDR_W = 32,\n  parameter int DATA_W = 32\n)(input logic clk, input logic rst_n);\n  logic [ADDR_W-1:0] awaddr;\n  logic awvalid, awready, wvalid, wready, bvalid, bready;\n  logic [DATA_W-1:0] wdata;\n  logic [1:0] bresp;\n\n  modport master (input clk, rst_n, awready, wready, bresp, bvalid,\n                  output awaddr, awvalid, wdata, wvalid, bready);\n  modport slave  (input clk, rst_n, awaddr, awvalid, wdata, wvalid, bready,\n                  output awready, wready, bresp, bvalid);\n  modport monitor(input clk, rst_n, awaddr, awvalid, awready, wdata, wvalid, wready, bresp, bvalid, bready);\nendinterface\n\nclass Driver;\n  virtual axi_lite_if vif;\n  function new(virtual axi_lite_if vif); this.vif = vif; endfunction\n  task run();\n    forever begin\n      @(posedge vif.clk);\n      vif.awaddr  <= txn.addr;\n      vif.awvalid <= 1'b1;\n      @(posedge vif.clk iff vif.awready);\n      vif.awvalid <= 1'b0;\n    end\n  endtask\nendclass",
+          "explanation": "Class-এ port থাকতে পারে না বলে `virtual axi_lite_if` handle-ই UVM driver ও monitor-কে DUT signal access করতে দেয়।"
+        },
+        {
+          "title": "Clocking blocks for race-free sampling and driving",
+          "language": "systemverilog",
+          "code": "interface bus_if (input logic clk);\n  logic [7:0] data;\n  logic valid, ready;\n\n  clocking driver_cb @(posedge clk);\n    default input #1step output #0;\n    output data, valid;\n    input  ready;\n  endclocking\n\n  clocking monitor_cb @(posedge clk);\n    default input #1step;\n    input data, valid, ready;\n  endclocking\n\n  modport driver  (clocking driver_cb);\n  modport monitor (clocking monitor_cb);\nendinterface",
+          "explanation": "`input #1step` clock edge-এর আগে sample করে এবং `output #0` edge-এ drive করে—ফলে RTL ও testbench-এর মধ্যে timing race এড়ানো যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Tasks, Functions, Processes & Synchronization (IPC)",
+      "summary": "SV-এ `automatic`, default argument, `ref` ও `void` function যুক্ত হয়েছে। Concurrency-তে `fork...join/join_any/join_none` এবং IPC-তে event, mailbox, ও semaphore ব্যবহৃত হয়।",
+      "table": {
+        "headers": ["Feature", "Function", "Task"],
+        "rows": [
+          ["Timing controls (`#`, `@`)", "No", "Yes"],
+          ["Return value", "Single value or `void`", "None — use `output`, `inout`, or `ref`"],
+          ["Can call tasks", "No", "Yes"],
+          ["`ref` & default arguments", "Yes", "Yes"],
+          ["Synthesizable", "Yes (combinational)", "Only if no timing"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Enhanced functions/tasks, fork/join & IPC primitives",
+          "language": "systemverilog",
+          "code": "function automatic int clamp(int val, int lo = 0, int hi = 255);\n  if (val < lo) return lo;\n  if (val > hi) return hi;\n  return val;\nendfunction\n\nfunction automatic void swap(ref int a, ref int b);\n  int temp = a; a = b; b = temp;\nendfunction\n\n// Fork/Join control\nfork\n  begin #10 $display(\"fast\"); end\n  begin #50 $display(\"slow\"); end\njoin_any   // also: join (all), join_none (background)\nwait fork; // wait for child threads\n// disable fork; kills ALL child threads of current process\n\n// Event\nevent done;\n-> done;                // or ->> done (non-blocking)\nwait(done.triggered);   // level-sensitive, avoids missing same-timestep trigger\n\n// Typed Mailbox (FIFO)\nmailbox #(Transaction) mbx = new(16);\nmbx.put(t); mbx.try_put(t); mbx.get(rx); mbx.try_get(rx); mbx.peek(rx);\n\n// Semaphore (mutex)\nsemaphore sem = new(1);\nsem.get(1); /* critical section */ sem.put(1);",
+          "explanation": "`ref` argument-এ `<=` দিয়ে লেখা যায় না। `disable fork` scope সীমিত করতে fork-কে named `begin...end` block-এ মুড়ে disable করুন।"
+        }
+      ]
+    },
+    {
+      "heading": "Classes (OOP) & Constrained Randomization",
+      "summary": "Inheritance, `virtual` polymorphism, `$cast`, parameterized class এবং `rand`/`randc` + constraint block (inside, `dist`, `->`, `foreach`, `solve...before`, `pre/post_randomize`) হলো আধুনিক verification-এর ভিত্তি।",
+      "codeExamples": [
+        {
+          "title": "OOP class, polymorphism & parameterized stack",
+          "language": "systemverilog",
+          "code": "class Transaction;\n  rand  bit [7:0]  addr;\n  rand  bit [31:0] data;\n  randc bit [3:0]  id;\n  bit              is_write;\n  static int       count = 0;\n  constraint addr_range { addr inside {[8'h00:8'h7F]}; }\n  function new(bit is_write = 0); this.is_write = is_write; count++; endfunction\n  virtual function bit is_valid(); return (addr != '0); endfunction\nendclass\n\nclass WriteTransaction extends Transaction;\n  rand bit [3:0] byte_enable;\n  constraint be_valid { $countones(byte_enable) inside {1, 2, 4}; }\n  function new(); super.new(1); endfunction\n  function bit is_valid(); return (super.is_valid() && byte_enable != 0); endfunction\nendclass\n\nclass Stack #(type T = int, int DEPTH = 32);\n  T data[$:DEPTH-1];\n  function void push(T val); if (data.size() < DEPTH) data.push_back(val); endfunction\n  function T pop(); return data.pop_front(); endfunction\nendclass",
+          "explanation": "`Transaction t = new WriteTransaction();` দিয়ে `t.is_valid()` কল করলে `virtual` dispatch-এর কারণে child-এর override চলে; downcasting-এ `$cast(wt2, t)` নিরাপদ।"
+        },
+        {
+          "title": "Constrained randomization features",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand  bit [7:0]  length;\n  rand  bit [15:0] addr;\n  rand  bit [7:0]  payload[];\n  randc bit [2:0]  channel;\n\n  constraint len_dist {\n    length dist { [1:8] := 50, [9:32] :/ 30, [33:64] := 20 };\n  }\n  constraint wr_addr { (channel == 0) -> addr inside {[16'h0000:16'h0FFF]}; }\n  constraint payload_sz { payload.size() == length; }\n  constraint ordered { foreach (payload[i]) if (i > 0) payload[i] >= payload[i-1]; }\n  constraint order { solve length before addr; }\nendclass\n\nPacket p = new();\nassert(p.randomize() with { length < 16; addr == 16'h0100; });\np.len_range.constraint_mode(0);  // disable specific constraint\np.addr.rand_mode(0);             // disable specific field randomization",
+          "explanation": "`:=` প্রতিটি মানকে সমান weight দেয়, আর `:/` পুরো range-এ weight ভাগ করে। `pre_randomize()` ও `post_randomize()` (যেমন CRC হিসাব) callback হিসেবে ব্যবহৃত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Assertions (SVA) & Functional Coverage",
+      "summary": "Immediate ও concurrent assertion protocol যাচাই করে; `covergroup`, `coverpoint`, bins, transition ও `cross` verification closure মাপে।",
+      "table": {
+        "headers": ["Operator", "Meaning", "Example"],
+        "rows": [
+          ["`##N` / `##[M:N]`", "Delay N cycles / range", "`a ##2 b`, `a ##[1:3] b`"],
+          ["`|->` / `|=>`", "Overlapping / non-overlapping implication", "`a |-> b`, `a |=> b`"],
+          ["`[*N]` / `[*M:N]`", "Consecutive repetition", "`a[*3]`, `a[*1:3]`"],
+          ["`[->N]` / `[=N]`", "Goto / non-consecutive repetition", "`a[->3]`, `a[=3]`"],
+          ["`not`", "Property negation", "`not (a |-> b)`"],
+          ["`$rose()` / `$fell()` / `$stable()` / `$past()`", "Sampled value functions", "`$past(data, 2)`"],
+          ["`$onehot()` / `$onehot0()` / `$countones()`", "Bit count checks", "`$onehot(grant)`"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Common SVA assertions and functional coverage",
+          "language": "systemverilog",
+          "code": "// Immediate & deferred assertion\nalways_comb assert #0 (onehot(grant)) else $error(\"Grant not one-hot\");\n\n// Concurrent assertion patterns\nassert property (@(posedge clk) disable iff (!rst_n) req |-> ##[1:5] ack);\nassert property (@(posedge clk) disable iff (!rst_n) valid |-> $stable(data));\nassert property (@(posedge clk) disable iff (!rst_n) not (signal_a && signal_b));\nassert property (@(posedge clk) disable iff (!rst_n) (wr_en && addr == TARGET) |=> (rdata == $past(wdata)));\ncover property (@(posedge clk) req ##1 ack);\nassume property (@(posedge clk) $onehot0(req));\n\n// Covergroup with bins, illegal/ignore, cross & transitions\ncovergroup cg_bus @(posedge clk);\n  option.per_instance = 1;\n  cp_addr: coverpoint addr {\n    bins low = {[0:63]}; bins high = {[192:255]};\n    illegal_bins reserved = {[240:255]};\n    ignore_bins  unused   = {[200:239]};\n  }\n  cp_cmd: coverpoint cmd { bins read = {READ}; bins write = {WRITE}; }\n  addr_x_cmd: cross cp_addr, cp_cmd;\n  cp_state: coverpoint state {\n    bins idle_to_run = (IDLE => RUN);\n    bins any_to_idle = (RUN, DONE => IDLE);\n  }\nendgroup",
+          "explanation": "Reset-এ false failure এড়াতে concurrent assertion-এ সবসময় `disable iff (!rst_n)` যুক্ত করুন। `cg_bus.get_coverage()` দিয়ে coverage শতাংশ পড়া যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Program Block, Generate, Loops, System Tasks, DPI & Directives",
+      "summary": "SV-এ `program` block Reactive region-এ চলে, `generate` keyword optional, C-style loop/`foreach`/`do...while`/`break`/`continue` পাওয়া যায়, এবং severity/array-query system task, DPI ও নতুন directive যুক্ত হয়েছে।",
+      "codeExamples": [
+        {
+          "title": "Generate, enhanced loops, severity/query tasks, DPI & directives",
+          "language": "systemverilog",
+          "code": "// Generate (generate/endgenerate optional)\nfor (genvar g = 0; g < N; g++) begin : stage\n  assign pipe[g+1] = pipe[g] & enable[g];\nend\n\n// Loops: C-style for, foreach, do..while, break, continue\nforeach (matrix[i, j]) matrix[i][j] = i * 4 + j;\n\n// Severity tasks ($fatal arg: 0=nothing, 1=time+loc, 2=+stats)\n$info(\"Info\"); $warning(\"Warn\"); $error(\"Err\"); $fatal(1, \"Fatal\");\n\n// Array query & conversion\n// $dimensions, $left, $right, $low, $high, $size, $increment, $bits\n// $typename, $itor, $rtoi, $signed, $unsigned, $bitstoreal, $realtobits\n\n// DPI-C (context lets C call back into exported SV)\nimport \"DPI-C\" function int c_sqrt(input int val);\nimport \"DPI-C\" context function void c_callback();\nexport \"DPI-C\" function sv_get_data;\n\n// Directives\n`begin_keywords \"1800-2012\"\n`end_keywords\n`__FILE__  `__LINE__\n`pragma protect begin  /* ... */  `pragma protect end",
+          "explanation": "`program automatic test(...)` Reactive region-এ চলে (UVM-এ এর ব্যবহার কম)। DPI-তে `context` keyword দিলে C function exported SV function কল করতে পারে।"
+        }
+      ]
+    },
+    {
+      "heading": "Common RTL Patterns — SystemVerilog Style",
+      "summary": "Interview ও বাস্তব RTL project-এ সবচেয়ে বেশি ব্যবহৃত পাঁচটি SV pattern: Enum FSM, Parameterized FIFO, AXI-style Valid/Ready Handshake, Packed Struct Bus এবং Edge Detector।",
+      "codeExamples": [
+        {
+          "title": "FSM with enum & parameterized sync_fifo",
+          "language": "systemverilog",
+          "code": "typedef enum logic [1:0] { IDLE = 2'b00, RUN = 2'b01, DONE = 2'b10 } state_e;\nstate_e state, next_state;\n\nalways_ff @(posedge clk or negedge rst_n) begin\n  if (!rst_n) state <= IDLE;\n  else        state <= next_state;\nend\n\nalways_comb begin\n  next_state = state; busy = 1'b0; valid = 1'b0;\n  unique case (state)\n    IDLE: if (start) next_state = RUN;\n    RUN:  begin busy = 1'b1; if (done) next_state = DONE; end\n    DONE: begin valid = 1'b1; next_state = IDLE; end\n    default: next_state = IDLE;\n  endcase\nend\n\nmodule sync_fifo #(\n  parameter type DATA_T = logic [7:0],\n  parameter int  DEPTH  = 16\n)(\n  input logic clk, rst_n, wr_en, rd_en,\n  input DATA_T wr_data, output DATA_T rd_data,\n  output logic full, empty\n);\n  localparam int ADDR_W = $clog2(DEPTH);\n  DATA_T mem [DEPTH];\n  logic [ADDR_W:0] wr_ptr, rd_ptr;\n  assign full  = (wr_ptr[ADDR_W] != rd_ptr[ADDR_W]) && (wr_ptr[ADDR_W-1:0] == rd_ptr[ADDR_W-1:0]);\n  assign empty = (wr_ptr == rd_ptr);\n  always_ff @(posedge clk or negedge rst_n) begin\n    if (!rst_n) begin wr_ptr <= '0; rd_ptr <= '0; end\n    else begin\n      if (wr_en && !full)  begin mem[wr_ptr[ADDR_W-1:0]] <= wr_data; wr_ptr <= wr_ptr + 1'b1; end\n      if (rd_en && !empty) rd_ptr <= rd_ptr + 1'b1;\n    end\n  end\n  assign rd_data = mem[rd_ptr[ADDR_W-1:0]];\nendmodule",
+          "explanation": "`sync_fifo`-তে extra MSB bit (`[ADDR_W:0]`) দিয়ে সহজেই `full` ও `empty` আলাদা করা হয়েছে।"
+        },
+        {
+          "title": "AXI handshake, assertion & edge detector",
+          "language": "systemverilog",
+          "code": "// Valid/ready handshake\nalways_ff @(posedge clk or negedge rst_n) begin\n  if (!rst_n) begin valid <= 1'b0; data <= '0; end\n  else if (valid && ready) begin valid <= next_valid; data <= next_data; end\n  else if (!valid) begin valid <= next_valid; data <= next_data; end\nend\nassert property (@(posedge clk) disable iff (!rst_n)\n  valid && !ready |=> valid && $stable(data)\n) else $error(\"Valid data changed without ready\");\n\n// Edge detector\nlogic sig_q;\nalways_ff @(posedge clk) sig_q <= sig;\nlogic rising;  assign rising  = sig & ~sig_q;\nlogic falling; assign falling = ~sig & sig_q;",
+          "explanation": "Handshake-এ `ready` না আসা পর্যন্ত `valid` ও `data` স্থির থাকা বাধ্যতামূলক, যা পাশের assertion নিশ্চিত করে।"
+        }
+      ]
+    },
+    {
+      "heading": "UVM Essentials (Quick Reference)",
+      "summary": "SystemVerilog class-এর ওপর ভিত্তি করেই UVM গড়ে উঠেছে। নিচে মূল hierarchy class-গুলোর তালিকা ও minimal skeleton দেওয়া হলো।",
+      "table": {
+        "headers": ["Class", "Purpose"],
+        "rows": [
+          ["`uvm_test`", "Top-level test — configures the environment"],
+          ["`uvm_env`", "Contains agents, scoreboards, coverage"],
+          ["`uvm_agent`", "Contains driver, monitor, sequencer"],
+          ["`uvm_driver`", "Drives stimulus onto DUT interface"],
+          ["`uvm_monitor`", "Observes DUT interface passively"],
+          ["`uvm_sequencer`", "Routes sequence items to driver"],
+          ["`uvm_sequence`", "Generates sequence items (stimulus)"],
+          ["`uvm_sequence_item`", "Transaction-level data object"],
+          ["`uvm_scoreboard`", "Checks DUT output against expected"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Minimal UVM sequence_item, sequence & driver",
+          "language": "systemverilog",
+          "code": "class my_txn extends uvm_sequence_item;\n  `uvm_object_utils(my_txn)\n  rand bit [7:0] addr;\n  rand bit [31:0] data;\n  function new(string name = \"my_txn\"); super.new(name); endfunction\nendclass\n\nclass my_seq extends uvm_sequence #(my_txn);\n  `uvm_object_utils(my_seq)\n  function new(string name = \"my_seq\"); super.new(name); endfunction\n  task body();\n    my_txn txn;\n    repeat (10) begin\n      txn = my_txn::type_id::create(\"txn\");\n      start_item(txn); assert(txn.randomize()); finish_item(txn);\n    end\n  endtask\nendclass\n\nclass my_driver extends uvm_driver #(my_txn);\n  `uvm_component_utils(my_driver)\n  virtual bus_if vif;\n  function new(string name, uvm_component parent); super.new(name, parent); endfunction\n  task run_phase(uvm_phase phase);\n    forever begin\n      seq_item_port.get_next_item(req);\n      @(posedge vif.clk); vif.addr <= req.addr; vif.data <= req.data;\n      @(posedge vif.clk); seq_item_port.item_done();\n    end\n  endtask\nendclass",
+          "explanation": "Transaction/sequence `uvm_object_utils` দিয়ে, আর hierarchy component (যেমন driver) `uvm_component_utils` দিয়ে factory-তে register করা হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Synthesis Golden Rules & What Is Synthesizable",
+      "summary": "Interview ও RTL sign-off-এর জন্য মনে রাখুন: কোন SystemVerilog construct synthesize হয় এবং কোনটি কেবল simulation/verification-এর জন্য।",
+      "bullets": [
+        "`logic` ব্যবহার করুন (multi-driver ছাড়া), plain `always`-এর বদলে `always_comb`/`always_ff`/`always_latch`, এবং `always_comb`-এ `=` ও `always_ff`-এ `<=`।",
+        "`unique`/`priority case`, explicit-width `typedef enum logic [N:0]`, `struct packed`, `package`, `interface`, `$clog2()`, ও `'0`/`'1`/`'x`/`'z` ব্যবহার করুন।",
+        "প্রতিটি ফাইলের উপরে **`default_nettype none** রাখুন এবং এক ফাইলে একটি module (filename = module name) রাখুন।"
+      ],
+      "table": {
+        "headers": ["Feature", "Synthesizable?", "Notes"],
+        "rows": [
+          ["`logic`, `wire`, packed structs/unions", "Yes", "Core RTL types"],
+          ["`enum`, `typedef`", "Yes", "Use for FSMs, type clarity"],
+          ["`always_comb`, `always_ff`, `always_latch`", "Yes", "Preferred over `always`"],
+          ["`unique` / `priority` case/if", "Yes", "Synthesis directives + runtime checks"],
+          ["Interfaces & modports", "Yes", "Major synthesis tools support"],
+          ["Packages", "Yes", "Types, parameters, functions"],
+          ["Generate blocks & C-style loops", "Yes", "Parameterized hardware"],
+          ["`bit`, `int`, `byte`, `shortint`", "Partial", "Prefer `logic` in RTL"],
+          ["Assertions (`assert property`)", "Ignored", "Stripped by synthesis, valuable for formal"],
+          ["Classes, dynamic arrays, queues, strings", "No", "Verification only"],
+          ["Randomization, coverage, mailboxes, semaphores", "No", "Verification only"],
+          ["DPI, `program` block", "No", "Simulation/verification only"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Common SystemVerilog Pitfalls & Fixes",
+    "headers": ["Mistake", "Result", "Fix"],
+    "rows": [
+      ["Using `int` / `bit` in RTL ports", "Two-state: no `x`-propagation", "Use `logic` for RTL signals"],
+      ["Unpacked struct on port", "Tool-specific behavior", "Use packed structs for RTL ports"],
+      ["Missing `unique` / `priority`", "No synthesis/sim checks", "Annotate every `case` statement"],
+      ["`logic` with multiple drivers", "Compile error", "Use `wire` for tri-state/multi-driver"],
+      ["Enum without explicit width", "Defaults to `int` (32-bit)", "Use `enum logic [N:0]`"],
+      ["Blocking in `always_ff`", "Flagged by lint, race-prone", "Use `<=` non-blocking"],
+      ["Using `always @(*)` in SV", "No latch checking", "Use `always_comb`"],
+      ["Forgetting `disable iff` in assertions", "False failures during reset", "Always add `disable iff (!rst_n)`"]
+    ]
+  },
+  "commonMistakes": [
+    "**RTL port-এ `bit`/`int` বা unpacked struct ব্যবহার করা**: 2-state type X-propagation লুকিয়ে ফেলে এবং unpacked struct tool-specific আচরণ করে।",
+    "**`disable fork` অসাবধানে ব্যবহার করা**: এটি বর্তমান process-এর সব child thread (outer scope-সহ) মেরে ফেলে; named block ব্যবহার করা নিরাপদ।",
+    "**`always_ff`-এ blocking (`=`) বা `always @(*)` ব্যবহার করা**: Lint warning ও simulation race তৈরি করে।"
+  ],
+  "interviewNotes": [
+    "`unique`, `unique0`, ও `priority`-এর পার্থক্য কী? — `unique` = full + parallel, `unique0` = parallel (not full), `priority` = full (not parallel)।",
+    "Class-ভিত্তিক testbench কেন `virtual interface` ছাড়া DUT drive করতে পারে না? — কারণ SystemVerilog class-এ module port থাকতে পারে না।",
+    "`mailbox`, `semaphore`, ও `event`-এর মূল কাজ কী? — `event` thread sync, `semaphore` mutual exclusion (mutex), আর `mailbox` thread-safe transaction FIFO।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "As an end-to-end capstone review, you are building a mini SystemVerilog subsystem (`bus_pkg`, `axi_stream_if`, `sync_fifo`, a class-based `tb_env` with constrained-random `Transaction`, assertions, and coverage) that cleanly separates synthesizable RTL from non-synthesizable verification components.",
+    "tasks": [
+      "Create a synthesizable package and interface using `logic`, explicit-width `enum`, `struct packed`, `modport`s, and race-free `clocking` blocks, connecting them with explicit port mapping for RTL and parameterized `sync_fifo` / valid-ready handshake logic (`always_ff`, `always_comb`, `unique case`).",
+      "Build a lightweight OOP verification layer using inheritance, a `virtual` method, dynamic `$cast`, a parameterized container, a `virtual interface`, constrained randomization (`inside`, `dist`, implication, `foreach`, `solve...before`), and IPC (`event`, typed `mailbox`, `semaphore`) with controlled `fork...join_any`/`wait fork`.",
+      "Add reset-guarded concurrent assertions (`|->`, `|=>`, `$stable`, `$past`, `cover`, `assume`), a functional `covergroup` (bins, illegal/ignore bins, transitions, and `cross`), and identify one DPI hook and how the architecture maps onto standard UVM hierarchy classes.",
+      "Audit every construct in your design against the synthesis golden rules to flag common pitfalls (2-state ports, missing `unique`/`priority`, multi-driver `logic`, implicit enum width, blocking assignments in `always_ff`, and missing `disable iff`)."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Quick Refresher",
+      "url": "https://chipverify.com/systemverilog/systemverilog-quick-refresher",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

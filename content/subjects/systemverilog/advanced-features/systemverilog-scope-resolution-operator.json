@@ -1,0 +1,113 @@
+{
+  "id": "systemverilog-scope-resolution-operator",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog Scope Resolution Operator",
+  "summary": "Scope resolution operator `::` ব্যবহার করে কোনো নির্দিষ্ট scope-এর ভেতরের identifier-কে সুনির্দিষ্টভাবে নির্দেশ করা হয়। বাম পাশে `class`, `package`, `covergroup`, `coverpoint`, `cross` অথবা `typedef` নাম এবং ডান পাশে সেই scope-এর variable, method বা parameter থাকে।",
+  "difficulty": "basic",
+  "tags": ["scope-resolution", "double-colon", "package", "static", "extern", "namespace-collision"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "`::`-এর বাম পাশে কেবল `class`, `package`, `covergroup`, `coverpoint`, `cross` অথবা `typedef` নাম থাকতে পারে; ডান পাশে ওই scope-এর member/identifier।",
+    "Class-এর বাইরে `extern` method-এর body লিখতে `ClassName::method_name` ব্যবহার করতে হয়।",
+    "কোনো object (`new()`) তৈরি না করেই `ClassName::member` দিয়ে `static` variable ও method access করা যায়।",
+    "`import pkg::*;` ছাড়াই `pkg::member` দিয়ে package-এর type/parameter/enum সরাসরি ব্যবহার করা যায়—শুধু package-টি compilation-এ থাকলেই যথেষ্ট।",
+    "Local declaration এবং wildcard-imported (`import pkg::*;`) identifier-এর নাম এক হলে **local declaration চুপচাপ প্রাধান্য পায়**; explicit `pkg::member` দিয়ে ambiguity দূর করতে হয়।"
+  ],
+  "usage": "বড় verification environment-এ একাধিক file-এ package-এর shared type/enum ব্যবহার করার সময় silent shadowing এড়াতে, static class utility কল করতে, derived class থেকে base class-এর public/protected member access করতে এবং `extern` method define করতে `::` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Why `::` Is Required & Legal Scopes",
+      "summary": "একাধিক class বা package-এ একই নামের identifier থাকলে namespace collision হতে পারে; `::` সুনির্দিষ্টভাবে কোন scope-এর member বা parameter বোঝানো হচ্ছে তা বলে দেয়।",
+      "table": {
+        "headers": ["Left-Hand Side Scope", "Common Use Case"],
+        "rows": [
+          ["`class`", "Define `extern` method body; access `static` variables/methods, parameters, `localparam`, or base-class public/protected members from derived class"],
+          ["`package`", "Reference types/enums/parameters directly without `import`, or resolve shadowing with wildcard imports"],
+          ["`covergroup` / `coverpoint` / `cross` / `typedef`", "Reference identifiers declared within that named scope"]
+        ]
+      }
+    },
+    {
+      "heading": "Defining an `extern` Function",
+      "summary": "Class-এর ভেতর `extern` দিয়ে method-এর signature declare করে বাইরে `ClassName::method_name` দিয়ে implementation লেখা হয়।",
+      "codeExamples": [
+        {
+          "title": "Out-of-class method body linked via ::",
+          "language": "systemverilog",
+          "code": "class ABC;\n\tint \tdata;\n\n\textern virtual function void display();\nendclass\n\n// Definition of an external function using scope\n// resolution operator\nfunction void ABC::display();\n\t$display(\"data = 0x%0h\", data);\nendfunction\n\nmodule tb;\n\tinitial begin\n\t\tABC abc = new();\n\t\tabc.data = 32'hface_cafe;\n\t\tabc.display();\n\tend\nendmodule",
+          "output": "ncsim> run\ndata = 0xfacecafe\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "`ABC::display()` compiler-কে জানায় এই function body-টি `ABC` class-এর `extern` declaration-এরই implementation। কোথাও `ABC::display()` না লিখলে compile error হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Accessing Static Methods and Variables",
+      "summary": "`static` member পুরো class-এর জন্য একটাই shared copy; তাই object তৈরির আগেই `::` দিয়ে পড়া-লেখা ও call করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Accessing static members before object instantiation",
+          "language": "systemverilog",
+          "code": "class ABC;\n\tstatic int \tdata;\n\n\tstatic function void display();\n\t\t$display(\"data = 0x%0h\", data);\n\tendfunction\nendclass\n\nmodule tb;\n\tinitial begin\n      \tABC a1, a2;\n\n      \t// Assign to static variable before creating\n      \t// class objects, and display using class_type and\n      \t// scope resolution operator\n\t\tABC::data = 32'hface_cafe;\n\t\tABC::display();\n  \n      \ta1 = new();\n      \ta2 = new();\n      \t$display (\"a1.data=0x%0h a2.data=0x%0h\", a1.data, a2.data);\n\tend\nendmodule",
+          "output": "ncsim> run\ndata = 0xfacecafe\na1.data=0xfacecafe a2.data=0xfacecafe\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "`a1` বা `a2` তৈরি হওয়ার আগেই `ABC::data` set করা হয়েছে, এবং পরে object তৈরি করলে উভয়েই একই `0xfacecafe` দেখে। পরে `a3 = new()` বানিয়ে `a1.data` পাল্টালেও `a3.data` নতুন value-ই দেখাবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Referencing Package Members Without Import",
+      "summary": "Package-টি compilation-এ যুক্ত থাকলেই `import` ছাড়া সরাসরি `pkg::member` লিখে তার type বা enum ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Direct package enum lookup via ::",
+          "language": "systemverilog",
+          "code": "package my_pkg;\n\ttypedef enum bit {FALSE, TRUE} e_bool;\nendpackage\n\nmodule tb;\n  bit val;\n  \n  initial begin\n  \t// Refer to types that have been declared\n  \t// in a package. Note that package has to\n  \t// be included in compilation but not\n  \t// necessarily \"imported\"\n    val = my_pkg::TRUE;\n    $display(\"val = 0x%0h\", val);\n  end\nendmodule",
+          "output": "ncsim> run\nval = 0x1\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "`my_pkg` import করা হয়নি; তবুও `my_pkg::TRUE` সরাসরি enum-এর দ্বিতীয় মান `1` এনে দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Avoiding Namespace Collisions",
+      "summary": "Wildcard import-এর (`import pkg::*;`) কোনো identifier-এর সাথে local declaration-এর নাম মিলে গেলে কোনো warning ছাড়াই local declaration জিতে যায়।",
+      "codeExamples": [
+        {
+          "title": "Disambiguating shadowed enum values with ::",
+          "language": "systemverilog",
+          "code": "package my_pkg;\n\ttypedef enum bit {FALSE, TRUE} e_bool;\nendpackage\n\nimport my_pkg::*;\n\nmodule tb;\n  typedef enum bit {TRUE, FALSE} e_bool;\n  \n  initial begin\n    e_bool val;\n  \n    // Be explicit and say that TRUE from my_pkg\n    // should be assigned to val\n    val = my_pkg::TRUE;\n    $display(\"val = 0x%0h\", val);\n  \n    // TRUE from current scope will be assigned to\n    // val\n    val = TRUE;\n    $display(\"val = 0x%0h\", val);\n  end\nendmodule",
+          "output": "ncsim> run\nval = 0x1\nval = 0x0\nncsim: *W,RNQUIE: Simulation is complete.\nncsim> exit",
+          "explanation": "Package-এ `FALSE=0, TRUE=1`, কিন্তু local `typedef`-এ উল্টো `TRUE=0, FALSE=1`। তাই `my_pkg::TRUE` দেয় `0x1`, আর unqualified `TRUE` local scope থেকে নিয়ে দেয় `0x0`। Local `typedef` মুছে ফেললে unqualified `TRUE`-ও package-এর `1` resolve করত।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Wildcard import-কে local declaration-এর সমান ভাবা**: একই নাম থাকলে local declaration চুপচাপ wildcard-imported identifier-কে shadow করে ফেলে।",
+    "**`extern` declare করে বাইরে body লিখতে ভুলে যাওয়া**: `extern` কেবল signature দেয়; `ClassName::method` body না থাকলে compile error হয়।",
+    "**`::`-কে কেবল static member operator মনে করা**: এটি `extern` definition, package access, collision disambiguation এবং base-class member access-এও ব্যবহৃত হয়।"
+  ],
+  "interviewNotes": [
+    "কোনো package-এর enum বা parameter access করতে কি `import` করা বাধ্যতামূলক? — না, package compile হলেই `pkg::name` দিয়ে সরাসরি access করা যায়।",
+    "`import pkg::*;` এবং একই নামের local declaration একসাথে থাকলে unqualified reference কোনটি নেয়? — Local declaration (silent shadowing); package-এরটি নিতে হলে `pkg::name` লিখতে হয়।",
+    "`::`-এর বাম পাশে কোন কোন construct বৈধ? — `class`, `package`, `covergroup`, `coverpoint`, `cross`, `typedef`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A multi-file verification testbench shares enum definitions and parameters from a common package (`env_pkg`) via wildcard import, while a local checker module (`sb`) introduces its own enum with the same member names in a different order and interacts with a shared utility class (`BusCfg`).",
+    "tasks": [
+      "Implement a utility class method declared `extern` inside the class and defined outside via scope resolution, and confirm what happens during compilation if the external body is omitted.",
+      "Modify and read a class static member via scope resolution before constructing any instances, then create multiple objects and confirm changes through one handle are immediately visible through all others.",
+      "Reference a package member directly from a separate module without importing the package.",
+      "Reproduce a silent namespace collision between a wildcard-imported package enum and a reordered local enum, resolve it explicitly with scope resolution, and predict the result if the local declaration is removed."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Scope Resolution Operator",
+      "url": "https://chipverify.com/systemverilog/systemverilog-scope-resolution-operator",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

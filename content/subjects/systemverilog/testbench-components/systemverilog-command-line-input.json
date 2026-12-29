@@ -1,0 +1,178 @@
+{
+  "id": "systemverilog-command-line-input",
+  "subjectId": "systemverilog",
+  "categoryId": "testbench-components",
+  "title": "SystemVerilog Command Line Arguments",
+  "summary": "Recompile না করেই run time-এ simulator command line থেকে testbench-এ মান বা flag পাঠাতে SystemVerilog **plusargs** (সর্বদা `+` দিয়ে শুরু) ব্যবহার করে। কোনো argument এসেছে কি না তা যাচাই করতে `$test$plusargs` এবং তার মান extract করতে `$value$plusargs` ব্যবহৃত হয়।",
+  "difficulty": "basic",
+  "tags": ["plusargs", "test-plusargs", "value-plusargs", "command-line", "format-specifier", "regression"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "সব plusarg `+` চিহ্ন দিয়ে শুরু হয় এবং run time-এ simulation command line-এ দেওয়া হয়।",
+    "`$test$plusargs(user_string)` কোনো plusarg ওই string দিয়ে **শুরু** হলে non-zero integer দেয়, নাহলে `0` দেয়—এটি **case-sensitive prefix match**।",
+    "`$value$plusargs(user_string, variable)` match করলে non-zero রিটার্ন করে এবং `variable`-এ মান রাখে; match না করলে `0` রিটার্ন করে এবং `variable` অপরিবর্তিত থাকে।",
+    "`$value$plusargs`-এর format specifier কেবল প্রিন্ট ফরম্যাট নয়—এটি নির্ধারণ করে raw text কীভাবে bits-এ **reinterpret** হবে।",
+    "Command line-এ string, `=`, ও value-এর মাঝে কোনো **space** থাকা যাবে না, আর `=` ছাড়া `$value$plusargs` কিছু match করে না।",
+    "Format specifier যদি প্রকৃত data-এর সাথে না মেলে তবে compile-time নয়, **run-time error** হয়।"
+  ],
+  "usage": "Regression script-এ প্রতিবার recompile না করেই random seed পাঠানো, test scenario নির্বাচন করা, কিংবা debug print চালু/বন্ধ করতে plusargs ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax",
+      "summary": "SystemVerilog দুটি built-in system function দেয় command line plusargs পড়ার জন্য।",
+      "codeExamples": [
+        {
+          "title": "Syntax of $test$plusargs and $value$plusargs",
+          "language": "systemverilog",
+          "code": "$test$plusargs (user_string)\n\n$value$plusargs (user_string, variable)",
+          "explanation": "`$test$plusargs` শুধু উপস্থিতি যাচাই করে, আর `$value$plusargs` matching plusarg থেকে মান extract করে `variable`-এ সংরক্ষণ করে।"
+        }
+      ]
+    },
+    {
+      "heading": "$test$plusargs: Prefix Presence Check",
+      "summary": "`$test$plusargs` command line-এর প্রতিটি plusarg চেক করে দেখে সেটি `user_string` দিয়ে **শুরু** হয় কি না। String literal ছাড়াও variable ব্যবহার করা যায়, এবং null character ignore হয়।",
+      "codeExamples": [
+        {
+          "title": "Testing case-sensitive prefix matching with +STANDBY",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    if ($test$plusargs (\"STANDBY\"))\n      $display (\"STANDBY argument is found ...\");\n  \n    if ($test$plusargs (\"Standby\"))\n      $display (\"Standby argument is also found ...\");\n  \n    if ($test$plusargs (\"STAND\"))\n      $display (\"STAND substring is found ...\");\n  \n    if ($test$plusargs (\"S\"))\n      $display (\"Some string starting with S found ...\");\n  \n    if ($test$plusargs (\"T\"))\n      $display (\"Some string containing T found ...\");\n  \n    if ($test$plusargs (\"STAND_AT_EASE\"))\n      $display (\"Can't stand any longer ...\");\n  \n    if ($test$plusargs (\"SUNSHADE\"))\n      $display (\"It's too hot today ...\");\n  \n    if ($test$plusargs (\"WINTER\"))\n      $display (\"No match.. \");\n  end\nendmodule",
+          "output": "ncsim> run\nSTANDBY argument is found ...\nSTAND substring is found ...\nSome string starting with S found ...\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`+STANDBY` পাস করলে কেবল `\"STANDBY\"`, `\"STAND\"`, এবং `\"S\"` match করেছে—কারণ `STANDBY` এগুলো দিয়ে শুরু হয়। `\"Standby\"` case ভিন্ন হওয়ায় এবং `\"T\"` শুরুতে না থাকায় match করেনি।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`+STANDBY` পাস করলে `$test$plusargs(\"BY\")` কি true হবে? — না, কারণ matching শুধু শুরু (prefix) থেকে হয়, মাঝখান বা শেষ থেকে নয়।"
+      }
+    },
+    {
+      "heading": "$value$plusargs: Extracting Values & Format Specifiers",
+      "summary": "`user_string` সাধারণত `\"plusarg_string format_string\"` আকারে লেখা হয়। Format specifier raw text-কে কোন data representation-এ রূপান্তর করবে তা নির্ধারণ করে।",
+      "table": {
+        "headers": ["Format Specifier", "Description"],
+        "rows": [
+          ["`%d`", "Decimal conversion"],
+          ["`%o`", "Octal conversion"],
+          ["`%h`, `%x`", "Hexadecimal conversion"],
+          ["`%b`", "Binary conversion"],
+          ["`%e`", "Real exponential conversion"],
+          ["`%f`", "Real decimal conversion"],
+          ["`%g`", "Real decimal or exponential conversion"],
+          ["`%s`", "String (no conversion)"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Extracting strings, numbers, doubled +, and testing format error",
+          "language": "systemverilog",
+          "code": "// Note FS : Format Specifier\n\nmodule tb;\n  initial begin\n  \tstring  \tvar1, var2;\n    bit [31:0] \tdata;\n\n    if ($value$plusargs (\"STRING=%s\", var1))\n      $display (\"STRING with FS has a value %s\", var1);\n  \n    if ($value$plusargs (\"NUMBER=%0d\", data))\n      $display (\"NUMBER with %%0d has a value %0d\", data);\n  \n    if ($value$plusargs (\"NUMBER=%0h\", data))\n      $display (\"NUMBER with %%0h has a value %0d\", data);\n  \n    if ($value$plusargs (\"NUMBER=%s\", data))\n      $display (\"NUMBER with %%s has a value %0d\", data);\n  \n    if ($value$plusargs (\"STRING=\", var1))\n      $display (\"STRING without FS has a value %s\", var1);\n  \n    if ($value$plusargs (\"+STRING=%s\", var1))\n      $display (\"STRING with + char has a value %s\", var1);\n\n`ifdef RUNTIME_ERR  \n    if ($value$plusargs (\"STRING=%0d\", var2))\n      $display (\"STRING with %%0d has a value %s\", var2);\n`endif\n  end\nendmodule",
+          "explanation": "একই testbench-কে বিভিন্ন command-line argument দিয়ে run করলে format specifier, missing `=`, empty value, ও doubled `+`-এর আচরণ দেখা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Behavior Across Different Run-Time Arguments",
+      "summary": "একই testbench ভিন্ন ভিন্ন argument দিয়ে চালালে output যেভাবে বদলায় তা নিচে দেওয়া হলো।",
+      "codeExamples": [
+        {
+          "title": "Run with +STRING=Joey",
+          "language": "bash",
+          "code": "# Simulation plusarg\n+STRING=Joey",
+          "output": "ncsim> run\nSTRING with FS has a value Joey\nSTRING without FS has a value Joey\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`\"Joey\"` quotes ছাড়াই পাস করা যায়; format specifier (`%s`) ও specifier ছাড়া `\"STRING=\"` উভয়ই মানটি extract করে।"
+        },
+        {
+          "title": "Run with +NUMBER=100",
+          "language": "bash",
+          "code": "# Simulation plusarg\n+NUMBER=100",
+          "output": "ncsim> run\nNUMBER with %0d has a value 100\nNUMBER with %0h has a value 256\nNUMBER with %s has a value 3223600\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "একই text `\"100\"`: `%0d` দিলে decimal `100`, `%0h` দিলে hex `0x100` (= `256`), আর `%s` দিলে raw ASCII bytes (`0x31`, `0x30`, `0x30` -> `0x313030` = `3223600`) `data`-তে pack হয়।"
+        },
+        {
+          "title": "Run with +STRING (no = or value)",
+          "language": "bash",
+          "code": "# Simulation plusarg\n+STRING",
+          "output": "ncsim> run\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`=` না থাকায় কোনো `$value$plusargs` call-ই argument-টিকে recognise করে না।"
+        },
+        {
+          "title": "Run with +STRING= (empty value)",
+          "language": "bash",
+          "code": "# Simulation plusarg\n+STRING=",
+          "output": "ncsim> run\nSTRING with FS has a value\nSTRING without FS has a value\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Argument match করে, তবে value হিসেবে একটি empty string পাওয়া যায়।"
+        },
+        {
+          "title": "Run with ++STRING=Joey (doubled +)",
+          "language": "bash",
+          "code": "# Simulation plusarg\n++STRING=Joey",
+          "output": "ncsim> run\nSTRING with + char has a value Joey\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Simulator কেবল প্রথম `+`-কে plusarg marker ধরে; তাই দ্বিতীয় `+` literal name-এর অংশ হয়ে যায় এবং `\"+STRING=%s\"` সেটি match করে।"
+        },
+        {
+          "title": "Run with +STRING=1234",
+          "language": "bash",
+          "code": "# Simulation plusarg\n+STRING=1234",
+          "output": "ncsim> run\nSTRING with FS has a value 1234\nSTRING without FS has a value 1234\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "সংখ্যা হলেও `%s` বা specifier ছাড়া string হিসেবে কোনো numeric conversion না হয়েই পড়া হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Mismatched Format Specifier (Run-Time Error)",
+      "summary": "Plusarg name match হলেও value যদি format specifier অনুযায়ী parse করা না যায়, তবে compile পাস হয়ে simulation চলার সময় run-time error আসে।",
+      "codeExamples": [
+        {
+          "title": "Compiled with +define+RUNTIME_ERR and run with +STRING=Joey",
+          "language": "bash",
+          "code": "# Compile & run arguments\n+define+RUNTIME_ERR +STRING=Joey",
+          "output": "ncsim> run\nSTRING with FS has a value Joey\nSTRING without FS has a value Joey\n    if ($value$plusargs (\"STRING=%0d\", var2))\n                      |\nncsim: *E,SYSFMT (./testbench.sv,27|22): $value$plusargs --  value found 'Joey' for plusarg 'STRING=' does not match specified format.\nSTRING with %0d has a value\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`\"Joey\"` decimal (`%0d`) হিসেবে parse করা সম্ভব নয়, তাই compilation সফল হলেও run time-এ `SYSFMT` error ধরা পড়ে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "$test$plusargs vs $value$plusargs",
+    "headers": ["Feature", "$test$plusargs", "$value$plusargs"],
+    "rows": [
+      ["উদ্দেশ্য", "Plusarg পাস হয়েছে কি না তা যাচাই করে", "Plusarg থেকে মান extract করে variable-এ রাখে"],
+      ["Arguments", "`(user_string)`", "`(user_string, variable)`"],
+      ["Matching", "Case-sensitive prefix match", "Case-sensitive prefix match + format specifier"],
+      ["Match না হলে", "`0` রিটার্ন করে", "`0` রিটার্ন করে, variable অপরিবর্তিত থাকে"]
+    ]
+  },
+  "commonMistakes": [
+    "**`$test$plusargs` exact match করে ভাবা**: `+STANDBY` পাস করলে `$test$plusargs(\"S\")` ও `\"STAND\"`-ও সত্য হয়; prefix collision এড়াতে সতর্ক নাম নির্বাচন করুন।",
+    "**Case sensitivity ভুলে যাওয়া**: `+STANDBY`-এর বিপরীতে `$test$plusargs(\"Standby\")` false দেয়।",
+    "**Format specifier ও data mismatch**: non-numeric string-এ `%0d` দিলে compile-time error না এসে কেবল run time-এ error আসে।",
+    "**`=`-এর আশপাশে space দেওয়া**: `+NUMBER = 100` কাজ করে না; `+NUMBER=100` এভাবে space ছাড়া লিখতে হবে।"
+  ],
+  "interviewNotes": [
+    "`+NUMBER=100` পাস করে `%0h` দিয়ে পড়লে decimal কত মান পাওয়া যায়? — `256` (কারণ `100` hex হিসেবে parse হয়: `0x100 = 256`)।",
+    "`+NUMBER=20` পাস করে `%0h` দিলে কত হবে? — `32` (`0x20`)।",
+    "`+NUMBER=100`-কে `%s` দিয়ে 32-bit `bit` variable-এ পড়লে কী ঘটে? — ASCII bytes (`0x313030`) সরাসরি pack হয়ে decimal `3223600` হয়।",
+    "`++STRING=Joey` কীভাবে parsed হয়? — প্রথম `+` শুধু marker; ফলে literal plusarg name হয় `+STRING`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your regression suite runs a single compiled SystemVerilog testbench across hundreds of configurations—selecting test names, verbose flags, numeric transaction counts, and hex base addresses from the command line without recompiling.",
+    "tasks": [
+      "Implement run-time flag detection and value extraction for string test names, decimal counts, hex addresses, and optional prefixed literal flags while handling missing arguments cleanly so default values remain untouched.",
+      "Demonstrate how choosing different format specifiers changes bit-level interpretation of the exact same numeric text (decimal vs hex vs raw packed string bytes).",
+      "Check edge cases such as prefix collisions, casing mismatches, omitted `=`, empty values, doubled `+` prefixes, and spaces around `=`.",
+      "Trigger and explain the difference between a silent non-match and a run-time format mismatch error when incompatible text is supplied for a numeric specifier."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Command Line Arguments",
+      "url": "https://chipverify.com/systemverilog/systemverilog-command-line-input",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

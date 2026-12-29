@@ -1,0 +1,161 @@
+{
+  "id": "systemverilog-package",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog Package",
+  "summary": "`package` হলো SystemVerilog-এর একটি আলাদা namespace যেখানে `typedef`, `parameter`, `function`, `task`, ও variable রেখে একাধিক module, interface বা program-এ পুনর্ব্যবহার করা যায়। এটি Verilog-এর local scope সীমাবদ্ধতা, non-synthesizable hierarchical reference এবং বারবার type ঘোষণা করার সমস্যা দূর করে।",
+  "difficulty": "intermediate",
+  "tags": ["package", "import", "namespace", "wildcard-import", "synthesis", "scope-resolution"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "Verilog-এর তিনটি বড় সীমাবদ্ধতা `package` সমাধান করে: **local scope** (reuse করতে বারবার declare করতে হতো), **hierarchical references** (verification-only, synthesizable নয়), এবং **user-defined types** (একই type প্রতিটি module-এ লিখতে হতো)।",
+    "`package`-এর scope top-level module-এর সমান; এটি কোনো module-এর ভেতরে embed করা যায় না এবং এতে বাইরের hierarchical reference থাকতে পারে না (নিজের ভেতরের বা import করা item ছাড়া)।",
+    "**Wildcard import (`import pkg::*;`)** কেবল সেই item-গুলোই টেনে আনে যেগুলো importing scope-এ সত্যিই ব্যবহৃত হয়েছে।",
+    "**Specific item import (`import pkg::item;`)** কেবল ওই একটি item আনে; `enum` type import করলেও তার **label-গুলো আলাদাভাবে import** করতে হয়।",
+    "**Search order**: local declaration → specific item import → wildcard-imported package → `$unit` scope। Local declaration সবসময় wildcard import-কে shadow করে।",
+    "Package import **transitive নয়**: `Z` যদি `Y` import করে এবং `Y` যদি `X` import করে, তবুও `Z` সরাসরি `X`-এর item দেখতে পাবে না।"
+  ],
+  "usage": "যেকোনো verification environment বা RTL design-এ enum, struct, parameter এবং utility function সব component/module-এ নিরাপদে শেয়ার করতে `package` হলো মানসম্মত উপায়। UVM নিজেই একটি package হিসেবে সরবরাহ করা হয়।",
+  "sections": [
+    {
+      "heading": "Package Syntax & Basic Example",
+      "summary": "`package` ও `endpackage`-এর ভেতরে reusable `typedef`, `struct`, `enum`, `parameter`, `function` এবং `task` রাখা হয়—ফলে global namespace অগোছালো হয় না।",
+      "codeExamples": [
+        {
+          "title": "Basic package syntax",
+          "language": "systemverilog",
+          "code": "package <package_name>;\n  // Typedef declarations\n  // Function/Task definitions\n  // ...\nendpackage",
+          "explanation": "প্রতিটি package আলাদা namespace হিসেবে কাজ করে; একে অন্য module-এর ভেতরে লেখা যায় না।"
+        },
+        {
+          "title": "Defining types and a function inside my_pkg",
+          "language": "systemverilog",
+          "code": "package my_pkg;\n\n    // Create typedef declarations that can be reused in multiple modules\n\ttypedef enum bit [1:0] { RED, YELLOW, GREEN, RSVD } e_signal;\n\n\ttypedef struct { bit [3:0]   signal_id;\n                     bit         active;\n                     bit [1:0]   timeout;\n                   } e_sig_param;\n\n    // Create function and task defintions that can be reused\n    // Note that it will be a 'static' method if the keyword 'automatic' is not used\n\tfunction void calc_parity ();\n      $display (\"Called from somewhere\");\n   \tendfunction\n  \nendpackage",
+          "explanation": "`e_signal`, `e_sig_param` এবং `calc_parity()` এখানে একবার ঘোষণা করা হয়েছে; `automatic` না দিলে package-এর function/task `static` হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Importing a Package: Wildcard vs Specific Items",
+      "summary": "`import` ও scope resolution operator `::` দিয়ে package-এর declaration current scope-এ আনা যায়।",
+      "codeExamples": [
+        {
+          "title": "Import syntax forms",
+          "language": "systemverilog",
+          "code": "import <package_name>::*; // Imports all items\nimport <package_name>::<item_name>; // Imports specific item",
+          "explanation": "প্রয়োজন অনুযায়ী পুরো package (wildcard) অথবা নির্দিষ্ট item import করা যায়।"
+        },
+        {
+          "title": "Wildcard import example",
+          "language": "systemverilog",
+          "code": "// Import the package defined above to use e_signal\nimport my_pkg::*;\n\nclass myClass;\n\te_signal \tm_signal;\nendclass\n\nmodule tb;\n\tmyClass cls;\n\n\tinitial begin\n\t\tcls          = new();\n\t\tcls.m_signal = GREEN;\n\t\t$display (\"m_signal = %s\", cls.m_signal.name());\n\t\tcalc_parity();\n\tend\nendmodule",
+          "output": "ncsim> run\nm_signal = GREEN\nCalled from somewhere\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`import my_pkg::*;` লেখায় `e_signal`, `GREEN` ও `calc_parity()` সবই সরাসরি ব্যবহার করা গেছে—যেগুলো ব্যবহার হয়নি সেগুলো import হয় না।"
+        },
+        {
+          "title": "Compile error when package is not imported",
+          "language": "systemverilog",
+          "code": "\te_signal \tm_signal;\n\t       |\nncvlog: *E,NOIPRT (testbench.sv,15|8): Unrecognized declaration 'e_signal' could be an unsupported keyword, a spelling mistake or missing instance port list '()' [SystemVerilog].\n\t\tcls.m_signal = GREEN;\n\t\t                 |\nncvlog: *E,UNDIDN (testbench.sv,23|19): 'GREEN': undeclared identifier [12.5(IEEE)].",
+          "explanation": "`import` বাদ দিলে compiler `e_signal` এবং `GREEN` কোনোটিই চিনতে পারে না।"
+        },
+        {
+          "title": "Importing specific items and individual enum labels",
+          "language": "systemverilog",
+          "code": "// Although e_signal is made visible, enumerated labels will not be made visible\nimport my_pkg::e_signal;\n\n// Import each enumerated label instead, if you are not importing using wildcard ::*\nimport my_pkg::RED;\nimport my_pkg::GREEN;\nimport my_pkg::YELLOW;\n// etc",
+          "explanation": "নির্দিষ্ট `import my_pkg::e_signal;` কেবল type-টিকে দৃশ্যমান করে; `RED`, `GREEN`, `YELLOW` প্রতিটি enum label-কে আলাদাভাবে import করতে হবে (অথবা `::*` ব্যবহার করতে হবে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Search Order: Why Local Always Wins",
+      "summary": "Module বা interface-এর local declaration সবসময় wildcard import-এর চেয়ে অগ্রাধিকার পায়। Specific item import-ও wildcard import-কে অতিক্রম করে।",
+      "codeExamples": [
+        {
+          "title": "Local enum label shadowing wildcard-imported label",
+          "language": "systemverilog",
+          "code": "package my_pkg;\n\ttypedef enum bit { READ, WRITE } e_rd_wr;\nendpackage\n\nimport my_pkg::*;\n\nmodule tb;\n  typedef enum bit { WRITE, READ } e_wr_rd;\n\n\tinitial begin\n        e_wr_rd  \topc1 = READ;\n        e_rd_wr  \topc2 = READ;\n      $display (\"READ1 = %0d READ2 = %0d \", opc1, opc2);\n\tend\nendmodule",
+          "output": "ncsim> run\nREAD1 = 1 READ2 = 1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`opc2`-এর type package-এর `e_rd_wr` হলেও ডানপাশের unqualified `READ` একটি আলাদা lookup। Local `e_wr_rd`-এর `READ` (মান `1`) package-এর `READ` (মান `0`)-কে shadow করে ফেলেছে।"
+        },
+        {
+          "title": "Forcing the package value with explicit scope operator",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n        e_wr_rd  \topc1 = READ;\n        e_rd_wr  \topc2 = my_pkg::READ;\n      $display (\"READ1 = %0d READ2 = %0d \", opc1, opc2);\n\tend\nendmodule",
+          "output": "ncsim> run\nREAD1 = 1 READ2 = 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`my_pkg::READ` ব্যবহার করায় shadowing এড়িয়ে সরাসরি package-এর `READ` (মান `0`) পাওয়া গেছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Nested Package References (Non-Transitive Imports)",
+      "summary": "একটি package অন্য package import করতে পারে, তবে সেই import transitive নয়—অর্থাৎ `Z` কেবল `Y`-এর নিজস্ব declaration দেখতে পায়, `Y` যা `X` থেকে import করেছে তা নয়।",
+      "codeExamples": [
+        {
+          "title": "Package chain X -> Y -> Z demonstrating non-transitivity",
+          "language": "systemverilog",
+          "code": "// Define a new package called X\npackage X;\n  byte    lb     = 8'h10;\n  int     word   = 32'hcafe_face;\n  string  name = \"X\";\n\n  function void display();\n    $display(\"pkg=%s lb=0x%0h word=0x%0h\", name, lb, word);\n  endfunction\nendpackage\n\n// Define a new package called Y, use variable value inside X within Y\npackage Y;\n  import X::*;\n\n  byte    lb   = 8'h10 + X::lb;\n  string  name = \"Y\";\n\n  function void display();\n    $display(\"pkg=%s lb=0x%0h word=0x%0h\", name, lb, word);\n  endfunction\nendpackage\n\n// Define a new package called Z, use variable value inside Y within Z\npackage Z;\n  import Y::*;  \n\n  byte    lb   = 8'h10 + Y::lb;\n  string  name = \"Z\";\n  \n  function void display();\n    // Note that 'word' exists in package X and not in Y, but X\n    // is not directly imported here in Z, so the statement below\n    // will result in a compilation error\n    //$display(\"pkg=%s lb=0x%0h word=0x%0h\", name, lb, word);  // ERROR !\n  \n    $display(\"pkg=%s lb=0x%0h\", name, lb);\n  endfunction\nendpackage\n\nmodule tb;\n  // import only Z package\n  import Z::*;\n  \n  initial begin\n    X::display();   // Direct reference X package\n    Y::display();   // Direct reference Y package\n    display();      // Taken from Z package because of import\n  end\nendmodule",
+          "output": "\tTop level design units:\n\t\tX\n\t\tY\n\t\tZ\n\t\ttb\nLoading snapshot worklib.tb:sv .................... Done\n...\nxcelium> run\npkg=X lb=0x10 word=0xcafeface\npkg=Y lb=0x20 word=0xcafeface\npkg=Z lb=0x30\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`Y` সরাসরি `X` import করায় `Y::display()` `word` দেখতে পায়। কিন্তু `Z` শুধু `Y` import করেছে বলে `X`-এর `word` দেখতে পায় না—সেটি পেতে `Z`-এ আলাদাভাবে `import X::*;` লিখতে হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Packages and Synthesis",
+      "summary": "Synthesis-এ package-এর কেবল **parameter / localparam / constant variable**, **`typedef`**, সম্পূর্ণ **`automatic` task/function** (static variable ছাড়া), এবং অন্য package-এর **`import`** সমর্থিত। সাধারণ variable কেবল simulation-এ কাজ করে।",
+      "codeExamples": [
+        {
+          "title": "Synthesizable ALU enum package",
+          "language": "systemverilog",
+          "code": "// Define the package for ALU instructions\npackage alu_pkg;\n\ntypedef enum logic [2:0] {\n    ADD = 3'b000,\n    SUB = 3'b001,\n    AND = 3'b010,\n    OR  = 3'b011,\n    XOR = 3'b100\n} alu_op_t;\n\nendpackage",
+          "explanation": "Explicit bit width-সহ `typedef enum logic [2:0]` synthesis-এ নিরাপদ এবং একাধিক RTL module-এ পুনর্ব্যবহারযোগ্য।"
+        },
+        {
+          "title": "Using alu_pkg via wildcard import",
+          "language": "systemverilog",
+          "code": "// Import everything inside the package containing ALU operations\nimport alu_pkg::*;\n\nmodule alu (\n    input logic [2:0]   opcode,  // ALU operation code\n    input logic [31:0]  a,       // First operand\n    input logic [31:0]  b,       // Second operand\n    output logic [31:0] result   // Result of the operation\n);\n\nalways_comb begin\n    // Enumerations defined in 'alu_pkg' can be directly used here\n    // because they have been imported\n    case (opcode)\n        ADD: result = a + b;   // Perform addition\n        SUB: result = a - b;   // Perform subtraction\n        AND: result = a & b;   // Perform bitwise AND\n        OR:  result = a | b;   // Perform bitwise OR\n        XOR: result = a ^ b;   // Perform bitwise XOR\n        default: result = 32'b0; // Default case (optional)\n    endcase\nend\nendmodule",
+          "explanation": "Wildcard import ব্যবহার করায় `ADD`, `SUB`, `AND`, `OR`, `XOR` সরাসরি `case` statement-এ ব্যবহৃত হয়েছে।"
+        },
+        {
+          "title": "Using alu_pkg directly with :: (no import)",
+          "language": "systemverilog",
+          "code": "// Note that package import is not done here\n\nmodule alu (\n    input logic [2:0]   opcode,  // ALU operation code\n    input logic [31:0]  a,       // First operand\n    input logic [31:0]  b,       // Second operand\n    output logic [31:0] result   // Result of the operation\n);\n\nalways_comb begin\n    // Enumerations defined in 'alu_pkg' is directly referenced using ::\n    case (opcode)\n        alu_pkg::ADD  : result = a + b;   // Perform addition\n        alu_pkg::SUB  : result = a - b;   // Perform subtraction\n        alu_pkg::AND  : result = a & b;   // Perform bitwise AND\n        alu_pkg::OR   : result = a | b;   // Perform bitwise OR\n        alu_pkg::XOR  : result = a ^ b;   // Perform bitwise XOR\n        default       : result = 32'b0;   // Default case (optional)\n    endcase\nend",
+          "explanation": "কোনো `import` ছাড়াই `alu_pkg::` দিয়ে সরাসরি reference করলে name collision-এর ঝুঁকি থাকে না। (Note: source snippet-এ শেষের `endmodule` বাদ পড়েছে; বাস্তব কোডে যোগ করতে হবে।)"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Non-Synthesizable Package Variables",
+        "content": "Package-এ ঘোষিত সাধারণ variable simulation-এ সব importing module-এর মধ্যে শেয়ার হয় (port ছাড়াই inter-module communication), কিন্তু এটি **synthesizable নয়**। Synthesizable function/task-এ অবশ্যই `automatic` দিতে হবে এবং static variable রাখা যাবে না।"
+      }
+    }
+  ],
+  "commonMistakes": [
+    "**Wildcard import-কে local declaration-এর চেয়ে শক্তিশালী ভাবা**: Local declaration সবসময় একই নামের wildcard-imported identifier-কে কোনো compile warning ছাড়াই চুপচাপ override করে ফেলে।",
+    "**Import-কে transitive মনে করা**: `import Z::*;` লিখলে `Z` যা `Y` থেকে import করেছে তা পাওয়া যায় না; প্রয়োজনীয় package সরাসরি import করতে হয়।",
+    "**শুধু enum type import করে label ব্যবহার করতে চাওয়া**: `import my_pkg::e_signal;` enum label-গুলো import করে না; প্রতিটি label আলাদাভাবে import করতে হয় অথবা `::*` ব্যবহার করতে হয়।",
+    "**Package-এর যেকোনো content synthesizable ধরে নেওয়া**: Plain variable simulation-only; synthesis-এ কেবল parameter, `typedef`, `automatic` task/function (static ছাড়া), এবং `import` সমর্থিত।"
+  ],
+  "interviewNotes": [
+    "`e_rd_wr opc2 = READ;` — এখানে `opc2`-এর type package থেকে এলেও local `e_wr_rd`-এর `READ` কেন assign হলো? — কারণ type lookup এবং RHS identifier lookup আলাদা; local `READ` wildcard-imported `READ`-কে shadow করে। সমাধান হলো `my_pkg::READ`।",
+    "Package-এর কোন construct-গুলো synthesizable? — `parameter`/`localparam`/constants, `typedef`, সম্পূর্ণ `automatic` task/function (static variable ছাড়া), ও অন্য package-এর `import`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a shared RTL/DV package architecture for a small ALU subsystem (`common_pkg`, `alu_types_pkg`, `alu_cfg_pkg`, and a top-level `alu_core` + `tb_alu`) that needs synthesizable opcode definitions, shared constants, utility parity functions, and simulation-only debug tracking without polluting the global namespace.",
+    "tasks": [
+      "Organize shared types (an explicit-width enum, a packed config struct, and a reusable utility function) into a synthesizable package, explicitly distinguishing constructs allowed in synthesis versus simulation-only package variables.",
+      "Consume the package in three ways across your modules: wildcard import (`::*`), explicit per-item import (making sure individual enum labels are imported properly), and direct `pkg::` qualification without any import.",
+      "Create a deliberate local enum shadowing conflict against a wildcard-imported enum label, verify which value wins by search order, and resolve it explicitly with `::`.",
+      "Build a nested package chain (`A -> B -> C -> D`) to demonstrate non-transitivity when a downstream package tries to access an upstream symbol directly without importing the originating package."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Package",
+      "url": "https://chipverify.com/systemverilog/systemverilog-package",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

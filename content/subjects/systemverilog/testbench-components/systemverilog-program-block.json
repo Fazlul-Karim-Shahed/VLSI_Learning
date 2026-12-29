@@ -1,0 +1,132 @@
+{
+  "id": "systemverilog-program-block",
+  "subjectId": "systemverilog",
+  "categoryId": "testbench-components",
+  "title": "SystemVerilog Program Block",
+  "summary": "`program` block হলো testbench কোডের জন্য একটি আলাদা container, যা simulation cycle-এর **reactive region**-এ চলে design-এর সাথে **race condition** এড়ায়। এর সব `initial` block শেষ হলে program block নিজেই exit করে, এবং সব program block শেষ হলে কোনো `$finish` ছাড়াই simulation শেষ হয়ে যায়।",
+  "difficulty": "basic",
+  "tags": ["program-block", "reactive-region", "race-condition", "exit", "final", "testbench", "forever"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "`program` block simulation cycle-এর **reactive region**-এ execute হয়—ফলে ওই time step-এর সব design statement আগে শেষ হওয়ায় testbench সবসময় updated মান দেখে।",
+    "এটি `module` বা `interface`-এর ভেতরে nest করা যায়, এবং একই module-এর একাধিক nested `program` block ওই module-এর local variable share করতে পারে।",
+    "একটি `program` block-এর সব `initial` block শেষ হলে সেটি implicitly `$exit` করে; সব `program` block exit করলে `$finish` ছাড়াই simulation বন্ধ হয়।",
+    "`program` block-এর ভেতরে `always` block, `module`, `interface`, অথবা আরেকটি `program` রাখা যায় না।",
+    "Continuous কাজের জন্য `always`-এর বদলে `initial` block-এর ভেতরে `forever` loop ব্যবহার করতে হয়—যা `disable` বা `break` দিয়ে থামানো যায়।",
+    "`$exit` শুধু ওই একটি `program` block বন্ধ করে, `$finish` পুরো simulation বন্ধ করে, আর `final` block zero time-এ simulation-এর একদম শেষে একবার চলে।"
+  ],
+  "usage": "Automated regression ও top-level testbench-এ DUT (যা `module`-এ থাকে) থেকে testbench flow, class objects ও top-level task calls আলাদা রাখতে `program` block ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Why Do We Need a Program Block?",
+      "summary": "`module` মূলত hardware design তৈরির জন্য, আর `program` block testbench execution ও scheduling আলাদা রাখতে তৈরি করা হয়েছে।",
+      "bullets": [
+        "Testbench execution-এর জন্য একটি পরিষ্কার entry point দেয়।",
+        "Testbench-এর data—যেমন tasks, class objects ও functions—রাখার আলাদা container তৈরি করে।",
+        "**Reactive region**-এ execute হওয়ায় design ও testbench-এর মধ্যে race condition এড়ায় এবং বিভিন্ন simulator-এ deterministic output নিশ্চিত করে।"
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Reactive Region",
+        "content": "Simulation time বাড়ার আগে reactive region হলো শেষ দিকের একটি phase—ততক্ষণে ওই time step-এর সব design statement শেষ হয়ে যায়, তাই testbench সম্পূর্ণ updated মান পড়তে পারে।"
+      }
+    },
+    {
+      "heading": "Syntax & Port / Interface Examples",
+      "summary": "`program ... endprogram` block port list বা `interface` ছাড়াই কিংবা এগুলোসহ declare করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Program block syntax",
+          "language": "systemverilog",
+          "code": "program [name] [port_list];\n\t...\nendprogram",
+          "explanation": "ঐচ্ছিক port list বা interface দিয়ে `program` block শুরু করে `endprogram` দিয়ে শেষ করতে হয়।"
+        },
+        {
+          "title": "Program blocks with ports, interface, and no ports",
+          "language": "systemverilog",
+          "code": "program test1 (input clk, reset);\n\tinitial ...\nendprogram\n\nprogram test2 (interface wb_if);\n\tinitial ...\nendprogram\n\nprogram test3;\n\tinitial ...\nendprogram",
+          "explanation": "`test1` সাধারণ ports, `test2` একটি `interface`, এবং `test3` কোনো port ছাড়াই declare করা হয়েছে; সবগুলোর ভেতরে `initial` block থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Nested Program Blocks Sharing Variables",
+      "summary": "একই enclosing `module`-এর ভেতরে একাধিক `program` block রাখলে তারা সবাই ওই module-এর local variable সরাসরি share করে।",
+      "codeExamples": [
+        {
+          "title": "Two nested program blocks sharing local variable mode",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit [3:0] mode;\n\n\tprogram p1;\n\t\t...\n\tendprogram\n\n\tprogram p2;\n\t\t...\n\tendprogram\nendmodule",
+          "explanation": "`mode` enclosing module `tb`-এ declare থাকায় `p1` ও `p2` একই variable-এ সরাসরি read/write করতে পারে—এটির আলাদা copy তৈরি হয় না।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`p1` যদি `mode`-এ কোনো মান লেখে, `p2` কি ঠিক সেই মানই পড়বে? — হ্যাঁ, কারণ `mode` module `tb`-এর single shared variable।"
+      }
+    },
+    {
+      "heading": "Implicit Completion & Why always Blocks Are Disallowed",
+      "summary": "একটি `program` block-এর সব `initial` block শেষ হলে সেটি স্বয়ংক্রিয়ভাবে exit করে, এবং সব `program` block শেষ হলে simulation নিজেই থেমে যায়।",
+      "bullets": [
+        "একাধিক `initial` block থাকলে সবচেয়ে শেষে শেষ হওয়া block-ই নির্ধারণ করে `program` কখন exit করবে (যেমন ৫০ns ও ৮০ns-এর দুটি block থাকলে simulation **৮০ns**-এ শেষ হয়)।",
+        "`always` block কখনো নিজে থেকে শেষ হয় না, তাই সেটি থাকলে `program` block-এর completion model কাজ করতে পারবে না—এ কারণেই `always` block, `module`, `interface` ও nested `program` নিষিদ্ধ।",
+        "Repeating কাজের জন্য `initial` block-এর ভেতরে `forever` loop ব্যবহার করলে `disable` বা `break` দিয়ে process থামানো যায়।"
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "forever vs always in Program Block",
+        "content": "`forever` loop একটি `initial` process-এর ভেতরে চলে, যা বাইরে থেকে `disable` করা যায় এবং block-টি completion-এ পৌঁছাতে পারে। কিন্তু `always` block থামানোর কোনো উপায় নেই—এটি পুরো simulation জুড়ে চলতে থাকে।"
+      }
+    },
+    {
+      "heading": "Ending Early: $exit, $finish, and final Block",
+      "summary": "Simulation বা নির্দিষ্ট একটি `program` block আগেভাগে শেষ করতে এবং শেষে summary প্রিন্ট করতে `$exit`, `$finish` ও `final` block ব্যবহৃত হয়।",
+      "bullets": [
+        "**`$exit`**: শুধু যে `program` block থেকে কল করা হয়েছে সেটিকে exit করে; অন্য `program` block সক্রিয় থাকলে simulation চলতে থাকে।",
+        "**`$finish`**: কোনো `program` block-এর অবস্থা না দেখেই পুরো simulation তৎক্ষণাৎ বন্ধ করে দেয়।",
+        "**`final` block**: `module` ও `program` উভয় স্থানেই থাকতে পারে; simulation-এর একদম শেষে একবার zero time-এ চলে (delays বা timing control নিষিদ্ধ)—error/warning summary প্রিন্ট করতে উপযোগী।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "$exit vs $finish vs final Block",
+    "headers": ["Construct", "Scope / Effect", "Timing Allowed?"],
+    "rows": [
+      ["`$exit`", "শুধু বর্তমান `program` block-টিকে exit করে", "Procedural call"],
+      ["`$finish`", "সব কিছু অগ্রাহ্য করে পুরো simulation বন্ধ করে", "Procedural call"],
+      ["`final` block", "Simulation শেষে একবার summary রান করে (`module` ও `program` উভয়ে allowed)", "না (zero time-এ চলে)"]
+    ]
+  },
+  "commonMistakes": [
+    "**`program` block-এর ভেতরে `always` block লেখা**: এটি compile হয় না, কারণ `always` কখনো নিজে থেকে terminate করে না। সমাধান: `initial` block-এর ভেতরে `forever` loop ব্যবহার করুন।",
+    "**সবসময় `$finish` লেখা বাধ্যতামূলক ভাবা**: সব `program` block-এর `initial` block শেষ হলে simulation নিজেই বন্ধ হয়ে যায়। তবে clarity বা early exit-এর জন্য `$finish` লেখা যেতে পারে।",
+    "**`program` block-এর ভেতরে `module` বা `interface` instantiate করা**: `program` শুধু testbench কোডের জন্য; DUT ও `interface` বাইরের `module`-এ রেখে port/handle দিয়ে `program`-এ pass করতে হয়।"
+  ],
+  "interviewNotes": [
+    "`program` block কেন race condition এড়ায়? — এটি simulation cycle-এর **reactive region**-এ চলে, যখন ওই time step-এর সব design activity আগেই শেষ হয়ে যায়।",
+    "`program` block-এ `always` কেন নিষিদ্ধ কিন্তু `initial` + `forever` allowed? — `always` কখনো শেষ হয় না বলে completion model ভেঙে দেয়; `initial`-এর ভেতর `forever` `disable`/`break` দিয়ে থামানো যায়।",
+    "একটি `program`-এ দুটি `initial` block (৫০ns ও ৮০ns) থাকলে `$finish` ছাড়া simulation কখন শেষ হবে? — **৮০ns**-এ, কারণ সব `initial` block শেষ না হওয়া পর্যন্ত `program` exit করে না।",
+    "`$exit` ও `$finish`-এর পার্থক্য কী? — `$exit` শুধু ওই `program` block বন্ধ করে, `$finish` পুরো simulation বন্ধ করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are structuring the top-level verification harness for a dual-mode SoC peripheral where two independent testbench executors share a configuration variable inside an enclosing wrapper module (`tb_top`) alongside the DUT and bus interface.",
+    "tasks": [
+      "Separate hardware design instances and interface declarations from the verification entry points so testbench stimulus executes free of design-testbench race conditions.",
+      "Allow both verification executors to share and update the common configuration state without duplicating it, and connect one executor via explicit ports and the other via an interface.",
+      "Include a continuous background activity inside the verification block without violating program-block restrictions, and ensure the test ends cleanly whether completing naturally across staggered initial threads or terminating a single executor early.",
+      "Add a zero-time end-of-simulation reporting mechanism to print final error and warning counts, and verify what happens when an `always` block or design module is mistakenly placed inside a program block."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Program Block",
+      "url": "https://chipverify.com/systemverilog/systemverilog-program-block",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

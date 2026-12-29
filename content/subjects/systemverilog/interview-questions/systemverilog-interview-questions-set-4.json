@@ -1,0 +1,163 @@
+{
+  "id": "systemverilog-interview-questions-set-4",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 4",
+  "summary": "SystemVerilog interview-এর চতুর্থ সেট (intermediate)। এখানে constraint override (inline ও inheritance), 100% functional coverage কিন্তু low code coverage debug করা, assertion-এর ধরন, associative array-এর index খোঁজা, constraint-এর ভেতর function call, pass-by-value vs pass-by-reference, `initial` vs `final`, default values, polymorphism, এবং `this` pointer কভার করা হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": ["interview", "inline constraint", "inheritance", "code coverage", "assertions", "associative array", "find_index", "pass-by-reference", "final block", "default values", "polymorphism", "this"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Existing constraint-কে **inline constraint (`randomize() with { ... }`)** অথবা derived class-এ একই নামের constraint block **redefine** করে override/refine করা যায় (তবে inline constraint hard constraint-কে contradict করতে পারবে না)।",
+    "Functional coverage 100% কিন্তু code coverage কম হলে তার মানে হলো design-এর এমন অংশ আছে যেগুলো এখনো কোনো test execute করেনি—coverage report বিশ্লেষণ করে নতুন/পরিবর্তিত test যোগ করতে হয়।",
+    "SystemVerilog-এ প্রধানত দুই ধরনের assertion আছে: **immediate** (একটি নির্দিষ্ট মুহূর্তে condition check) এবং **concurrent** (সময়ের ব্যবধানে/clock-এ sequence check)।",
+    "Default অবস্থায় সব 2-state variable `0`, 4-state variable `X`, এবং unconnected input port `Z` হয়।",
+    "`final` block simulation শেষ হওয়ার ঠিক আগে zero simulation time-এ চলে—report print ও cleanup-এর জন্য আদর্শ।"
+  ],
+  "usage": "Coverage closure debugging, OOP polymorphism, array manipulation এবং procedural semantics নিয়ে intermediate-level interview প্রস্তুতির জন্য এই সেটটি ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "Is it possible to override existing constraints?",
+      "summary": "হ্যাঁ। **Inline constraint** (`randomize() with { ... }`) অথবা **inheritance**-এর মাধ্যমে derived class-এ একই নামের constraint block redefine করে existing constraint override করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Inline constraint overriding/narrowing a base constraint",
+          "language": "systemverilog",
+          "code": "class ABC;\n\trand bit [3:0] data;\n\n\tconstraint c_data { data inside {[5:10]}; }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tABC abc = new;\n\n\t\t// Use inline constraint to override with new value\n\t\t// Note that this should not contradict the hard constraints in ABC\n\t\tabc.randomize() with { data == 8; };\n\tend\nendmodule",
+          "explanation": "`randomize() with { data == 8; }` base hard constraint `[5:10]`-এর সাথে compatible তাই সফল হয়। কিন্তু hard constraint-এর সাথে সাংঘর্ষিক (contradictory) মান দিলে randomization fail করবে।"
+        },
+        {
+          "title": "Redefining a constraint block in a derived class",
+          "language": "systemverilog",
+          "code": "class DEF extends ABC;\n\tconstraint c_data { data inside {[0:5]}; }\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tDEF def = new;\n\t\tdef.randomize();\t\t\n\tend\nendmodule",
+          "explanation": "Derived class `DEF`-এ একই নামের `c_data` redefine করায় base class `ABC`-এর `c_data` প্রতিস্থাপিত হয়ে `[0:5]` সীমা ব্যবহৃত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What will be your approach if functional coverage is 100% but code coverage is too low?",
+      "summary": "Functional coverage 100% কিন্তু code coverage খুব কম হওয়ার অর্থ design-এর অনেক অংশ এখনো কোনো test-এ execute হয়নি (হয়তো coverage plan-এ কিছু missing আছে বা অপ্রয়োজনীয়/dead code আছে)। ধাপে ধাপে এটি ঠিক করতে হয়:",
+      "bullets": [
+        "**Review the code and identify the uncovered areas**: code coverage tool বা manual review দিয়ে কোন line/branch/block hit হয়নি তা খুঁজে বের করুন।",
+        "**Add new test cases**: uncovered অংশের জন্য random, directed, বা assertion-based নতুন test যোগ করুন।",
+        "**Modify existing test cases**: বিদ্যমান test-এর parameter বা stimulus পরিবর্তন করে বাকি অংশ target করুন।",
+        "**Use code coverage metrics**: statement, branch ইত্যাদি specific metric-এর লক্ষ্য নির্ধারণ করে অগ্রগতি track করুন।",
+        "**Use techniques like coverage-driven verification and constrained-random testing**: নির্দিষ্ট অংশ target করে stimulus generate করুন যাতে সার্বিক coverage বাড়ে।"
+      ]
+    },
+    {
+      "heading": "What are the types of assertions?",
+      "summary": "Assertion দুই বা ততোধিক signal/variable-এর মধ্যকার প্রত্যাশিত সম্পর্ক প্রকাশ করে। এর প্রধান দুটি ধরন হলো:",
+      "bullets": [
+        "**Immediate assertion**: একটি নির্দিষ্ট সময়ে (procedural মুহূর্তে) কোনো condition সত্য কিনা তা পরীক্ষা করে।",
+        "**Concurrent assertion**: একটি নির্দিষ্ট সময়কাল বা একাধিক clock cycle জুড়ে কোনো condition/sequence সবসময় সত্য কিনা তা পরীক্ষা করে।"
+      ]
+    },
+    {
+      "heading": "How to find indices associated with associative array items?",
+      "summary": "SystemVerilog-এর array manipulation method `find_index` ব্যবহার করে associative array-এর সব key/index একটি queue-তে বের করে আনা যায়।",
+      "codeExamples": [
+        {
+          "title": "Finding all keys in a string-indexed associative array",
+          "language": "systemverilog",
+          "code": "module tb;\n  int   fruit_hash [string];\n  string \tidx_q [$];\n  \n  initial begin\n    fruit_hash[\"apple\"] = 5;\n    fruit_hash[\"pear\"]  = 3;\n    fruit_hash[\"mango\"] = 9;\n    \n    idx_q = fruit_hash.find_index with (1);\n    $display(\"idx_q= %p\", idx_q);\n  end\nendmodule",
+          "output": "idx_q= '{\"apple\", \"mango\", \"pear\"}",
+          "explanation": "`with (1)` শর্তটি প্রতিটি entry-র জন্য true হওয়ায় `find_index` associative array-এর সব string key একটি queue-তে (`idx_q`) ফিরিয়ে দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Give an example of a function call inside a constraint.",
+      "summary": "Constraint expression-এর ভেতরে এমন function call করা যায় যা একটি value return করে।",
+      "codeExamples": [
+        {
+          "title": "Calling a helper function inside a constraint block",
+          "language": "systemverilog",
+          "code": "function int rand_range(int a, b);\n    return (a + b) % 2;\nendfunction\n\nclass ABC;\n    rand bit my_val;\n   \n    constraint my_val_c {\n        my_val == rand_range(a, b);\n    }\nendclass",
+          "explanation": "`rand_range(a, b)` একটি integer মান return করে যা `my_val_c` constraint-এ ব্যবহৃত হচ্ছে (বাস্তব কোডে `a` ও `b` class বা visible scope-এ declared হতে হবে)।"
+        }
+      ]
+    },
+    {
+      "heading": "What are pass-by-value and pass-by-reference methods?",
+      "summary": "Function বা task-এ argument পাঠানোর দুটি উপায় হলো pass-by-value এবং pass-by-reference।",
+      "bullets": [
+        "**Pass-by-value**: argument-এর একটি copy পাঠানো হয়; function-এর ভেতর পরিবর্তন করলেও মূল variable বদলায় না।",
+        "**Pass-by-reference (`ref`)**: মূল variable-এর memory reference পাঠানো হয়; function-এর ভেতর পরিবর্তন করলে মূল variable-ও পরিবর্তিত হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Pass-by-value vs pass-by-reference signatures",
+          "language": "systemverilog",
+          "code": "function void abc(int a, b);      // pass-by-value\nfunction void abc(ref int a, b);  // pass-by-reference",
+          "explanation": "প্রথম signature-এ `a` ও `b` copy হিসেবে যায়, আর দ্বিতীয়টিতে `ref` keyword-এর কারণে উভয় argument memory reference হিসেবে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Difference between initial and final block",
+      "summary": "`initial` block simulation শুরুতে (**time 0**) execute হয় এবং variable initialize বা configuration setup-এর জন্য ব্যবহৃত হয় (মূল Verilog থেকেই আছে)। বিপরীতে SystemVerilog-এ যুক্ত হওয়া **`final` block** simulation শেষ হওয়ার ঠিক আগে **zero time** খরচ করে execute হয়—শেষ মুহূর্তের housekeeping ও report print করার জন্য এটি আদর্শ।"
+    },
+    {
+      "heading": "What are the default values of variables in SystemVerilog?",
+      "summary": "Initialize না করলে default মানগুলো হলো:",
+      "bullets": [
+        "**2-state variables**: `0`",
+        "**4-state variables**: `X`",
+        "**Unconnected input ports**: `Z`"
+      ]
+    },
+    {
+      "heading": "What is polymorphism and its advantages?",
+      "summary": "**Polymorphism** OOP-এর এমন একটি মূল ধারণা যেখানে ভিন্ন ভিন্ন class-এর object-কে একই base class-এর object হিসেবে ব্যবহার করা যায়।",
+      "bullets": [
+        "**Code reusability**: সাধারণ behavior ও method superclass-এ define করে বহু subclass-এ reuse করা যায়।",
+        "**Flexibility and extensibility**: context অনুযায়ী ভিন্ন object ভিন্ন behavior দেখায় এবং বিদ্যমান code না বদলেই নতুন subclass যোগ করা যায়।",
+        "**Code readability and maintainability**: redundant code কমে এবং class hierarchy-র সম্পর্ক পরিষ্কার থাকে।"
+      ]
+    },
+    {
+      "heading": "What is the purpose of this pointer in SystemVerilog?",
+      "summary": "`this` keyword বর্তমান class object-টিকে স্পষ্টভাবে (explicitly) reference করতে ব্যবহৃত হয়। সাধারণত class definition-এর ভেতরে একই নামের local argument/variable থেকে class property বা method আলাদা করে দেখাতে `this` ব্যবহৃত হয়।"
+    }
+  ],
+  "differences": {
+    "title": "Quick Comparison Highlights (Set 4)",
+    "headers": ["Comparison", "Option A", "Option B"],
+    "rows": [
+      ["Pass-by-value vs `ref`", "Sends a copy; caller variable unchanged", "Sends memory reference; caller variable updated"],
+      ["`initial` vs `final`", "Runs at time 0 (setup/stimulus)", "Runs right before simulation ends in 0 time (reports/cleanup)"],
+      ["Immediate vs Concurrent assertion", "Checks condition at a single instant", "Checks condition/sequence over time"],
+      ["Inline vs Inheritance override", "`randomize() with { ... }`; must not contradict hard constraints", "Derived class redefines same-named constraint block"]
+    ]
+  },
+  "commonMistakes": [
+    "**Inline constraint দিয়ে hard constraint ভাঙার চেষ্টা**: `randomize() with { ... }` base hard constraint-এর সাথে contradict করলে randomization fail করবে (conflict এড়াতে `soft` constraint বা inheritance override ব্যবহার করতে হয়)।",
+    "**`final` block-এর ভেতরে time-consuming delay (`#10`, `@(posedge clk)`) ব্যবহার**: `final` block অবশ্যই zero simulation time-এ শেষ হতে হবে।",
+    "**100% functional coverage দেখেই sign-off করে ফেলা**: code coverage কম থাকলে বড় অংশ unexercised থাকতে পারে—উভয় metric একসাথে বিশ্লেষণ করতে হয়।"
+  ],
+  "interviewNotes": [
+    "Unconnected input port-এর default value কী? — **`Z`** (2-state variable `0`, 4-state variable `X`)।",
+    "Associative array-এর সব key একসাথে বের করতে কোন method কাজে লাগে? — `find_index with (1)`।",
+    "Constructor বা method parameter-এর নাম আর class property-র নাম একই হলে কীভাবে আলাদা করবেন? — **`this.<property>`** ব্যবহার করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question: Adaptive Transaction Configurator & Coverage Audit",
+    "question": "You are maintaining a SystemVerilog verification suite whose functional coverage report shows full closure while code coverage reveals several unexercised RTL branches. You need to refactor the transaction hierarchy and helper utilities so directed corner-case overrides, temporal protocol checks, and end-of-simulation reporting work seamlessly without duplicating code.",
+    "tasks": [
+      "Extend a base transaction class to demonstrate polymorphic dispatch, disambiguate shadowed member names explicitly inside methods/constructors, and compare overriding a base constraint via inheritance versus inline randomization constraints (ensuring no hard-constraint conflict).",
+      "Add a constraint that invokes a value-returning helper function, and implement two helper methods demonstrating when arguments should be copied by value versus mutated in place via reference.",
+      "Query all keys stored inside a string-indexed associative array tracking scenario hits, and verify the default uninitialized values across 2-state variables, 4-state variables, and unconnected inputs.",
+      "Pair an instant procedural check with a multi-cycle temporal check, place test setup and zero-time final summary reporting in their proper procedural blocks, and lay out a concrete debug strategy for closing the gap between high functional coverage and low code coverage."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 4",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-4",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

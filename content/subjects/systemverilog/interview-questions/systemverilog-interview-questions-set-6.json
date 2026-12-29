@@ -1,0 +1,149 @@
+{
+  "id": "systemverilog-interview-questions-set-6",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 6",
+  "summary": "এই সেটে unique queue generation, memory-aligned constraint writing, base-to-derived dynamic casting, power-of-two randomization, `mailbox` vs `queue`, `rand` vs `randc`, `super`, `extern`, এবং DUT-testbench race condition এড়ানোর উপায় নিয়ে ১০টি গুরুত্বপূর্ণ SystemVerilog interview প্রশ্ন সংকলিত হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": ["interview-questions", "queue", "mailbox", "constraints", "rand", "randc", "super", "extern", "dynamic-cast", "clocking-block", "race-condition"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "`std::randomize()`-এর সাথে `!(num inside {array})` ব্যবহার করে সহজেই unique random মান queue-তে push করা যায়।",
+    "Aligned address বা memory block constraint করার সময় `addr % 4 == 0` (বা `addr[1:0] == 0`) এবং start ও end উভয় সীমাই চেক করতে হয়।",
+    "Base class handle দিয়ে derived class-এর নতুন member সরাসরি access করা যায় না; এজন্য derived handle-এ dynamic cast (`$cast`) প্রয়োজন।",
+    "`randc` পুরো allowable value set একবার শেষ না হওয়া পর্যন্ত কোনো মান repeat করে না, কিন্তু `rand` প্রতিবার স্বাধীনভাবে repeat হতে পারে।",
+    "DUT ও testbench-এর clock-edge race condition কমাতে **clocking blocks**, **program blocks**, এবং **non-blocking assignments** ব্যবহৃত হয়।"
+  ],
+  "usage": "Verification ও RTL interview-এ constraint writing, OOP handle casting, randomization constructs, এবং race-condition prevention সংক্রান্ত বাস্তবসম্মত coding ও conceptual প্রশ্নের দ্রুত revision-এর জন্য এই সেটটি ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Write a small function to push 10 unique values from 0 to 50 into a queue.",
+      "summary": "একটি `for` loop চালিয়ে প্রতিবার `std::randomize()` দিয়ে `0` থেকে `50`-এর মধ্যে এমন মান তৈরি করতে হবে যা আগে থেকে queue-তে নেই, তারপর `push_back()` দিয়ে তা queue-তে যোগ করতে হবে।",
+      "codeExamples": [
+        {
+          "title": "Function to push 10 unique random values into a queue",
+          "language": "systemverilog",
+          "code": "function void push_unique(ref bit [7:0] array[$]);\n\tfor (int i = 0; i < 10; i++) begin\n\t\tint num;\n\t\tstd::randomize(num) with { num inside {[0:50]};\n\t\t\t\t\t\t\t\t\t!(num inside {array}); \n\t\t\t\t\t\t\t\t};\n\t\tarray.push_back(num);\t\t\t\t\t\t\t\t\n\tend\nendfunction",
+          "explanation": "`array` টি `ref` argument হিসেবে নেওয়ায় মূল queue-টি সরাসরি আপডেট হয়। প্রতি iteration-এ `!(num inside {array})` নিশ্চিত করে যে নতুন মানটি আগের কোনো মানের সাথে মিলবে না, এবং `push_back(num)` মানটি queue-এর শেষে যুক্ত করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Write constraints to randomize a 16-byte aligned memory block outside a reserved region.",
+      "summary": "`0x0` থেকে `0x100` memory range-এ `0x20` থেকে `0xE0` reserved region বাদ দিয়ে 16-byte (`'h10`) সাইজের একটি 4-byte aligned block বেছে নিতে হবে, যাতে block-এর start ও end উভয়ই বৈধ অংশে থাকে এবং সীমা অতিক্রম না করে।",
+      "codeExamples": [
+        {
+          "title": "Memory block constraint avoiding reserved region",
+          "language": "systemverilog",
+          "code": "rand bit [31:0] \taddr;\nint \t\t\t\tsize = 'h10;\n\nconstraint c_addr \t{ \taddr inside {[0:'h100]};      \t// Ensure its within memory region\n\t\t\t\t\t\t!(addr inside {['h20:'hE0]}); \t// Ensure its not in reserved region\n\t\t\t\t\t\taddr % 4 == 0; \t\t\t\t\t// Ensure its 4-byte aligned\n\t\t\t\t\t\taddr + size inside {[0:'h20], ['hE0:'h100]}; \t// Ensure its either in lower or upper region\n\t\t\t\t\t\t!(addr + size inside {'h20, 'h100}); \t\t// Ensure last addr does not hit limit\n\t\t\t\t\t}",
+          "explanation": "প্রথম দুটি লাইন `addr`-কে বৈধ non-reserved region-এ রাখে এবং `addr % 4 == 0` 4-byte alignment নিশ্চিত করে। শেষ দুটি শর্ত নিশ্চিত করে যে `addr + size` পুরো block-সহ lower (`0:'h20`) বা upper (`'hE0:'h100`) region-এর ভেতরেই থাকে এবং boundary (`'h20`, `'h100`) স্পর্শ করে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Write constraints to randomize a 4-byte aligned address in range 0x2000 to 0x4000.",
+      "summary": "Byte-addressable memory range `0x2000` থেকে `0x4000`-এর মধ্যে 4-byte boundary-aligned address পেতে `inside` range এবং modulo-4 (অথবা নিচের দুই bit শূন্য) constraint ব্যবহার করা হয়।",
+      "codeExamples": [
+        {
+          "title": "4-byte aligned address constraint",
+          "language": "systemverilog",
+          "code": "\trand bit [31:0] \t\taddr;\n\tconstraint c_addr \t{ \taddr inside {[32'h2000:32'h4000]};\n\t\t\t\t\t\t\taddr % 4 == 0;\n\t\t\t\t\t\t//  addr[1:0] == 0;  \tAlso okay\n\t\t\t\t\t\t}",
+          "explanation": "`inside {[32'h2000:32'h4000]}` দিয়ে ঠিকানার সীমা নির্ধারণ করা হয়েছে এবং `addr % 4 == 0` দিয়ে 4-byte alignment নিশ্চিত করা হয়েছে। এর বিকল্প হিসেবে `addr[1:0] == 0` লিখলেও একই কাজ হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What happens if a base class handle accesses new members of an extended class?",
+      "summary": "ধরা যাক `ABC` base class-কে extend করে `DEF` তৈরি করা হয়েছে এবং এতে নতুন variable ও function যোগ করা হয়েছে। Legacy testbench-এ তৈরি `ABC` type-এর handle দিয়ে সরাসরি `DEF`-এর নতুন member access করতে চাইলে **compilation error** হবে, কারণ base class-এ সেগুলো নেই।",
+      "callout": {
+        "type": "interview",
+        "title": "Solution",
+        "content": "`DEF` type-এর একটি local variable declare করে প্রয়োজনে **dynamic cast** (`$cast`) করতে হবে; সফল হলে ওই `DEF` handle দিয়ে নতুন variable ও function access করা যাবে।"
+      }
+    },
+    {
+      "heading": "Randomly generate 8, 16, 32, 64 with equal probability using SystemVerilog constructs.",
+      "summary": "8, 16, 32 ও 64 হলো যথাক্রমে 2-এর power (`1 << 3` থেকে `1 << 6`)। তাই `$urandom_range(3, 6)` দিয়ে `1`-কে left shift করলে চারটি মানই সমান probability-তে তৈরি হয়।",
+      "codeExamples": [
+        {
+          "title": "Equal-probability power-of-two generation",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tbit [31:0] result;\n\t\t\n\t\tresult = 1 << $urandom_range(3, 6);\n\tend\nendmodule",
+          "explanation": "`$urandom_range(3, 6)` সমান সম্ভাবনায় 3, 4, 5 অথবা 6 রিটার্ন করে। `1`-কে ওই সংখ্যক bit left shift করলে `result` যথাক্রমে 8, 16, 32 বা 64 হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What is the difference between mailbox and queue?",
+      "summary": "`queue` হলো একই type-এর element রাখার variable-size ordered collection, আর `mailbox` হলো testbench component-গুলোর মধ্যে data message আদান-প্রদানের communication mechanism।",
+      "bullets": [
+        "**Queue**: একই data type-এর ordered element সংরক্ষণ করে এবং প্রয়োজন অনুযায়ী আকার বাড়ে-কমে।",
+        "**Mailbox**: নির্দিষ্ট data type hold করার জন্য parameterized করা যায় এবং bounded বা unbounded হতে পারে।",
+        "**Blocking behavior**: `mailbox`-এর `get()` ও `put()` task thread-কে suspend করতে পারে, ফলে item available না হওয়া পর্যন্ত component অপেক্ষা করতে পারে।"
+      ]
+    },
+    {
+      "heading": "What is the difference between rand and randc?",
+      "summary": "Class-এর ভেতরে variable randomize করতে `rand` ও `randc` উভয়ই ব্যবহৃত হয়, তবে এদের value repetition behaviour আলাদা।",
+      "bullets": [
+        "**`rand`**: সব সম্ভাব্য মান শেষ হওয়ার আগেই একই মান বারবার আসতে পারে। যেমন 2-bit `rand` variable থেকে `1, 3, 3, 2, 1, 3, 0` আসতে পারে।",
+        "**`randc`**: পুরো allowable value set একবার শেষ না হওয়া পর্যন্ত কোনো মান repeat করে না। যেমন 2-bit `randc` variable থেকে `[1, 3, 2, 0], [0, 3, 1, 2], 1 ...` (square bracket প্রতিটি cycle/set বোঝায়) পাওয়া যায়।"
+      ]
+    },
+    {
+      "heading": "How can we reference variables and methods defined in the parent class from a child class?",
+      "summary": "Child class থেকে parent class-এর variable ও method access করতে **`super`** keyword ব্যবহার করা হয়। এটি OOP-এর একটি মৌলিক construct এবং overridden method বা shadowed property থেকে parent-এর সংস্করণ কল করতে কাজে লাগে।"
+    },
+    {
+      "heading": "Where is extern keyword used?",
+      "summary": "`extern` keyword ব্যবহৃত হয় class definition-এর বাইরে method এবং constraint define করার জন্য। এতে class body-র ভেতরে শুধু function বা constraint-এর declaration থাকে এবং মূল বিস্তারিত implementation পরে class-এর বাইরে লেখা হয়।"
+    },
+    {
+      "heading": "Give one way to avoid race conditions between DUT and testbench in a verification environment.",
+      "summary": "Clock edge-এ DUT ও testbench আলাদা মান sample করায় race condition সবচেয়ে বেশি হয়। SystemVerilog **Clocking Blocks** ব্যবহার করে ছোট skew-সহ signal sample ও drive করলে এই সমস্যা এড়ানো যায় এবং পরে খুব কম কোড বদলেই skew adjust করা যায়।",
+      "bullets": [
+        "**Clocking blocks**: নির্দিষ্ট skew-সহ সঠিক সময়ে DUT থেকে sample ও DUT-তে drive করার সুবিধা দেয়।",
+        "**Program blocks ও non-blocking assignments**: এই দুটি পদ্ধতিও DUT ও testbench-এর মধ্যে race condition এড়াতে সাহায্য করে।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Queue vs Mailbox & rand vs randc",
+    "headers": ["Feature", "Option A", "Option B"],
+    "rows": [
+      ["Data structure vs IPC", "`queue`: variable-size ordered collection of same-type elements", "`mailbox`: IPC mechanism for passing messages between testbench components"],
+      ["Thread synchronization", "`queue`: no built-in blocking `get()`/`put()` wait mechanism", "`mailbox`: bounded/unbounded; `get()` and `put()` tasks can suspend threads"],
+      ["Randomization repetition", "`rand`: values may repeat before full set is covered", "`randc`: repeats only after all allowable values are cycled once"]
+    ]
+  },
+  "commonMistakes": [
+    "Memory block constraint করার সময় শুধু starting address চেক করে `addr + size` চেক না করা, ফলে block-টি reserved region বা memory boundary-তে ঢুকে পড়ে।",
+    "Base class handle দিয়ে সরাসরি extended class-এর নতুন field বা method access করার চেষ্টা করা—এতে compile error হয়; আগে derived handle-এ `$cast` করতে হয়।",
+    "`rand` ও `randc` গুলিয়ে ফেলা—`rand`-এ পরপর একই মান আসা স্বাভাবিক, `randc`-তে পুরো set শেষ না হওয়া পর্যন্ত repeat হয় না।"
+  ],
+  "interviewNotes": [
+    "`addr % 4 == 0` এবং `addr[1:0] == 0` উভয়ই 4-byte alignment constraint প্রকাশ করে।",
+    "`1 << $urandom_range(3, 6)` সমান সম্ভাবনায় 8, 16, 32 এবং 64 তৈরি করে।",
+    "Clocking block skew ছাড়াও `program` block ও non-blocking assignment (`<=`) race condition প্রতিরোধে ব্যবহৃত হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a constrained-random DMA memory controller verification environment. Transactions must target aligned non-reserved memory regions, legacy base-class handles need to interoperate with extended DMA descriptors, and the driver/monitor must communicate safely with the DUT without clock-edge races. Design the key verification components and constraints to satisfy the requirements below.",
+    "tasks": [
+      "Write a reusable function that populates a transaction queue with unique random request IDs drawn from a bounded range.",
+      "Model a memory-block randomization constraint that keeps the entire transfer inside valid memory, avoids a protected reserved window, enforces alignment on the start address, and prevents the block end from crossing region boundaries.",
+      "Add an equal-probability burst-size generator producing power-of-two transfer sizes using SystemVerilog randomization/system functions without weighted distributions.",
+      "Show how a legacy base transaction handle can safely access new fields/methods on a derived descriptor class, and use `super` and `extern` cleanly to organize the class hierarchy.",
+      "Connect the stimulus path using the appropriate interprocess communication channel versus storage collection, choose `rand` vs `randc` appropriately for IDs versus addresses, and specify how your testbench interface prevents clock-edge race conditions with the DUT."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 6",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-6",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "id": "systemverilog-file-io",
+  "subjectId": "systemverilog",
+  "categoryId": "testbench-components",
+  "title": "SystemVerilog File Operations",
+  "summary": "SystemVerilog testbench থেকে সরাসরি disk-এর file read ও write করা যায় `$fopen`, `$fclose`, `$fdisplay`, `$fwrite`, `$fgets`, `$fscanf`, এবং `$feof` দিয়ে। Single-file descriptor-এর MSB সবসময় `1` থাকে, আর mode ছাড়া `$fopen` কল করলে **multichannel descriptor (`mcd`)** পাওয়া যায় যা bitwise OR করে একসাথে একাধিক file-এ লেখা যায়।",
+  "difficulty": "intermediate",
+  "tags": ["file-io", "fopen", "fclose", "fdisplay", "fgets", "fscanf", "feof", "mcd"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "`$fopen(filename, mode)` একটি 32-bit **file descriptor** রিটার্ন করে—open ব্যর্থ হলে ঠিক `0` দেয়, তাই `if (fd)` দিয়ে চেক করতে হয়।",
+    "সফল single-file descriptor বড় negative দেখাতে পারে (যেমন `-2147483645` = `0x80000003`), কারণ এর **MSB (`bit 31`) সবসময় `1`** থাকে।",
+    "Simulation শেষ হওয়ার আগে অবশ্যই `$fclose(fd)` কল করতে হবে, নাহলে data পুরোপুরি disk-এ নাও লেখা হতে পারে।",
+    "`$fgets()` line-এর শেষের newline character রেখে দেয়, আর `while (!$feof(fd))` শেষে একটি অতিরিক্ত খালি iteration তৈরি করে।",
+    "Mode ছাড়া `$fopen(filename)` কল করলে **multichannel descriptor (`mcd`)** রিটার্ন করে (MSB `0`, LSB `1` = stdout)—একাধিক `mcd` bitwise OR (`|`) করে এক `$fdisplay`-তে একাধিক file-এ লেখা যায়।"
+  ],
+  "usage": "Automated regression-এ result ও debug log file-এ save করতে এবং hardcode না করে বাইরে থেকে stimulus, expected data বা memory image load করতে File I/O ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Opening and Closing a File ($fopen / $fclose)",
+      "summary": "`$fopen()` দিয়ে file খুলে একটি integer handle পাওয়া যায়, যা দিয়ে পরের সব read/write করা হয় এবং শেষে `$fclose()` দিয়ে বন্ধ করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Opening a file in read vs write mode and closing it",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n  \t// 1. Declare an integer variable to hold the file descriptor\n  \tint fd;\n\n  \t// 2. Open a file called \"note.txt\" in the current folder with a \"read\" permission\n  \t// If the file does not exist, then fd will be zero\n    fd = $fopen (\"./note.txt\", \"r\");\n    if (fd)  $display(\"File was opened successfully : %0d\", fd);\n    else     $display(\"File was NOT opened successfully : %0d\", fd);\n  \n    // 2. Open a file called \"note.txt\" in the current folder with a \"write\" permission\n    //    \"fd\" now points to the same file, but in write mode\n    fd = $fopen (\"./note.txt\", \"w\");\n    if (fd)  $display(\"File was opened successfully : %0d\", fd);\n    else     $display(\"File was NOT opened successfully : %0d\", fd);\n  \n    // 3. Close the file descriptor\n    $fclose(fd);\n  end\nendmodule",
+          "output": "ncsim> run\nOpen failed on file \"./note.txt\". No such file or directory\nFile was NOT opened successfully : 0\nFile was opened successfully : -2147483645\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`note.txt` না থাকায় read mode-এ `fd = 0` হয়েছে। পরে write mode-এ file তৈরি হয়ে সফল descriptor `-2147483645` (`0x80000003`) পাওয়া গেছে—top bit `1` থাকাই signed integer হিসেবে negative দেখায়, আসল count হলো `3`।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "File না থাকলে `fd = $fopen(\"missing.txt\", \"r\")` কী রিটার্ন করে এবং `if (fd)` কী হয়? — `fd` হয় `0`, এবং `if (fd)` false হয়।"
+      }
+    },
+    {
+      "heading": "File Access Modes",
+      "summary": "Default mode হলো `\"w\"`। বিভিন্ন access mode নিচে দেওয়া হলো।",
+      "table": {
+        "headers": ["Argument", "Description"],
+        "rows": [
+          ["`\"r\"`", "Open for reading"],
+          ["`\"w\"`", "Create for writing, overwrite if it exists"],
+          ["`\"a\"`", "Create if the file does not exist, else append; open for writing at end of file"],
+          ["`\"r+\"`", "Open for update (reading and writing)"],
+          ["`\"w+\"`", "Truncate or create for update"],
+          ["`\"a+\"`", "Append, open or create for update at EOF"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Opening the same file in w, r, and a modes simultaneously",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n  \tint fd_w, fd_r, fd_a, fd_wp, fd_rp, fd_ap;\n  \n    fd_w = $fopen (\"./todo.txt\", \"w\"); \t// Open a new file in write mode and store file descriptor in fd_w\n    fd_r = $fopen (\"./todo.txt\", \"r\"); \t// Open in read mode\n    fd_a = $fopen (\"./todo.txt\", \"a\"); \t// Open in append mode\n  \n  \n    if (fd_w)     $display(\"File was opened successfully : %0d\", fd_w);\n    else      \t  $display(\"File was NOT opened successfully : %0d\", fd_w);\n  \n    if (fd_r)     $display(\"File was opened successfully : %0d\", fd_r);\n    else      \t  $display(\"File was NOT opened successfully : %0d\", fd_r);\n  \n    if (fd_a)     $display(\"File was opened successfully : %0d\", fd_a);\n    else      \t  $display(\"File was NOT opened successfully : %0d\", fd_a);\n  \n    // Close the file descriptor\n    $fclose(fd_w);\n    $fclose(fd_r);\n    $fclose(fd_a);\n  end\nendmodule",
+          "output": "ncsim> run\nncsim: *W,VFOPTW: File ./todo.txt being opened by Initial stmt (file: ./testbench.sv, line: 2 in worklib.tb [module]) has been opened earlier.\nFile was opened successfully : -2147483645\nFile was opened successfully : -2147483644\nFile was opened successfully : -2147483643\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রতিটি call আলাদা permission-সহ নতুন descriptor (`-2147483645`, `-2147483644`, `-2147483643`) দেয়; আগের handle বন্ধ না করেই একই file আবার খোলায় simulator একটি warning (`VFOPTW`) দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Reading and Writing Lines ($fdisplay / $fwrite / $fgets)",
+      "summary": "`$fdisplay()` ও `$fwrite()`-এর প্রথম argument হিসেবে file descriptor দিয়ে write করা হয়, আর `$fgets()` দিয়ে একবারে এক line করে read করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Writing 5 lines and reading 2 lines back",
+          "language": "systemverilog",
+          "code": "module tb;\n  int \t fd; \t\t\t// Variable for file descriptor handle\n  string line; \t\t\t// String value read from the file\n  \n  initial begin\n  \n    // 1. Lets first open a new file and write some contents into it\n    fd = $fopen (\"trial\", \"w\");\n  \n    // Write each index in the for loop to the file using $fdisplay\n    // File handle should be the first argument\n    for (int i = 0; i < 5; i++) begin\n      $fdisplay (fd, \"Iteration = %0d\", i);\n    end\n  \n    // Close this file handle\n    $fclose(fd);\n  \n  \n    // 2. Let us now read back the data we wrote in the previous step\n    fd = $fopen (\"trial\", \"r\");\n  \n    // Use $fgets to read a single line into variable \"line\"\n    $fgets(line, fd);\n    $display (\"Line read : %s\", line);\n  \n    // Get the next line and display\n    $fgets(line, fd);\n    $display (\"Line read : %s\", line);\n  \n    // Close this file handle\n    $fclose(fd);\n  end\nendmodule",
+          "output": "ncsim> run\nLine read : Iteration = 0\n\nLine read : Iteration = 1\n\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রতিটি line-এর পর ফাঁকা line এসেছে কারণ `$fgets()` trailing newline-টি string-এ রেখে দেয় এবং `$display()` নিজে আরও একটি newline যোগ করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Reading Until End of File ($feof Gotcha & Fix)",
+      "summary": "`$feof(fd)` কেবল তখনই true হয় যখন একটি read ব্যর্থ হয়ে EOF পায়—তাই `while (!$feof(fd))` শেষে একটি অতিরিক্ত empty line প্রিন্ট করে।",
+      "codeExamples": [
+        {
+          "title": "Reading with while (!$feof(fd)) produces a trailing empty line",
+          "language": "systemverilog",
+          "code": "module tb;\n  int \t fd; \t\t\t// Variable for file descriptor handle\n  string line; \t\t\t// String value read from the file\n  \n  initial begin\n    // 1. Lets first open a new file and write some contents into it\n    fd = $fopen (\"trial\", \"w\");\n    for (int i = 0; i < 5; i++) begin\n      $fdisplay (fd, \"Iteration = %0d\", i);\n    end\n    $fclose(fd);\n  \n  \n    // 2. Let us now read back the data we wrote in the previous step\n    fd = $fopen (\"trial\", \"r\");\n  \n    while (!$feof(fd)) begin\n      $fgets(line, fd);\n      $display (\"Line: %s\", line);\n    end\n  \n    // Close this file handle\n    $fclose(fd);\n  end\nendmodule",
+          "output": "ncsim> run\nLine: Iteration = 0\n\nLine: Iteration = 1\n\nLine: Iteration = 2\n\nLine: Iteration = 3\n\nLine: Iteration = 4\n\nLine:\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "৫ম line পড়ার পরও `$feof(fd)` false থাকে (কারণ EOF-এর read তখনো হয়নি); ফলে loop আরেকবার চলে empty read-এ `Line:` প্রিন্ট করে।"
+        },
+        {
+          "title": "Fix: Loop directly on $fgets return value",
+          "language": "systemverilog",
+          "code": "fd = $fopen (\"trial\", \"r\");\n\nwhile ($fgets(line, fd)) begin\n  $display (\"Line: %s\", line);\nend\n\n$fclose(fd);",
+          "explanation": "`$fgets()` read করা character সংখ্যা রিটার্ন করে এবং EOF হলে `0` দেয়; তাই সরাসরি এর return value চেক করলে trailing empty iteration হয় না।"
+        }
+      ]
+    },
+    {
+      "heading": "Parsing Values with $fscanf",
+      "summary": "`$fscanf()` line scan করে নির্দিষ্ট মান extract করে এবং কতটি item match করেছে তা রিটার্ন করে—ফলে `$feof`-এর extra iteration এড়ানো যায়।",
+      "codeExamples": [
+        {
+          "title": "Scanning formatted lines using $fscanf",
+          "language": "systemverilog",
+          "code": "module tb;\n  int \t fd; \t\t\t// Variable for file descriptor handle\n  int \t idx;\n  string str;\n  \n  initial begin\n    // 1. Lets first open a new file and write some contents into it\n    fd = $fopen (\"trial\", \"w\");\n    for (int i = 0; i < 5; i++)\n      $fdisplay (fd, \"Iteration = %0d\", i);\n    $fclose(fd);\n  \n  \n    // 2. Let us now read back the data we wrote in the previous step\n    fd = $fopen (\"trial\", \"r\");\n  \n    // fscanf returns the number of matches\n    while ($fscanf (fd, \"%s = %0d\", str, idx) == 2) begin\n      $display (\"Line: %s = %0d\", str, idx);\n    end\n  \n    // Close this file handle\n    $fclose(fd);\n  end\nendmodule",
+          "output": "ncsim> run\nLine: Iteration = 0\nLine: Iteration = 1\nLine: Iteration = 2\nLine: Iteration = 3\nLine: Iteration = 4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "২টি item match হলে তবেই loop body চলে; EOF-এ `$fscanf` `2`-এর কম রিটার্ন করায় loop সাথে সাথে থেমে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Multichannel File Descriptors (mcd)",
+      "summary": "Mode argument ছাড়া `$fopen(filename)` কল করলে file write mode-এ খুলে একটি 32-bit **multichannel descriptor (`mcd`)** দেয়। এতে এক-একটি file-এর জন্য এক-একটি আলাদা bit set থাকে (LSB = stdout, MSB = `0`)।",
+      "codeExamples": [
+        {
+          "title": "Writing simultaneously to multiple files using bitwise OR of mcds",
+          "language": "systemverilog",
+          "code": "module tb;\n  integer mcd1, mcd2, both;\n\n  initial begin\n    // No mode argument: each call returns a multichannel descriptor\n    mcd1 = $fopen (\"file1.txt\");\n    mcd2 = $fopen (\"file2.txt\");\n\n    // Combine both descriptors into one - a single $fdisplay call\n    // now writes the same line to both files at once\n    both = mcd1 | mcd2;\n    $fdisplay (both, \"This goes to both files\");\n\n    $fclose(mcd1);\n    $fclose(mcd2);\n  end\nendmodule",
+          "explanation": "`mcd1 | mcd2` করার ফলে একটি `$fdisplay` কল দুটো file-এই একসাথে লেখে। এর সাথে `| 1` যোগ করলে (`both | 1`) একসাথে stdout-এও প্রিন্ট হবে। সাধারণ file descriptor (mode-সহ খোলা) OR করে ব্যবহার করা যায় না।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "fd vs mcd",
+        "content": "Mode (`\"w\"`, `\"a\"` ইত্যাদি) দিয়ে পাওয়া ordinary descriptor-এর MSB `1` এবং নিচের bits-এ count থাকে—এগুলো bitwise OR করলে কোনো valid file-কেই নির্দেশ করে না।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Single-File Descriptor (fd) vs Multichannel Descriptor (mcd)",
+    "headers": ["Feature", "Single-File Descriptor (`fd`)", "Multichannel Descriptor (`mcd`)"],
+    "rows": [
+      ["`$fopen` call", "`$fopen(\"f.txt\", \"w\")` (mode সহ)", "`$fopen(\"f.txt\")` (mode ছাড়া)"],
+      ["MSB (`bit 31`)", "সবসময় `1` (signed-এ negative দেখায়)", "সবসময় `0`"],
+      ["LSB (`bit 0`)", "Count-এর অংশ", "সবসময় standard output (stdout)"],
+      ["Bitwise OR (`|`)", "সম্ভব নয় (invalid handle হয়)", "সম্ভব (এক call-এ বহু file + stdout-এ লেখা যায়)"]
+    ]
+  },
+  "commonMistakes": [
+    "**`$fclose()` কল করতে ভুলে যাওয়া**: simulation শেষে file flush না হয়ে অসম্পূর্ণ থেকে যেতে পারে।",
+    "**`while (!$feof(fd))` সরাসরি ব্যবহার করা**: শেষে একটি বাড়তি empty iteration হয়; এর বদলে `while ($fgets(line, fd))` বা `while ($fscanf(...) == N)` ব্যবহার করুন।",
+    "**`$fopen()` ছোট positive integer দেবে ভাবা**: `fd` negative দেখালেও valid হতে পারে (MSB `1` থাকার কারণে); সবসময় `if (fd)` দিয়ে চেক করুন।",
+    "**Ordinary `fd` bitwise OR করা**: কেবল mode ছাড়া পাওয়া `mcd` OR করে একাধিক file-এ লেখা যায়।"
+  ],
+  "interviewNotes": [
+    "File না থাকলে `fd = $fopen(\"x.txt\", \"r\")` কী দেয়? — `0`।",
+    "`$fopen` সফল হলে `-2147483645`-এর মতো negative মান কেন আসে? — `mcd` থেকে আলাদা করতে single-file descriptor-এর MSB (`bit 31`) সবসময় `1` থাকে।",
+    "`while (!$feof(fd))` কেন এক extra line পড়ে? — `$feof` কেবল আগের read-এর ফলাফল দেখায়, পরের read-এর look-ahead নয়।",
+    "এক `$fdisplay`-তে দুটি file এবং console-এ লিখতে কী করবেন? — mode ছাড়া `$fopen` করে `mcd1 | mcd2 | 1` ব্যবহার করুন।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a regression log-and-stimulus utility for a verification testbench that must load formatted stimulus vectors from disk, save run logs simultaneously to multiple destinations (summary file, detailed log, and console), and handle missing input files gracefully.",
+    "tasks": [
+      "Open an input vector file in the appropriate read mode, guard against missing-file failures using descriptor truthiness (not numeric sign assumptions), and close every opened handle before simulation finishes.",
+      "Read lines back using both raw line-based reads and structured field parsing, eliminating both the trailing empty EOF iteration and accidental double-spaced newline output.",
+      "Set up simultaneous multi-destination logging to at least two files plus standard output in a single write call, and explain why ordinary mode-opened descriptors cannot be combined that way.",
+      "Exercise update/append access modes (`w`, `a`, `r+`, `w+`, `a+`) and document the warning produced when reopening an already-open file without closing it first."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog file operations",
+      "url": "https://chipverify.com/systemverilog/systemverilog-file-io",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

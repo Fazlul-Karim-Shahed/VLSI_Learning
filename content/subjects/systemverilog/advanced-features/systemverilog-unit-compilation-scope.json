@@ -1,0 +1,110 @@
+{
+  "id": "systemverilog-unit-compilation-scope",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog $unit Compilation Scope",
+  "summary": "কোনো module, interface, program, package বা class-এর বাইরে ফাইলের একদম top level-এ যেসব declaration রাখা হয়, সেগুলো সেই ফাইলের `$unit` (compilation-unit) scope-এ পড়ে। একই compilation unit-এর ভেতরের সব module কোনো `import` ছাড়াই এগুলো সরাসরি ব্যবহার করতে পারে।",
+  "difficulty": "intermediate",
+  "tags": ["$unit", "compilation-unit", "scope", "namespace", "package", "shadowing"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "এক বা একাধিক source file একসাথে compile হলে একটি **compilation unit** তৈরি হয়; ফাইল কীভাবে group হবে তা tool-specific—সব ফাইল মিলে একটি unit হতে পারে, আবার প্রতিটি ফাইল আলাদা unit-ও হতে পারে।",
+    "**`include** দিয়ে যুক্ত করা ফাইল আলাদা compilation unit হয় না; সেটি মূল (including) ফাইলের `$unit` scope-এর অংশ হয়ে যায়।",
+    "`$unit` scope বোঝাতে কোনো আলাদা keyword লাগে না—outermost level-এ সাধারণ declaration লিখলেই তা `$unit`-এ থাকে।",
+    "`$unit::name` কেবল তখনই দরকার যখন কাছের কোনো local scope একই নামের declaration দিয়ে `$unit`-এর declaration-কে **shadow** করে।",
+    "`$unit::` কোনো **forward visibility** দেয় না; declare-before-use নিয়ম সবসময় মানতে হবে।",
+    "`$unit`-এর নিজস্ব কোনো নাম নেই, তাই `import $unit::*;` অবৈধ এবং এটি নিজের compilation unit-এর বাইরে দৃশ্যমান নয়।"
+  ],
+  "usage": "একই ফাইলে বা নিশ্চিতভাবে একসাথে compile হওয়া ছোট testbench ফাইলের গ্রুপে কয়েকটি ছোট `typedef` বা helper function শেয়ার করার জন্য `$unit` উপযোগী। পুরো project-এ আলাদাভাবে compile হওয়া ফাইলের মধ্যে নিরাপদে ও portably শেয়ার করতে হলে সবসময় `package` ব্যবহার করা উচিত।",
+  "sections": [
+    {
+      "heading": "What Is a Compilation Unit?",
+      "summary": "একটি compilation unit হলো এক বা একাধিক source file যা একসাথে compile করা হয়। প্রতিটি compliant tool-কে দুটি extreme-ই সমর্থন করতে হয়: পুরো command line-এর সব ফাইল একটি unit, অথবা প্রতিটি ফাইল আলাদা unit।",
+      "bullets": [
+        "সব `module`, `interface`, `program`, `package`, ও `class`-এর বাইরের declaration-গুলো সংশ্লিষ্ট ফাইলের compilation-unit scope-এ পড়ে।",
+        "**`include** দিয়ে আনা কোড including ফাইলেরই compilation unit-এ অন্তর্ভুক্ত হয়।"
+      ]
+    },
+    {
+      "heading": "Declaring Something in $unit Scope",
+      "summary": "ফাইলের বাইরে top-level-এ সাধারণ declaration লিখলেই তা `$unit` scope-এ চলে যায়—কোনো `import` ছাড়াই একই unit-এর সব module এটি ব্যবহার করতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Typedef and helper function in $unit scope",
+          "language": "systemverilog",
+          "code": "// Outside any module - this typedef and function live in $unit scope\ntypedef enum logic [1:0] {OK, WARN, ERROR} status_t;\n\nfunction automatic string status_str(status_t s);\n  return s.name();\nendfunction\n\nmodule tb;\n  initial begin\n    status_t a = OK;\n    status_t b = ERROR;\n\n    $display(\"a = %s\", status_str(a));\n    $display(\"b = %s\", status_str(b));\n  end\nendmodule",
+          "output": "a = OK\nb = ERROR",
+          "explanation": "`status_t` ও `status_str` কোনো module বা package-এর ভেতরে না থাকায় এগুলো `$unit` scope-এ রয়েছে। তাই `tb` কোনো `import` ছাড়াই সরাসরি `OK`, `ERROR`, এবং `status_str()` ব্যবহার করতে পেরেছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Accessing It Explicitly with $unit::",
+      "summary": "সাধারণ অবস্থায় `$unit::` লিখতে হয় না; কোনো local declaration যদি `$unit`-এর একই নামকে shadow করে, কেবল তখনই `$unit::` দিয়ে বাইরের declaration-টি স্পষ্টভাবে access করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Disambiguating a shadowed name with $unit::",
+          "language": "systemverilog",
+          "code": "int counter = 100;   // $unit-scope declaration\n\nmodule tb;\n  initial begin\n    int counter = 5;   // this local declaration shadows the $unit-scope one\n\n    $display(\"counter        = %0d\", counter);\n    $display(\"$unit::counter = %0d\", $unit::counter);\n  end\nendmodule",
+          "output": "counter        = 5\n$unit::counter = 100",
+          "explanation": "Name lookup সবসময় সবচেয়ে কাছের enclosing scope আগে দেখে, তাই সাধারণ `counter` local মান `5` প্রিন্ট করে। `$unit::counter` local scope এড়িয়ে সরাসরি compilation-unit scope-এর `100` পড়ে।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check",
+        "content": "যদি `tb`-এর ভেতরে local `counter` না থাকত, তবে সাধারণ (unqualified) `counter` লিখলেই `$unit`-এর `100` প্রিন্ট হতো—`$unit::` শুধু shadowing ভাঙতে লাগে।"
+      }
+    },
+    {
+      "heading": "$unit:: Doesn't Add Forward Visibility",
+      "summary": "কোনো identifier ব্যবহারের আগে একই compilation unit-এ সেটি অবশ্যই declare থাকতে হবে; `$unit::` prefix কেবল নাম disambiguate করে, পরের লাইনের declaration দেখার ক্ষমতা দেয় না।",
+      "codeExamples": [
+        {
+          "title": "Illegal forward reference even with $unit::",
+          "language": "systemverilog",
+          "code": "int x;\n\nmodule tb;\n  initial begin\n    x = 5 + limit;           // illegal: 'limit' isn't declared yet at this point\n    x = 5 + $unit::limit;    // also illegal: $unit:: grants no forward visibility\n  end\nendmodule\n\nint limit = 10;   // declared after the module that tried to use it",
+          "explanation": "`limit` ব্যবহারের পর declare করা হয়েছে বলে `limit` এবং `$unit::limit` দুটোই অবৈধ। একমাত্র সমাধান হলো `limit`-এর declaration-কে `module tb`-এর উপরে সরানো।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "$unit Scope vs package",
+    "headers": ["Feature", "$unit scope", "package"],
+    "rows": [
+      ["Has a declared name", "No — always accessed as `$unit`", "Yes, its own name"],
+      ["Can be imported", "No — there's no name to import", "Yes, with `import pkg::*;` or a specific item"],
+      ["Visible outside its own compilation unit", "No", "Yes, from any unit that imports it"]
+    ]
+  },
+  "commonMistakes": [
+    "**`import $unit::*;` লেখার চেষ্টা করা**: `$unit`-এর কোনো declared name না থাকায় এটি অবৈধ; একই unit-এর ভেতরে এটি এমনিতেই দৃশ্যমান থাকে।",
+    "**`$unit::` দিয়ে পরের declaration access করা যাবে ভাবা**: Declare-before-use নিয়ম ভাঙা যায় না—declaration-টিকে ব্যবহারের আগে সরাতেই হবে।",
+    "**`$unit`-এর declaration পুরো project-এর সব ফাইলে পাওয়া যাবে ধরে নেওয়া**: আলাদা ফাইলগুলো একই compilation unit-এ compile হবে কি না তা build script ও tool-এর ওপর নির্ভর করে; portable sharing-এর জন্য `package` ব্যবহার করা উচিত।"
+  ],
+  "interviewNotes": [
+    "`$unit` scope ও `package`-এর মূল পার্থক্য কী? — `$unit` নামহীন, import করা যায় না, এবং নিজের compilation unit-এর বাইরে দেখা যায় না; `package`-এর নিজস্ব নাম আছে এবং যেকোনো unit থেকে `import` করা যায়।",
+    "যদি `$unit` scope-এ `int limit` থাকে এবং `initial` ব্লকে local `int limit` থাকে, তবে সাধারণ `limit` ও `$unit::limit` কী মান দেবে? — সাধারণ `limit` local মান এবং `$unit::limit` compilation-unit scope-এর মান দেবে।",
+    "**`include** করা ফাইল কি আলাদা compilation unit তৈরি করে? — **না**, সেটি including ফাইলেরই compilation unit-এর অংশ হয়ে যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a small single-compile testbench wrapper with shared status types, a formatting helper, and a global threshold variable used by multiple helper modules alongside a top-level `tb_scope` module. Your team also wants to ensure the code remains safe against shadowing, declaration-order bugs, and multi-file build issues.",
+    "tasks": [
+      "Place shared type and helper routine declarations in compilation-unit scope (and include a small helper snippet via **`include**) so multiple modules in the same unit use them with no `import` statement.",
+      "Introduce a same-named local variable inside a module block to shadow a `$unit`-scope variable, then display both the unqualified local value and the explicitly qualified `$unit::` value, verifying what happens when the local variable is absent.",
+      "Demonstrate why referencing a later-declared global item fails both unqualified and with `$unit::`, and restructure the file so declare-before-use holds cleanly.",
+      "Document or refactor the declarations that must be shared portably across separately compiled project files, distinguishing what belongs in `$unit` versus a named `package` (and why `import $unit::*;` is illegal)."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog $unit Compilation Scope",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unit-compilation-scope",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

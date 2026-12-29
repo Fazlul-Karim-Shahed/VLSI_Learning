@@ -1,0 +1,147 @@
+{
+  "id": "systemverilog-dpi",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog DPI",
+  "summary": "SystemVerilog **DPI (Direct Programming Interface)** ব্যবহার করে PLI বা VPI শেখা ছাড়াই সরাসরি SystemVerilog এবং C, C++ বা SystemC কোডের মধ্যে function/data আদান-প্রদান করা যায়। এটি existing golden/reference model বা legacy C utility পুনর্ব্যবহারের সহজ ও দ্রুত উপায়।",
+  "difficulty": "advanced",
+  "tags": ["dpi", "dpi-c", "import", "export", "c-interface", "reference-model"],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [
+    "**`import \"DPI-C\"`**: C/C++ বা foreign language-এ লেখা function/task SystemVerilog থেকে কল করার জন্য ঘোষণা করে।",
+    "**`export \"DPI-C\"`**: SystemVerilog-এ লেখা function/task foreign (C/C++) কোড থেকে কল করার জন্য প্রকাশ করে।",
+    "Imported subroutine-এ `input`, `output`, বা `inout` argument থাকতে পারে এবং `void` বা নির্দিষ্ট return value দিতে পারে।",
+    "`extern \"C\"` কেবল **C++ compiler** (যেমন `g++`)-এর linkage specifier; plain C compiler (যেমন `gcc`)-এ এটি লিখলে syntax error হবে, আবার C++-এ বাদ দিলে name mangling-এর কারণে link error হবে।",
+    "শুধু `import` লিখলেই যথেষ্ট নয়—C/C++ source ফাইল আলাদাভাবে compile করে simulation-এ link করতে হয়।",
+    "Plain `import \"DPI-C\" function` কোনো simulation time খরচ করতে পারে না; সময় নিতে হলে `task` import করতে হয়।"
+  ],
+  "usage": "Scoreboard থেকে সরাসরি existing bit-accurate C/C++ golden reference model কল করতে অথবা পুরোনো C testbench utility কোড পুনরায় না লিখেই ব্যবহার করতে DPI ব্যাপকভাবে ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Import and Export Declarations",
+      "summary": "SystemVerilog থেকে C কল করতে `import \"DPI-C\"` এবং C থেকে SystemVerilog কল করতে `export \"DPI-C\"` ঘোষণা করা হয়।",
+      "codeExamples": [
+        {
+          "title": "DPI-C import declarations",
+          "language": "systemverilog",
+          "code": "import \"DPI-C\" function void init();\nimport \"DPI-C\" function int sum(int a, b);",
+          "explanation": "Foreign language-এ বাস্তবায়িত `init()` (void) ও `sum(int a, b)` (int return) SystemVerilog-এ ব্যবহারের জন্য ঘোষণা করা হয়েছে।"
+        },
+        {
+          "title": "DPI-C export declaration",
+          "language": "systemverilog",
+          "code": "export \"DPI-C\" function int randomize(int range_a, range_b);",
+          "explanation": "SystemVerilog-এর একটি function-কে foreign C/C++ কোড থেকে কলযোগ্য করতে `export \"DPI-C\"` ব্যবহৃত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Complete Import Example & Build Steps",
+      "summary": "SystemVerilog-এর `import` declaration এবং C/C++-এর function body উভয়টি আলাদাভাবে compile করে simulator-এ link করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "SystemVerilog side calling imported C function",
+          "language": "systemverilog",
+          "code": "module tb_top;\n\n\t// Import the function called \"system_init\" implemented in C code\n\timport \"DPI-C\" function void system_init();\n\n\tinitial begin\n\t\t$display (\"[%0t] Call C method\", $time);\n\t\tsystem_init();\n\tend\nendmodule",
+          "explanation": "`initial` ব্লক `$display` করেই সরাসরি foreign `system_init()` কল করছে।"
+        },
+        {
+          "title": "C++ compatible implementation with extern \"C\"",
+          "language": "text",
+          "code": "#include \"stdio.h\"\n#include \"stdlib.h\"\n  \nextern \"C\" void system_init() {\n\tprintf(\"Start system initialization ...\\n\");\n}",
+          "explanation": "এটি কেবল C++ compiler (`g++`)-এ বৈধ কারণ `extern \"C\"` C++-এর linkage specifier। Plain C compiler (`gcc`) দিয়ে compile করলে `extern \"C\"` বাদ দিতে হবে।"
+        },
+        {
+          "title": "Compiling and linking C code with simulation",
+          "language": "bash",
+          "code": "# Example (tool and flag names vary by simulator):\ngcc -c system_init.c -o system_init.o\nxrun testbench.sv system_init.o",
+          "output": "[0] Call C method\nStart system initialization ...",
+          "explanation": "আগে C কোড compile করে object ফাইল তৈরি করে simulation command-এ যুক্ত করা হয়েছে। Output-এ দেখা যাচ্ছে SV-এর `$display`-এর পরপরই C-এর `printf` চলেছে।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Don't Forget Linking",
+        "content": "C source compile ও link না করলে elaboration বা link-time error হবে—কারণ `import` শুধু signature জানায়, implementation দেয় না।"
+      }
+    },
+    {
+      "heading": "Passing Arguments Between SystemVerilog and C",
+      "summary": "Argument ও return value সরাসরি SystemVerilog ও C-এর মধ্যে আদান-প্রদান করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Passing integers to C sum() function",
+          "language": "systemverilog",
+          "code": "import \"DPI-C\" function int sum(int a, int b);\n\nmodule tb;\n  initial begin\n    $display (\"sum(3,4) = %0d\", sum(3,4));\n  end\nendmodule",
+          "explanation": "Testbench থেকে সাধারণ SV function-এর মতোই `sum(3,4)` কল করা হয়েছে।"
+        },
+        {
+          "title": "Matching C sum() implementation",
+          "language": "text",
+          "code": "int sum(int a, int b) {\n  return a + b;\n}",
+          "explanation": "C side-এ `3 + 4` গণনা হয়ে `7` SystemVerilog-এ ফিরে আসে।"
+        },
+        {
+          "title": "Practice example: subtract() on SystemVerilog side",
+          "language": "systemverilog",
+          "code": "import \"DPI-C\" function int subtract(int a, int b);\n\nmodule tb;\n  initial begin\n    $display (\"subtract(10,4) = %0d\", subtract(10,4));\n  end\nendmodule",
+          "explanation": "একই pattern অনুসরণ করে `subtract(10,4)` ঘোষণা ও কল করা হয়েছে।"
+        },
+        {
+          "title": "Practice example: subtract() C implementation",
+          "language": "text",
+          "code": "int subtract(int a, int b) {\n  return a - b;\n}",
+          "explanation": "C side-এ `10 - 4` গণনা হয়ে `6` SystemVerilog-এ ফিরে আসে।"
+        }
+      ]
+    },
+    {
+      "heading": "Common SystemVerilog-to-C Type Mapping",
+      "summary": "Simple scalar type-গুলোর মধ্যে DPI সরাসরি mapping নির্ধারণ করে; তবে wide `bit` বা `logic` vector-এর জন্য DPI-এর বিশেষ vector type ব্যবহার করতে হয়।",
+      "table": {
+        "headers": ["SystemVerilog Type", "C Type"],
+        "rows": [
+          ["`byte`", "`char`"],
+          ["`shortint`", "`short int`"],
+          ["`int`", "`int`"],
+          ["`longint`", "`long long`"],
+          ["`real`", "`double`"],
+          ["`shortreal`", "`float`"],
+          ["`string`", "`const char*`"]
+        ]
+      },
+      "bullets": [
+        "Arbitrary-width 2-state ও 4-state packed vector-এর জন্য C side-এ যথাক্রমে `svBitVecVal` এবং `svLogicVecVal` ব্যবহার করা হয়।"
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`extern \"C\"` ও compiler mismatch করা**: Plain C-তে `extern \"C\"` লিখলে syntax error, আর C++-এ বাদ দিলে name mangling-এর কারণে undefined reference link error হয়।",
+    "**C কোড compile/link করতে ভুলে যাওয়া**: শুধু `import \"DPI-C\"` declaration থাকলেই function তৈরি হয়ে যায় না।",
+    "**দুই ভাষার argument type মিল না রাখা**: Type mismatch সবসময় compile error নাও দিতে পারে, ফলে চুপচাপ corrupted data আসতে পারে।",
+    "**Imported DPI function-এ simulation time আশা করা**: সাধারণ `function` সময় নিতে পারে না; সময়-সাপেক্ষ আচরণের জন্য আলাদা `task` import করতে হয়।"
+  ],
+  "interviewNotes": [
+    "PLI/VPI-এর তুলনায় DPI কেন বেশি জনপ্রিয়? — DPI সরাসরি C/C++ function-এর মতো কল করা যায়, ব্যবহার সহজ, দ্রুত এবং PLI/VPI-এর জটিল API শেখার দরকার হয় না।",
+    "Wide `logic` বা `bit` vector C-তে কীভাবে pass করা হয়? — সাধারণ C integer নয়, DPI-এর বিশেষ `svLogicVecVal` (4-state) ও `svBitVecVal` (2-state) type দিয়ে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are integrating an existing C/C++ arithmetic golden model into a SystemVerilog scoreboard wrapper (`dpi_tb_top`) alongside a SystemVerilog callback helper that the C code may invoke during validation. The build must compile cleanly with both a plain C compiler and a C++ compiler option.",
+    "tasks": [
+      "Declare `import \"DPI-C\"` functions for initialization, binary integer operations, and string/real reporting across the SystemVerilog–C boundary using matching scalar types from the standard DPI mapping.",
+      "Declare an `export \"DPI-C\"` SystemVerilog function so the foreign code can invoke SV-side logic when needed.",
+      "Prepare the foreign source implementation and build commands showing how `extern \"C\"` linkage differs between compiling with `gcc` versus `g++`, and why linking the object file is mandatory.",
+      "Identify which types require `svBitVecVal` / `svLogicVecVal` rather than plain C scalars, and verify why time-consuming foreign operations require importing a `task` instead of a `function`."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog DPI",
+      "url": "https://chipverify.com/systemverilog/systemverilog-dpi",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

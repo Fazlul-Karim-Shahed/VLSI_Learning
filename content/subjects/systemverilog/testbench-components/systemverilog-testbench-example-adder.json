@@ -1,0 +1,164 @@
+{
+  "id": "systemverilog-testbench-example-adder",
+  "subjectId": "systemverilog",
+  "categoryId": "testbench-components",
+  "title": "SystemVerilog Testbench Example: Adder",
+  "summary": "এটি একটি clockless combinational adder (`my_adder`) যাচাই করার complete modular testbench (generator, driver, monitor, scoreboard, environment, test)। DUT-এ clock না থাকায় testbench-এ একটি আলাদা mock clock interface (`clk_if`) ব্যবহার করা হয়েছে এবং bug inject করে scoreboard-এর কার্যকারিতাও দেখানো হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": ["testbench", "combinational", "adder", "clk-if", "scoreboard", "mutation-testing", "race-condition"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Clockless combinational DUT verify করতে testbench-এর জন্য আলাদা mock clock interface (`clk_if`) রাখা হয়।",
+    "Driver ও monitor একই clock edge-এ কাজ করলে monitor-এ `#1` settling delay (অথবা clocking block skew) না দিলে non-blocking update-এর সাথে race করে stale মান পড়া হতে পারে।",
+    "Scoreboard স্বাধীন reference model তৈরি করে DUT-এর output-এর সাথে compare করে।",
+    "Signal-এর নাম (`rstn`) দেখে polarity ধরে না নিয়ে আসল RTL logic যাচাই করা জরুরি।",
+    "Scoreboard সত্যিই bug ধরে কি না তা নিশ্চিত করতে design-এ ইচ্ছা করে bug inject করে (mutation testing) যাচাই করা উচিত।"
+  ],
+  "usage": "Clockless combinational block-এর জন্য reusable layered SV testbench তৈরি এবং scoreboard-এর correctness verify করতে এই pattern ও mutation testing কৌশল ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Design (Combinational Adder)",
+      "summary": "`my_adder`-এ কোনো clock নেই; এটি `always_comb`-এ `rstn`, `a`, `b` থেকে `sum` ও `carry` তৈরি করে।",
+      "codeExamples": [
+        {
+          "title": "DUT: my_adder",
+          "language": "systemverilog",
+          "code": "// An adder is combinational logic and does not\n// have a clock\n\nmodule my_adder (adder_if _if);\n  always_comb begin\n    if (_if.rstn) begin\n      _if.sum <= 0;\n      _if.carry <= 0;\n    end else begin\n      {_if.carry, _if.sum} <= _if.a + _if.b;\n    end\n  end\nendmodule",
+          "explanation": "খেয়াল করুন: এখানে `if (_if.rstn)` সত্য হলে (`1`) `sum` ও `carry` শূন্য হচ্ছে, আর `0` হলে যোগ হচ্ছে—যা প্রচলিত active-low `rstn` নামের বিপরীত। তাই সবসময় নাম নয়, আসল logic যাচাই করা উচিত।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Source Discrepancy Note",
+        "content": "ChipVerify পেজে `Design` ও `Buggy Design` দুটি snippet-ই হুবহু এক (`if (_if.rstn)`) লেখা আছে, অথচ working output-এ `rstn = 0` থাকলে reset ও `1` থাকলে addition হওয়ার প্রমাণ মেলে (scoreboard-এ `if (ref_item.rstn)` যোগ করে)। নিচে সব source কোড অপরিবর্তিত রাখা হয়েছে এবং উভয় output-এর সাথে এই অমিলটি স্পষ্টভাবে নোট করা হয়েছে।"
+      }
+    },
+    {
+      "heading": "Transaction Object (Packet)",
+      "summary": "Reset আচরণও verify করতে `rstn`-কে `a` ও `b`-এর সাথে `rand` রাখা হয়েছে, এবং `copy()` helper function দেওয়া হয়েছে।",
+      "codeExamples": [
+        {
+          "title": "Transaction class: Packet",
+          "language": "systemverilog",
+          "code": "// To verify that the adder adds, we also need to check that it\n// does not add when rstn is 0, and hence rstn should also be\n// randomized along with a and b.\nclass Packet;\n  rand bit \t\trstn;\n  rand bit[7:0] a;\n  rand bit[7:0] b;\n  bit [7:0] \tsum;\n  bit \t\t\tcarry;\n  \n  // Print contents of the data packet\n  function void print(string tag=\"\");\n    $display (\"T=%0t %s a=0x%0h b=0x%0h sum=0x%0h carry=0x%0h\", $time, tag, a, b, sum, carry);\n  endfunction\n  \n  // This is a utility function to allow copying contents in\n  // one Packet variable to another.\n  function void copy(Packet tmp);\n    this.a = tmp.a;\n    this.b = tmp.b;\n    this.rstn = tmp.rstn;\n    this.sum = tmp.sum;\n    this.carry = tmp.carry;\n  endfunction\nendclass",
+          "explanation": "`sum` ও `carry` output বলে `rand` নয়। `copy()` scoreboard-এ reference packet তৈরি করতে ব্যবহৃত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Driver & Monitor",
+      "summary": "Driver ও monitor উভয়ই testbench-এর আলাদা `clk_if`-এর `posedge tb_clk`-এ synchronize করে।",
+      "codeExamples": [
+        {
+          "title": "Driver class",
+          "language": "systemverilog",
+          "code": "class driver;\n  virtual adder_if m_adder_vif;\n  virtual clk_if  m_clk_vif;\n  event drv_done;\n  mailbox drv_mbx;\n  \n  task run();\n    $display (\"T=%0t [Driver] starting ...\", $time);\n  \n    // Try to get a new transaction every time and then assign\n    // packet contents to the interface. But do this only if the\n    // design is ready to accept new transactions\n    forever begin\n      Packet item;\n  \n      $display (\"T=%0t [Driver] waiting for item ...\", $time);\n      drv_mbx.get(item);\n      @ (posedge m_clk_vif.tb_clk);\n\t  item.print(\"Driver\");\n      m_adder_vif.rstn <= item.rstn;\n      m_adder_vif.a <= item.a;\n      m_adder_vif.b <= item.b;\n      ->drv_done;\n    end  \n  endtask\nendclass",
+          "explanation": "Mailbox থেকে `Packet` নিয়ে `posedge tb_clk`-এ non-blocking assignment দিয়ে drive করে `drv_done` event trigger করে।"
+        },
+        {
+          "title": "Monitor class",
+          "language": "systemverilog",
+          "code": "// The monitor has a virtual interface handle with which it can monitor\n// the events happening on the interface. It sees new transactions and then\n// captures information into a packet and sends it to the scoreboard\n// using another mailbox.\nclass monitor;\n  virtual adder_if \tm_adder_vif;\n  virtual clk_if \tm_clk_vif;\n  \n  mailbox scb_mbx; \t\t// Mailbox connected to scoreboard\n  \n  task run();\n    $display (\"T=%0t [Monitor] starting ...\", $time);\n  \n    // Check forever at every clock edge to see if there is a\n    // valid transaction and if yes, capture info into a class\n    // object and send it to the scoreboard when the transaction\n    // is over.\n    forever begin\n\t  Packet m_pkt = new();\n      @(posedge m_clk_vif.tb_clk);\n      #1;\n        m_pkt.a \t= m_adder_vif.a;\n        m_pkt.b \t= m_adder_vif.b;\n      \tm_pkt.rstn \t= m_adder_vif.rstn;\n        m_pkt.sum \t= m_adder_vif.sum;\n        m_pkt.carry = m_adder_vif.carry;\n        m_pkt.print(\"Monitor\");\n      scb_mbx.put(m_pkt);\n    end\n  endtask\nendclass",
+          "explanation": "`#1` settling delay না দিলে driver-এর non-blocking update-এর আগেই stale মান sample হতে পারে। কোনো `valid` gating না থাকায় driver থামার পরও monitor প্রতি clock-এ একই মান বারবার sample করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "এখানে monitor-এ `#1` delay কেন লাগে, কিন্তু Example 1/2-এর monitor-এ লাগেনি? — Example 1 ও 2-এর DUT-এ registered output ও ১-cycle latency ছিল; এখানে driver ও combinational DUT একই edge-এ update হয়, তাই settling delay (বা clocking block skew) ছাড়া race হয়।"
+      }
+    },
+    {
+      "heading": "Scoreboard & Generator",
+      "summary": "Scoreboard `ref_item`-এ স্বাধীনভাবে যোগফল হিসাব করে `item`-এর `carry` ও `sum`-এর সাথে মেলায়। Generator `loop` সংখ্যক transaction তৈরি করে `drv_done`-এর জন্য অপেক্ষা করে।",
+      "codeExamples": [
+        {
+          "title": "Scoreboard class",
+          "language": "systemverilog",
+          "code": "// The scoreboard is responsible to check data integrity. Since the design\n// simple adds inputs to give sum and carry, scoreboard helps to check if the\n// output has changed for given set of inputs based on expected logic\nclass scoreboard;\n  mailbox scb_mbx;\n  \n  task run();\n    forever begin\n      Packet item, ref_item;\n      scb_mbx.get(item);\n      item.print(\"Scoreboard\");\n  \n      // Copy contents from received packet into a new packet so\n      // just to get a and b.\n      ref_item = new();\n      ref_item.copy(item);\n  \n      // Let us calculate the expected values in carry and sum\n      if (ref_item.rstn)\n      \t{ref_item.carry, ref_item.sum} = ref_item.a + ref_item.b;\n      else\n      {ref_item.carry, ref_item.sum} = 0;\n  \n      // Now, carry and sum outputs in the reference variable can be compared\n      // with those in the received packet\n      if (ref_item.carry != item.carry) begin\n        $display(\"[%0t] Scoreboard Error! Carry mismatch ref_item=0x%0h item=0x%0h\", $time, ref_item.carry, item.carry);\n      end else begin\n        $display(\"[%0t] Scoreboard Pass! Carry match ref_item=0x%0h item=0x%0h\", $time, ref_item.carry, item.carry);\n      end\n  \n      if (ref_item.sum != item.sum) begin\n        $display(\"[%0t] Scoreboard Error! Sum mismatch ref_item=0x%0h item=0x%0h\", $time, ref_item.sum, item.sum);\n      end else begin\n        $display(\"[%0t] Scoreboard Pass! Sum match ref_item=0x%0h item=0x%0h\", $time, ref_item.sum, item.sum);\n      end\n    end\n  endtask\nendclass",
+          "explanation": "Reference model-টি স্বাধীনভাবে `ref_item.carry` ও `ref_item.sum` গণনা করে received packet-এর সাথে তুলনা করে এবং Pass/Error প্রিন্ট করে।"
+        },
+        {
+          "title": "Generator class",
+          "language": "systemverilog",
+          "code": "// Sometimes we simply need to generate N random transactions to random\n// locations so a generator would be useful to do just that. In this case\n// loop determines how many transactions need to be sent\nclass generator;\n  int \tloop = 10;\n  event drv_done;\n  mailbox drv_mbx;\n  \n  task run();\n    for (int i = 0; i < loop; i++) begin\n      Packet item = new;\n      item.randomize();\n      $display (\"T=%0t [Generator] Loop:%0d/%0d create next item\", $time, i+1, loop);\n      drv_mbx.put(item);\n      $display (\"T=%0t [Generator] Wait for driver to be done\", $time);\n      @(drv_done);\n    end\n  endtask\nendclass",
+          "explanation": "এখানে `loop = 10` দেওয়া থাকলেও নিচের captured simulation log-এ `Loop:1/5` থেকে `Loop:5/5` দেখানো হয়েছে (অর্থাৎ log-টি `loop = 5` অবস্থায় রান করা হয়েছিল)।"
+        }
+      ]
+    },
+    {
+      "heading": "Environment, Test, Interfaces & Testbench Top",
+      "summary": "`env` সব component ও mailbox/event wire করে `fork...join_any` দিয়ে চালু করে যাতে generator শেষ হলেই exit করা যায়। আলাদা `clk_if` শুধু testbench-কে clock দেয়।",
+      "codeExamples": [
+        {
+          "title": "Environment class",
+          "language": "systemverilog",
+          "code": "// Lets say that the environment class was already there, and generator is\n// a new component that needs to be included in the ENV.\nclass env;\n  generator \t\tg0; \t\t\t// Generate transactions\n  driver \t\t\td0; \t\t\t// Driver to design\n  monitor \t\t\tm0; \t\t\t// Monitor from design\n  scoreboard \t\ts0; \t\t\t// Scoreboard connected to monitor\n  mailbox \t\t\tscb_mbx; \t\t// Top level mailbox for SCB <-> MON\n  virtual adder_if \tm_adder_vif; \t// Virtual interface handle\n  virtual clk_if \tm_clk_vif; \t\t// TB clk\n  \n  event drv_done;\n  mailbox drv_mbx;\n  \n  function new();\n    d0 = new;\n    m0 = new;\n    s0 = new;\n    scb_mbx = new();\n    g0 = new;\n    drv_mbx = new;\n  endfunction\n  \n  virtual task run();\n    // Connect virtual interface handles\n    d0.m_adder_vif = m_adder_vif;\n    m0.m_adder_vif = m_adder_vif;\n    d0.m_clk_vif = m_clk_vif;\n    m0.m_clk_vif = m_clk_vif;\n  \n    // Connect mailboxes between each component\n    d0.drv_mbx = drv_mbx;\n    g0.drv_mbx = drv_mbx;\n  \n    m0.scb_mbx = scb_mbx;\n    s0.scb_mbx = scb_mbx;\n  \n    // Connect event handles\n    d0.drv_done = drv_done;\n    g0.drv_done = drv_done;\n  \n    // Start all components - a fork join_any is used because\n    // the stimulus is generated by the generator and we want the\n    // simulation to exit only when the generator has finished\n    // creating all transactions. Until then all other components\n    // have to run in the background.\n    fork\n    \ts0.run();\n\t\td0.run();\n    \tm0.run();\n      \tg0.run();\n    join_any\n  endtask\nendclass",
+          "explanation": "`join_any` ব্যবহার করা হয়েছে কারণ শুধু `g0.run()` নিজে থেকে শেষ হয়; বাকি তিনটি `forever` loop background-এ চলতে থাকে।"
+        },
+        {
+          "title": "Test class",
+          "language": "systemverilog",
+          "code": "// The test can instantiate any environment. In this test, we are using\n// an environment without the generator and hence the stimulus should be\n// written in the test.\nclass test;\n  env e0;\n  mailbox drv_mbx;\n  \n  function new();\n    drv_mbx = new();\n    e0 = new();\n  endfunction\n  \n  virtual task run();\n    e0.d0.drv_mbx = drv_mbx;\n    e0.run();\n  endtask\nendclass",
+          "explanation": "`test` environment instantiate করে `e0.run()` কল করে (এখানে `e0.run()`-এর ভেতরে `drv_mbx` পুনরায় connect হয়)।"
+        },
+        {
+          "title": "Interfaces: adder_if and clk_if",
+          "language": "systemverilog",
+          "code": "// Adder interface contains all signals that the adder requires\n// to operate\ninterface adder_if();\n  logic \t\trstn;\n  logic [7:0] \ta;\n  logic [7:0] \tb;\n  logic [7:0] \tsum;\n  logic \t\tcarry;\nendinterface\n\n// Although an adder does not have a clock, let us create a mock clock\n// used in the testbench to synchronize when value is driven and when\n// value is sampled. Typically combinational logic is used between\n// sequential elements like FF in a real circuit. So, let us assume\n// that inputs to the adder is provided at some posedge clock. But because\n// the design does not have clock in its input, we will keep this clock\n// in a separate interface that is available only to testbench components\ninterface clk_if();\n  logic tb_clk;\n  \n  initial tb_clk <= 0;\n  \n  always #10 tb_clk = ~tb_clk;\nendinterface",
+          "explanation": "`clk_if` শুধু testbench-কে synchronize করার জন্য mock clock (`tb_clk`) তৈরি করে—DUT এটি ব্যবহার করে না।"
+        },
+        {
+          "title": "Testbench top module (with simulation output)",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit tb_clk;\n  \n  clk_if \tm_clk_if \t();\n  adder_if \tm_adder_if\t();\n  my_adder \tu0 \t\t\t(m_adder_if);\n  \n  initial begin\n    test t0;\n\n    t0 = new;\n    t0.e0.m_adder_vif = m_adder_if;\n    t0.e0.m_clk_vif = m_clk_if;\n    t0.run();\n  \n    // Once the main stimulus is over, wait for some time\n    // until all transactions are finished and then end\n    // simulation. Note that $finish is required because\n    // there are components that are running forever in\n    // the background like clk, monitor, driver, etc\n    #50 $finish;\n  end\nendmodule",
+          "output": "ncsim> run\nT=0 [Driver] starting ...\nT=0 [Driver] waiting for item ...\nT=0 [Monitor] starting ...\nT=0 [Generator] Loop:1/5 create next item\nT=0 [Generator] Wait for driver to be done\nT=10 Driver a=0x16 b=0x11 sum=0x0 carry=0x0\nT=10 [Driver] waiting for item ...\nT=10 [Generator] Loop:2/5 create next item\nT=10 [Generator] Wait for driver to be done\nT=11 Monitor a=0x16 b=0x11 sum=0x0 carry=0x0\nT=11 Scoreboard a=0x16 b=0x11 sum=0x0 carry=0x0\n[11] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[11] Scoreboard Pass! Sum match ref_item=0x0 item=0x0\nT=30 Driver a=0xde b=0x6 sum=0x0 carry=0x0\nT=30 [Driver] waiting for item ...\nT=30 [Generator] Loop:3/5 create next item\nT=30 [Generator] Wait for driver to be done\nT=31 Monitor a=0xde b=0x6 sum=0x0 carry=0x0\nT=31 Scoreboard a=0xde b=0x6 sum=0x0 carry=0x0\n[31] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[31] Scoreboard Pass! Sum match ref_item=0x0 item=0x0\nT=50 Driver a=0xb1 b=0xbd sum=0x0 carry=0x0\nT=50 [Driver] waiting for item ...\nT=50 [Generator] Loop:4/5 create next item\nT=50 [Generator] Wait for driver to be done\nT=51 Monitor a=0xb1 b=0xbd sum=0x0 carry=0x0\nT=51 Scoreboard a=0xb1 b=0xbd sum=0x0 carry=0x0\n[51] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[51] Scoreboard Pass! Sum match ref_item=0x0 item=0x0\nT=70 Driver a=0x63 b=0xfb sum=0x0 carry=0x0\nT=70 [Driver] waiting for item ...\nT=70 [Generator] Loop:5/5 create next item\nT=70 [Generator] Wait for driver to be done\nT=71 Monitor a=0x63 b=0xfb sum=0x5e carry=0x1\nT=71 Scoreboard a=0x63 b=0xfb sum=0x5e carry=0x1\n[71] Scoreboard Pass! Carry match ref_item=0x1 item=0x1\n[71] Scoreboard Pass! Sum match ref_item=0x5e item=0x5e\nT=90 Driver a=0x71 b=0xbc sum=0x0 carry=0x0\nT=90 [Driver] waiting for item ...\nT=91 Monitor a=0x71 b=0xbc sum=0x0 carry=0x0\nT=91 Scoreboard a=0x71 b=0xbc sum=0x0 carry=0x0\n[91] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[91] Scoreboard Pass! Sum match ref_item=0x0 item=0x0\nT=111 Monitor a=0x71 b=0xbc sum=0x0 carry=0x0\nT=111 Scoreboard a=0x71 b=0xbc sum=0x0 carry=0x0\n[111] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[111] Scoreboard Pass! Sum match ref_item=0x0 item=0x0\nT=131 Monitor a=0x71 b=0xbc sum=0x0 carry=0x0\nT=131 Scoreboard a=0x71 b=0xbc sum=0x0 carry=0x0\n[131] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[131] Scoreboard Pass! Sum match ref_item=0x0 item=0x0\nSimulation complete via $finish(1) at time 140 NS + 0\n./testbench.sv:265     #50 $finish;",
+          "explanation": "Item 4 (`a=0x63`, `b=0xfb`) যোগ করে `0x15e` (`carry=1`, `sum=0x5e`) পাওয়া গেছে। `T=91, 111, 131`-এ monitor gating না থাকায় শেষের transaction বারবার sample হয়েছে। Clock ও forever loop চালু থাকায় `#50 $finish` জরুরি।"
+        }
+      ]
+    },
+    {
+      "heading": "Buggy Design (Mutation Testing)",
+      "summary": "শুধু Pass দেখলেই scoreboard সঠিক প্রমাণ হয় না—design-এ ইচ্ছা করে bug inject করে দেখতে হয় scoreboard error ধরে কি না।",
+      "codeExamples": [
+        {
+          "title": "Buggy my_adder snippet and failing simulation output",
+          "language": "systemverilog",
+          "code": "module my_adder (adder_if _if);\n  always_comb begin\n  \t// Let sum and carry be reset when rstn is 1 instead of 0\n  \t// A simple but yet possible design bug\n    if (_if.rstn) begin\n      _if.sum <= 0;\n      _if.carry <= 0;\n    end else begin\n      {_if.carry, _if.sum} <= _if.a + _if.b;\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nT=0 [Driver] starting ...\nT=0 [Driver] waiting for item ...\nT=0 [Monitor] starting ...\nT=0 [Generator] Loop:1/5 create next item\nT=0 [Generator] Wait for driver to be done\nT=10 Driver a=0x16 b=0x11 sum=0x0 carry=0x0\nT=10 [Driver] waiting for item ...\nT=10 [Generator] Loop:2/5 create next item\nT=10 [Generator] Wait for driver to be done\nT=11 Monitor a=0x16 b=0x11 sum=0x27 carry=0x0\nT=11 Scoreboard a=0x16 b=0x11 sum=0x27 carry=0x0\n[11] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[11] Scoreboard Error! Sum mismatch ref_item=0x0 item=0x27\nT=30 Driver a=0xde b=0x6 sum=0x0 carry=0x0\nT=30 [Driver] waiting for item ...\nT=30 [Generator] Loop:3/5 create next item\nT=30 [Generator] Wait for driver to be done\nT=31 Monitor a=0xde b=0x6 sum=0xe4 carry=0x0\nT=31 Scoreboard a=0xde b=0x6 sum=0xe4 carry=0x0\n[31] Scoreboard Pass! Carry match ref_item=0x0 item=0x0\n[31] Scoreboard Error! Sum mismatch ref_item=0x0 item=0xe4\nT=50 Driver a=0xb1 b=0xbd sum=0x0 carry=0x0\nT=50 [Driver] waiting for item ...\nT=50 [Generator] Loop:4/5 create next item\nT=50 [Generator] Wait for driver to be done\nT=51 Monitor a=0xb1 b=0xbd sum=0x6e carry=0x1\nT=51 Scoreboard a=0xb1 b=0xbd sum=0x6e carry=0x1\n[51] Scoreboard Error! Carry mismatch ref_item=0x0 item=0x1\n[51] Scoreboard Error! Sum mismatch ref_item=0x0 item=0x6e\nT=70 Driver a=0x63 b=0xfb sum=0x0 carry=0x0\nT=70 [Driver] waiting for item ...\nT=70 [Generator] Loop:5/5 create next item\nT=70 [Generator] Wait for driver to be done\nT=71 Monitor a=0x63 b=0xfb sum=0x0 carry=0x0\nT=71 Scoreboard a=0x63 b=0xfb sum=0x0 carry=0x0\n[71] Scoreboard Error! Carry mismatch ref_item=0x1 item=0x0\n[71] Scoreboard Error! Sum mismatch ref_item=0x5e item=0x0\nT=90 Driver a=0x71 b=0xbc sum=0x0 carry=0x0\nT=90 [Driver] waiting for item ...\nT=91 Monitor a=0x71 b=0xbc sum=0x2d carry=0x1\nT=91 Scoreboard a=0x71 b=0xbc sum=0x2d carry=0x1\n[91] Scoreboard Error! Carry mismatch ref_item=0x0 item=0x1\n[91] Scoreboard Error! Sum mismatch ref_item=0x0 item=0x2d\nT=111 Monitor a=0x71 b=0xbc sum=0x2d carry=0x1\nT=111 Scoreboard a=0x71 b=0xbc sum=0x2d carry=0x1\n[111] Scoreboard Error! Carry mismatch ref_item=0x0 item=0x1\n[111] Scoreboard Error! Sum mismatch ref_item=0x0 item=0x2d\nT=131 Monitor a=0x71 b=0xbc sum=0x2d carry=0x1\nT=131 Scoreboard a=0x71 b=0xbc sum=0x2d carry=0x1\n[131] Scoreboard Error! Carry mismatch ref_item=0x0 item=0x1\n[131] Scoreboard Error! Sum mismatch ref_item=0x0 item=0x2d\nSimulation complete via $finish(1) at time 140 NS + 0\n./testbench.sv:265     #50 $finish;",
+          "explanation": "Reset polarity উল্টে যাওয়ায় scoreboard প্রতিটি item-এ প্রত্যাশিত `sum`/`carry` mismatch ধরেছে (`ref_item=0x0` vs `item=0x27` এবং `0x5e` vs `0x0`), যা প্রমাণ করে reference model সত্যিই কাজ করছে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Signal-এর নাম দেখে polarity অনুমান করা**: `rstn` নাম দেখে active-low ভেবে নেওয়া ভুল—আসল RTL logic দেখে নিশ্চিত হতে হবে।",
+    "**Clock edge-এ কোনো settling delay ছাড়াই sample করা**: driver ও combinational DUT একই edge-এ update হলে stale মান পড়া হতে পারে।",
+    "**কখনো fail করেনি এমন scoreboard-কে অন্ধভাবে বিশ্বাস করা**: ইচ্ছা করে bug inject করে (mutation testing) checker যাচাই করা দরকার।"
+  ],
+  "interviewNotes": [
+    "Clockless combinational DUT-এ class-based driver/monitor কীভাবে synchronize করা হয়? — আলাদা testbench-only mock clock interface (`clk_if`) দিয়ে।",
+    "Monitor-এ `@(posedge tb_clk); #1;` কেন দেওয়া হয়েছে? — driver-এর non-blocking assignment settle হওয়ার পর updated মান sample করতে (অথবা clocking block skew ব্যবহার করা যায়)।",
+    "Mutation testing কেন গুরুত্বপূর্ণ? — শুধু Pass দেখলে checker আসলে কাজ করছে কি না বোঝা যায় না; bug inject করে mismatch ধরতে পারাই প্রকৃত প্রমাণ।",
+    "`a=0x80`, `b=0x80` (normal addition) হলে 8-bit `sum` ও `carry` কত? — `0x100` বলে `sum=0x0`, `carry=0x1`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You need to verify a clockless combinational ALU slice (`alu_if` with reset, operands, and result/overflow signals) using a reusable layered SystemVerilog testbench with a generator, driver, monitor, scoreboard, environment, and test.",
+    "tasks": [
+      "Provide testbench-only clock synchronization through a separate interface so the DUT stays purely combinational while class-based components drive and sample cleanly.",
+      "Randomize reset alongside operand fields inside the transaction class and prevent sampling races against non-blocking drives without missing post-update outputs.",
+      "Implement an independent scoreboard reference model and handle the fact that an ungated monitor keeps forwarding repeated steady-state samples after the generator finishes.",
+      "Validate your scoreboard by intentionally inverting the DUT's reset polarity (mutation testing) and confirming that both data and overflow mismatches are reported accurately."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Testbench Example Adder",
+      "url": "https://chipverify.com/systemverilog/systemverilog-testbench-example-adder",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

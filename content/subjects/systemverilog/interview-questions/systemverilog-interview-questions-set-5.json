@@ -1,0 +1,142 @@
+{
+  "id": "systemverilog-interview-questions-set-5",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 5",
+  "summary": "SystemVerilog interview-এর পঞ্চম সেট (intermediate)। এখানে `interface`, `reg` vs `logic`, weighted distribution operator (`:/` vs `:=`), `rand_mode()` দিয়ে randomization বন্ধ করা, code coverage-এর ধরন, 8-bit sequence-এ odd number of ones-এর constraint, `local` vs `protected`, verification-এ OOP-এর ভূমিকা, `virtual interface`, এবং `logic` কেন চালু করা হলো তা সংক্ষেপে সাজানো হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": ["interview", "interface", "virtual interface", "reg", "logic", "dist", "rand_mode", "code coverage", "countones", "local", "protected", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "`logic` procedural ও continuous উভয় assignment-এই ব্যবহার করা যায়; তাই `reg` ও `wire`-এর মধ্যে বারবার বদলানোর ঝামেলা কমে।",
+    "Distribution constraint-এ `:=` একটি range-এর **প্রতিটি** value-তে পুরো weight দেয়, আর `:/` পুরো weight-কে range-এর **N সংখ্যক** value-তে সমানভাবে ভাগ (`weight/N`) করে দেয়।",
+    "`rand_mode(0)` দিয়ে কোনো variable-এর randomization বন্ধ এবং `rand_mode(1)` দিয়ে পুনরায় চালু করা যায়।",
+    "`local` member কেবল সেই class-এর ভেতরেই দৃশ্যমান (subclass-এ নয়), কিন্তু `protected` member সেই class এবং তার derived subclass—উভয়েই দৃশ্যমান।",
+    "`virtual interface` হলো একটি handle যা testbench top-এ instantiated প্রকৃত static `interface`-এর reference dynamic class-এর ভেতরে ধরে রাখে।"
+  ],
+  "usage": "Interfaces, `virtual interface`, distribution constraints ও OOP access control নিয়ে intermediate SystemVerilog interview প্রশ্নের দ্রুত revision-এ এই সেটটি ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "What is a SystemVerilog interface?",
+      "summary": "SystemVerilog `interface` হলো module ও block-গুলোর মধ্যে structured hierarchical connection তৈরির উপায়, যা সম্পর্কিত signal ও functionality-কে একটি reusable component-এ bundle করে।",
+      "bullets": [
+        "**Modular design**: design-এর building block সহজে তৈরি ও reuse করা যায়।",
+        "**Encapsulation**: signal ও সংশ্লিষ্ট functionality একসাথে আবদ্ধ থাকায় বোঝা ও maintain করা সহজ হয়।",
+        "**Configurability**: `interface` parameterized হতে পারে, ফলে সহজে configurable ও scalable হয়।"
+      ]
+    },
+    {
+      "heading": "Difference between reg and logic.",
+      "summary": "`reg` এবং `logic` উভয়ই 4-state logic value ধারণ করে। মূল পার্থক্য হলো **`logic`** procedural block এবং continuous assignment (`assign`)—উভয় জায়গাতেই ব্যবহার করা যায়, কিন্তু **`reg`** শুধুমাত্র procedural code-এ ব্যবহার করা যায়।"
+    },
+    {
+      "heading": "Difference between :/ and := operators in randomization",
+      "summary": "উভয় operator `dist` constraint-এ বিভিন্ন value বা range-এ weight assign করতে ব্যবহৃত হয়।",
+      "bullets": [
+        "**`:=`**: নির্দিষ্ট item বা range-এর **প্রতিটি value-তে** উল্লেখিত পুরো weight assign করে।",
+        "**`:/`**: নির্দিষ্ট item বা range-এ উল্লেখিত পুরো weight-কে range-এর value সংখ্যা (`N`) দিয়ে ভাগ করে প্রতি value-তে সমানভাবে (`weight / N`) assign করে।"
+      ]
+    },
+    {
+      "heading": "How to disable randomization?",
+      "summary": "`rand_mode()` method দিয়ে কোনো variable বা object-এর randomization runtime-এ disable (`0`) বা পুনরায় enable (`1`) করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Toggling randomization with rand_mode",
+          "language": "systemverilog",
+          "code": "class ABC;\n\trand bit [3:0] data;\nendclass\n\nmodule tb;\n\tinitial begin\n\t\tABC m_abc = new;\n\t\tm_abc.data.rand_mode(0); \t// Disable randomization\n\t\t\n\t\tm_abc.data.rand_mode(1); \t// Enable randomization\n\tend\nendmodule",
+          "explanation": "`rand_mode(0)` call-এর পরে `m_abc.randomize()` চালালেও `data` পরিবর্তিত হবে না; `rand_mode(1)` call করলে আবার randomize হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Different types of code coverage.",
+      "summary": "Code coverage মাপে test-গুলো DUT-এর code কত ভালোভাবে execute করেছে। এর সাধারণ dimension-গুলো হলো: **statement**, **branch**, **expression**, **toggle**, **assertion**, এবং **FSM** coverage।"
+    },
+    {
+      "heading": "Write a constraint to detect odd numbers of ones in an 8-bit sequence.",
+      "summary": "System function `$countones(data)` দিয়ে `1`-এর সংখ্যা গুনে modulo `2` (`!= 0`) check করলে odd parity (বিজোড় সংখ্যক `1`) নিশ্চিত হয়।",
+      "codeExamples": [
+        {
+          "title": "Odd-parity constraint using $countones",
+          "language": "systemverilog",
+          "code": "class ABC;\n  rand bit [7:0] data;\n\n  constraint c_data { $countones(data) % 2 != 0; }\nendclass\n\nmodule tb;\n  initial begin\n    ABC m_abc = new;\n\n    for (byte i = 0; i < 20; i++) begin\n      m_abc.randomize();\n      $display(\"data = 0b%0b\", m_abc.data);\n    end\n  end                             \nendmodule",
+          "explanation": "প্রতিটি iteration-এ `c_data` নিশ্চিত করে যে 8-bit `data`-তে মোট `1` bit-এর সংখ্যা বিজোড় (`1, 3, 5` বা `7`)।"
+        }
+      ]
+    },
+    {
+      "heading": "What are local and protected access qualifiers?",
+      "summary": "Class member-এর visibility নিয়ন্ত্রণে `local` ও `protected` ব্যবহৃত হয়:",
+      "bullets": [
+        "**`local`**: শুধুমাত্র সেই class-এর ভেতরের method থেকে access করা যায়; subclass বা বাইরের কোথাও visible নয়।",
+        "**`protected`**: সেই class-এর ভেতরের method এবং তার derived **subclass**-এর method—উভয় জায়গা থেকেই access করা যায়।"
+      ]
+    },
+    {
+      "heading": "How does OOP concepts help in verification?",
+      "summary": "OOP verification environment-কে modular, reusable ও scalable করতে চারভাবে সাহায্য করে:",
+      "bullets": [
+        "**Modular Design**: প্রতিটি module/class design-এর ভিন্ন দিক represent করে, ফলে reusable component যুক্ত করে দ্রুত testbench বানানো যায়।",
+        "**Encapsulation**: data-এর ওপর কাজ করা operation একই class-এ রাখা যায় (যেমন একটি data array-কে 64-bit stream-এ pack করার function)।",
+        "**Inheritance**: common property ও method base class-এ রেখে subclass-এ extend করায় code duplication কমে।",
+        "**Polymorphism**: একই method-এর ভিন্ন implementation ব্যবহার করে মূল code বড় পরিবর্তন না করেই বিকল্প test scenario তৈরি করা যায়।"
+      ]
+    },
+    {
+      "heading": "What is a virtual interface?",
+      "summary": "`virtual interface` হলো একটি handle যা testbench top-level-এ instantiated প্রকৃত static `interface`-এর reference class-এর ভেতরে ধরে রাখে। যেহেতু `interface` static এবং class dynamic, তাই driver/monitor-এর মতো class-ভিত্তিক component-গুলো `virtual interface`-এর মাধ্যমেই DUT signal access করে।",
+      "codeExamples": [
+        {
+          "title": "Monitor class holding a virtual interface handle",
+          "language": "systemverilog",
+          "code": "class wishbone_monitor;\n\tvirtual wishbone_if \tm_vif; \t// A virtual interface handle\n\n\tvirtual task monitor;\n\t\tforever begin\n\t\t\t@(m_vif.clk);\n\t\t\t// Rest of the code\n\t\tend\n\tendtask\nendclass",
+          "explanation": "`m_vif` প্রকৃত `wishbone_if` instance-এর handle ধরে রাখে; `monitor` task-টি প্রতি `clk` edge-এ signal পর্যবেক্ষণ করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Why logic was introduced in SV?",
+      "summary": "Traditional Verilog-এ signal কোথায় ব্যবহৃত হচ্ছে (procedural vs continuous assignment) তার ওপর ভিত্তি করে বারবার `reg` বা `wire` বদলাতে হতো। SystemVerilog-এ **`logic`** যুক্ত করা হয়েছে যাতে একই 4-state type procedural block ও continuous assignment—উভয় জায়গাতেই সরাসরি ব্যবহার করা যায়।"
+    }
+  ],
+  "differences": {
+    "title": "Quick Comparison Highlights (Set 5)",
+    "headers": ["Comparison", "Option A", "Option B"],
+    "rows": [
+      ["`reg` vs `logic`", "`reg`: procedural blocks only (4-state)", "`logic`: procedural & continuous assignments (4-state)"],
+      ["`:=` vs `:/`", "Assigns full weight to **each** value in range", "Splits full weight evenly across all `N` values (`weight/N`)"],
+      ["`local` vs `protected`", "Visible only inside declaring class", "Visible inside declaring class and subclasses"],
+      ["`interface` vs `virtual interface`", "Static signal bundle connected to DUT at top", "Handle in class referencing the static interface"]
+    ]
+  },
+  "commonMistakes": [
+    "**`:=` আর `:/` গুলিয়ে ফেলা**: `[1:4] := 10` মানে প্রতিটি মানের weight `10` (মোট `40`), আর `[1:4] :/ 10` মানে পুরো range-এর মোট weight `10` (প্রতিটির `2.5`)।",
+    "**Subclass থেকে `local` member access করার চেষ্টা**: derived class-এ লাগলে অবশ্যই `protected` ব্যবহার করতে হবে।",
+    "**Class-এর ভেতর সরাসরি static `interface` instantiate করার চেষ্টা**: class-এ শুধুমাত্র `virtual interface` handle রাখা যায়।"
+  ],
+  "interviewNotes": [
+    "Code coverage-এর ৬টি প্রধান ধরন কী কী? — Statement, branch, expression, toggle, assertion, এবং FSM coverage।",
+    "Constraint-এ `rand` variable-কে সাময়িকভাবে frozen রাখতে কী ব্যবহার করবেন? — `obj.var.rand_mode(0)`।",
+    "একটি 8-bit bus-এ odd number of `1`s constraint-এ কোন system function সবচেয়ে সংক্ষিপ্ত? — `$countones(data) % 2 != 0`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question: Wishbone Monitor & Weighted Parity Stimulus Suite",
+    "question": "You are building a modular SystemVerilog testbench for a Wishbone-like peripheral whose RTL uses unified 4-state signals across both continuous and procedural logic. A class-based monitor observes the bus through a bundled interface handle, while a transaction generator produces odd-parity control bytes with weighted range distributions and strict access encapsulation.",
+    "tasks": [
+      "Connect the DUT and testbench through a parameterized interface and pass its handle into a class-based monitor using a virtual interface, justifying why unified `logic` declarations replace legacy `reg`/`wire` switching.",
+      "Structure the transaction hierarchy using OOP principles (encapsulation, inheritance, polymorphism) while restricting internal fields strictly to the declaring class versus exposing shared fields to derived classes.",
+      "Write a parity constraint ensuring an 8-bit field always contains an odd number of asserted bits, combine it with a weighted distribution contrasting per-item weighting versus range-divided weighting, and add runtime control to freeze randomization on selected fields.",
+      "Summarize which code coverage dimensions you would inspect after simulation to confirm the peripheral RTL is thoroughly exercised."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 5",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-5",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

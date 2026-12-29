@@ -1,0 +1,85 @@
+{
+  "id": "systemverilog-extern",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog 'extern'",
+  "summary": "Class-এ অনেক বড় method থাকলে পুরো body `class ... endclass`-এর ভেতর রাখলে readability কমে যায়। `extern` qualifier দিয়ে class-এর ভেতর কেবল method signature রেখে বাইরে scope resolution operator (`::`) দিয়ে মূল implementation লেখা হয়।",
+  "difficulty": "intermediate",
+  "tags": ["extern", "scope-resolution", "virtual", "constructor", "class-organization", "oop"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "Class-এর ভেতর `extern` দিয়ে signature declare করে বাইরে `ClassName::method_name` দিয়ে body define করতে হয়।",
+    "**Constructor** (`new`)-ও `extern` হিসেবে declare করা যায় (`extern function new(...);` এবং বাইরে `function ClassName::new(...);`)।",
+    "`extern` এবং `virtual` কেবল **in-class declaration**-এ বসে—external definition-এ কখনো repeat করা যাবে না।",
+    "`task`, value-returning `function` এবং `virtual` method—সব ক্ষেত্রেই `extern` একইভাবে কাজ করে।",
+    "In-class declaration ও external definition-এর argument list, default value এবং return type **হুবহু মিলতে হবে**, নাহলে compile error হয়।"
+  ],
+  "usage": "UVM-এর মতো অনেক method-সমৃদ্ধ base class-এ class declaration-টিকে সংক্ষিপ্ত table of contents-এর মতো পরিষ্কার রাখতে এবং implementation আলাদা include file-এ সাজিয়ে রাখতে `extern` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Basic Syntax",
+      "summary": "Class-এর ভেতর `extern` দিয়ে ঘোষণা করে বাইরে `ABC::display()` দিয়ে আসল body লেখা হয়।",
+      "codeExamples": [
+        {
+          "title": "Simple extern function declaration and out-of-class body",
+          "language": "systemverilog",
+          "code": "class ABC;\n  \n  // Let this function be declared here and defined later\n  // by \"extern\" qualifier\n  extern function void display();\n  \nendclass\n  \n// Outside the class body, we have the implementation of the\n// function declared as \"extern\"\nfunction void ABC::display();\n  \n   $display (\"Hello world\");\n  \nendfunction\n\nmodule tb;\n  \n  // Lets simply create a class object and call the display method\n  initial begin\n    ABC abc = new();\n    abc.display();\n  end\nendmodule",
+          "output": "ncsim> run\nHello world\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Class-এর ভেতর কেবল signature আছে, কিন্তু `ABC::display()` implementation-কে `ABC`-এর সাথে যুক্ত করে দেয় বলে `abc.display()` স্বাভাবিকভাবে `Hello world` প্রিন্ট করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Readability for Multi-Method Classes & `extern` Constructor",
+      "summary": "একাধিক method থাকা class-এ `extern` ব্যবহার করলে পুরো class body এক নজরে table of contents-এর মতো পড়া যায়; এমনকি `new()` constructor-ও `extern` করা সম্ভব।",
+      "codeExamples": [
+        {
+          "title": "Counter class with extern constructor and methods",
+          "language": "systemverilog",
+          "code": "class Counter;\n  local int value;\n\n  extern function new (int start_value = 0);\n  extern function void increment ();\n  extern function void decrement ();\n  extern function int get_value ();\nendclass\n\nfunction Counter::new (int start_value = 0);\n  value = start_value;\nendfunction\n\nfunction void Counter::increment ();\n  value++;\nendfunction\n\nfunction void Counter::decrement ();\n  value--;\nendfunction\n\nfunction int Counter::get_value ();\n  return value;\nendfunction\n\nmodule tb;\n  initial begin\n    Counter c = new (5);\n    c.increment ();\n    c.increment ();\n    c.decrement ();\n    $display (\"value = %0d\", c.get_value ());\n  end\nendmodule",
+          "explanation": "শুধু `Counter` class body পড়েই চারটি capability বোঝা যায় (`new`, `increment`, `decrement`, `get_value`)। এখানে `new(5)` → `5`, দুবার `increment()` → `7`, একবার `decrement()` → `6`; তাই `value = 6` প্রিন্ট হবে। নতুন method (যেমন `reset()`) যোগ করতেও পুরোনো method-এর body ছুঁতে হয় না।"
+        }
+      ]
+    },
+    {
+      "heading": "`extern` With `virtual` Methods and Qualifiers",
+      "summary": "`extern` ও `virtual` শুধু class body-এর ভেতরেই লিখতে হয়; বাইরের definition-এ কেবল `function`/`task`, return type এবং `ClassName::method` থাকে।",
+      "codeExamples": [
+        {
+          "title": "External definition omits both extern and virtual",
+          "language": "systemverilog",
+          "code": "class ABC;\n\tint \tdata;\n\n\textern virtual function void display();\nendclass\n\n// Definition of an external function using scope\n// resolution operator\nfunction void ABC::display();\n\t$display(\"data = 0x%0h\", data);\nendfunction",
+          "explanation": "Declaration-এ `extern virtual function void display();` থাকলেও external definition-এ শুধু `function void ABC::display();` লেখা হয়েছে—`extern` বা `virtual` repeat করা invalid syntax।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Declaration ও external definition-এ signature mismatch**: Argument list, default value বা return type না মিললে compile error হয়।",
+    "**External definition-এ `extern` বা `virtual` repeat করা**: এই দুটি qualifier কেবল in-class declaration-এ বৈধ।",
+    "**খুব ছোট single-line class-এ অকারণে `extern` ব্যবহার**: অপ্রয়োজনীয় indirection বাড়ে; একাধিক বড় method থাকলেই এর আসল সুবিধা পাওয়া যায়।"
+  ],
+  "interviewNotes": [
+    "একটি class constructor (`new`)-কে কি `extern` হিসেবে declare করা যায়? — হ্যাঁ, বাইরে `function ClassName::new(...); ... endfunction` দিয়ে define করতে হয়।",
+    "`extern virtual function` define করার সময় বাইরে কোন keyword-গুলো লেখা যাবে না? — `extern` এবং `virtual` দুটোই বাদ দিতে হবে।",
+    "In-class `extern` declaration আর external definition-এর default argument value না মিললে কী হবে? — Compile error।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A growing protocol `Scoreboard` class has become difficult to scan because its initialization, counters, reset control, reporting, and time-consuming checking logic all sit inline inside the class body.",
+    "tasks": [
+      "Refactor the class declaration into a clean table-of-contents style using `extern` declarations for a defaulted constructor, state-updating and reset void methods, a value-returning query function, a time-consuming `task`, and a `virtual` reporting method.",
+      "Provide all corresponding out-of-line implementations via scope resolution while ensuring forbidden qualifiers are not repeated externally.",
+      "Confirm which exact mismatches between an `extern` declaration and its external body (missing argument, altered default, mismatched return type, omitted body, or repeated qualifier) cause compilation errors, and state when `extern` helps readability versus creating unnecessary indirection."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog 'extern'",
+      "url": "https://chipverify.com/systemverilog/systemverilog-extern",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

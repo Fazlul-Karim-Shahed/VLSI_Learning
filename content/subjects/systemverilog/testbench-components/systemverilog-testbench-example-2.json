@@ -1,0 +1,160 @@
+{
+  "id": "systemverilog-testbench-example-2",
+  "subjectId": "systemverilog",
+  "categoryId": "testbench-components",
+  "title": "SystemVerilog Testbench Example 2",
+  "summary": "Example 1-এর ওপর ভিত্তি করে এই testbench-এ একটি `generator` যোগ করা হয়েছে, যা `event` (`drv_done`) দিয়ে driver-এর সাথে pace মেলায় এবং একটি address-based router (`switch`) verify করে। এখানে `monitor` `semaphore` দিয়ে দুটি thread চালায়—এবং শুরুতে stagger না করলে যে subtle coordination gap তৈরি হয় তাও ব্যাখ্যা করা হয়েছে।",
+  "difficulty": "advanced",
+  "tags": ["testbench", "switch", "generator", "event", "semaphore", "pipeline-monitor", "join-any"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "Generator নির্দিষ্ট সংখ্যক transaction (`num = 20`) তৈরি করে `drv_done` event-এর মাধ্যমে driver-এর সাথে pace রেখে পাঠায় এবং শেষে নিজেই terminate করে।",
+    "এখানে `env::run()`-এ `join_any` কার্যকর—কারণ `g0.run()` আসলেই শেষ হয়, ফলে blocking `t0.run()` সব item তৈরি শেষ হওয়া পর্যন্ত অপেক্ষা করে।",
+    "Monitor-এ দুটি identical thread কোনো offset ছাড়া একই `@(posedge vif.clk)` থেকে শুরু হলে back-to-back transaction-এ দুজনেই একই pulse-এ semaphore-এর জন্য race করতে পারে।",
+    "Unsigned variable-এ `addr >= 0` সবসময় সত্য এবং redundant—আসল routing শর্ত কেবল `addr <= ADDR_DIV`।",
+    "Scoreboard কেবল ততটাই নির্ভরযোগ্য যতটা monitor সঠিকভাবে paired transaction পাঠায়।"
+  ],
+  "usage": "AXI-এর মতো separate address ও data channel-ওয়ালা pipelined protocol-এ concurrent monitor thread ব্যবহার এবং generator-driven `fork...join_any` testbench termination বুঝতে এই উদাহরণটি অত্যন্ত গুরুত্বপূর্ণ।",
+  "sections": [
+    {
+      "heading": "Design (Address-Based Switch)",
+      "summary": "`switch` module `addr <= ADDR_DIV` (`8'h3F`) হলে transaction-টি `a` port-এ এবং নাহলে `b` port-এ ১ clock পর route করে।",
+      "codeExamples": [
+        {
+          "title": "DUT: switch",
+          "language": "systemverilog",
+          "code": "module switch\n  # (parameter ADDR_WIDTH = 8,\n     parameter DATA_WIDTH = 16,\n     parameter ADDR_DIV = 8'h3F\n    )\n  \n  ( input clk,\n   \tinput rstn,\n    input vld,\n  \n    input [ADDR_WIDTH-1:0] \taddr,\n   input [DATA_WIDTH-1:0] \tdata,\n  \n   output reg [ADDR_WIDTH-1:0] \taddr_a,\n   output reg [DATA_WIDTH-1:0] \tdata_a,\n\n   output reg [ADDR_WIDTH-1:0] \taddr_b,\n   output reg [DATA_WIDTH-1:0] \tdata_b\n  );\n  \n  always @ (posedge clk) begin\n    if (!rstn) begin\n      \taddr_a <= 0;\n    \tdata_a <= 0;\n    \taddr_b <= 0;\n    \tdata_b <= 0;\n    end else begin\n      if (vld) begin\n      \tif (addr >= 0 & addr <= ADDR_DIV) begin\n        \taddr_a <= addr;\n      \t\tdata_a <= data;\n          \taddr_b <= 0;\n          \tdata_b <= 0;\n      \tend else begin\n          \taddr_a <= 0;\n          \tdata_a <= 0;\n        \taddr_b <= addr;\n        \tdata_b <= data;\n      \tend\n      end\n    end\n  end\nendmodule",
+          "explanation": "`addr` unsigned হওয়ায় `addr >= 0` সবসময় সত্য ও redundant; প্রকৃত সিদ্ধান্ত শুধু `addr <= ADDR_DIV` দিয়েই হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Transaction Object, Generator & Driver",
+      "summary": "`switch_item`-এ request ও দুটি output port-এর fields থাকে। `generator` প্রতি item-এর পর `@(drv_done)` wait করে, আর `driver` কোনো `ready` handshake ছাড়া ১ clock-এ drive করে।",
+      "codeExamples": [
+        {
+          "title": "Transaction class: switch_item",
+          "language": "systemverilog",
+          "code": "// This is the base transaction object that will be used\n// in the environment to initiate new transactions and\n// capture transactions at DUT interface\nclass switch_item;\n  rand bit [7:0]  \taddr;\n  rand bit [15:0] \tdata;\n  bit [7:0] \t\taddr_a;\n  bit [15:0] \t\tdata_a;\n  bit [7:0] \t\taddr_b;\n  bit [15:0] \t\tdata_b;\n\n    // This function allows us to print contents of the data\n  \t// packet so that it is easier to track in a logfile\n  function void print (string tag=\"\");\n    $display (\"T=%0t %s addr=0x%0h data=0x%0h addr_a=0x%0h data_a=0x%0h addr_b=0x%0h data_b=0x%0h\",\n              \t$time, tag, addr, data, addr_a, data_a, addr_b, data_b);\n  endfunction\nendclass",
+          "explanation": "একই object-এ input (`addr`, `data`) এবং output (`addr_a`/`data_a`, `addr_b`/`data_b`) দুটোই রাখা হয়েছে।"
+        },
+        {
+          "title": "Generator class",
+          "language": "systemverilog",
+          "code": "// The generator class is used to generate a random\n// number of transactions with random addresses and data\n// that can be driven to the design\nclass generator;\n  mailbox drv_mbx;\n  event drv_done;\n  int num = 20;\n  \n  task run();\n    for (int i = 0; i < num; i++) begin\n      switch_item item = new;\n      item.randomize();\n      $display (\"T=%0t [Generator] Loop:%0d/%0d create next item\", $time, i+1, num);\n      drv_mbx.put(item);\n      @(drv_done);\n    end\n    $display (\"T=%0t [Generator] Done generation of %0d items\", $time, num);\n  endtask\nendclass",
+          "explanation": "Driver ও monitor-এর বিপরীতে `generator::run()` `num` (20) items তৈরি হয়ে গেলে আসলেই return করে।"
+        },
+        {
+          "title": "Driver class",
+          "language": "systemverilog",
+          "code": "// The driver is responsible for driving transactions to the DUT\n// All it does is to get a transaction from the mailbox if it is\n// available and drive it out into the DUT interface.\nclass driver;\n  virtual switch_if vif;\n  event drv_done;\n  mailbox drv_mbx;\n  \n  task run();\n    $display (\"T=%0t [Driver] starting ...\", $time);\n    @ (posedge vif.clk);\n  \n    // Try to get a new transaction every time and then assign\n    // packet contents to the interface. But do this only if the\n    // design is ready to accept new transactions\n    forever begin\n      switch_item item;\n  \n      $display (\"T=%0t [Driver] waiting for item ...\", $time);\n      drv_mbx.get(item);  \n\t  item.print(\"Driver\");\n      vif.vld \t<= 1;\n      vif.addr \t<= item.addr;\n      vif.data <= item.data;\n  \n      // When transfer is over, raise the done event\n      @ (posedge vif.clk);\n      vif.vld \t<= 0;\n      ->drv_done;\n    end  \n  endtask\nendclass",
+          "explanation": "`->drv_done` সাথে সাথে generator জাগায় বলে পরের clock-এই `vld` আবার high হয়—অর্থাৎ transactions back-to-back চলে, কোনো idle gap থাকে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Two-Thread Monitor & Coordination Gap",
+      "summary": "Monitor `semaphore(1)` ব্যবহার করে দুটি thread (`Thread0`, `Thread1`) চালায় যাতে address ও data phase pipeline করা যায়—কিন্তু দুটিই একই clock edge-এ শুরু হওয়ায় back-to-back traffic-এ race হতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Monitor class (unoffset threads)",
+          "language": "systemverilog",
+          "code": "// The monitor has a virtual interface handle with which\n// it can monitor the events happening on the interface.\n// It sees new transactions and then captures information\n// into a packet and sends it to the scoreboard\n// using another mailbox.\nclass monitor;\n  virtual switch_if vif;\n  mailbox scb_mbx;\n  semaphore sema4;\n  \n  function new ();\n    sema4 = new(1);\n  endfunction\n  \n  task run();\n    $display (\"T=%0t [Monitor] starting ...\", $time);\n  \n    // To get a pipeline effect of transfers, fork two threads\n    // where each thread uses a semaphore for the address phase\n\tfork\n      sample_port(\"Thread0\");\n      sample_port(\"Thread1\");\n    join\n  endtask\n  \n  task sample_port(string tag=\"\");\n    // This task monitors the interface for a complete\n    // transaction and pushes into the mailbox when the\n    // transaction is complete\n    forever begin\n      @(posedge vif.clk);\n      if (vif.rstn & vif.vld) begin\n        switch_item item = new;\n        sema4.get();\n        item.addr = vif.addr;\n        item.data = vif.data;\n        $display(\"T=%0t [Monitor] %s First part over\",\n                 \t\t\t\t\t\t$time, tag);\n        @(posedge vif.clk);\n\t\tsema4.put();\n        item.addr_a = vif.addr_a;\n        item.data_a = vif.data_a;  \n        item.addr_b = vif.addr_b;\n        item.data_b = vif.data_b;\n        $display(\"T=%0t [Monitor] %s Second part over\",\n                 \t\t\t\t\t\t$time, tag);  \n        scb_mbx.put(item);\n        item.print({\"Monitor_\", tag});  \n      end\n    end\n  endtask\nendclass",
+          "explanation": "প্রথম `vld` pulse-এ `Thread0` ও `Thread1` উভয়ই একসাথে জেগে semaphore-এর জন্য race করে। Scheduling নির্ভর হয়ে যাওয়ায় simulator-ভেদে alternation নষ্ট হয়ে যেতে পারে।"
+        },
+        {
+          "title": "Variation: Staggering Thread1 by one clock cycle",
+          "language": "systemverilog",
+          "code": "task run();\n  $display (\"T=%0t [Monitor] starting ...\", $time);\n\n  fork\n    sample_port(\"Thread0\");\n    begin\n      // Give Thread1 a one-cycle head start delay so it isn't\n      // reacting to the exact same first pulse as Thread0\n      @(posedge vif.clk);\n      sample_port(\"Thread1\");\n    end\n  join\nendtask",
+          "explanation": "`Thread1` শুরুর আগে একটি `@(posedge vif.clk)` যোগ করে দুটি thread-কে offset দেওয়া হয়েছে—তবে ব্যবহার করার আগে অবশ্যই simulation run করে verify করা উচিত।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Why Back-to-Back Traffic Exposes This Gap",
+        "content": "Transaction-এর মাঝে idle gap থাকলে দুটি thread স্বাভাবিকভাবে আলাদা হতে পারত; কিন্তু back-to-back `vld` pulse-এ উভয় thread বারবার একই clock edge-এ পৌঁছে যাওয়ার ঝুঁকি তৈরি হয়।"
+      }
+    },
+    {
+      "heading": "Scoreboard",
+      "summary": "Scoreboard `item.addr inside {[0:'h3f]}` দেখে যাচাই করে transaction সঠিক output port (`a` বা `b`)-এ গেছে কি না।",
+      "codeExamples": [
+        {
+          "title": "Scoreboard class",
+          "language": "systemverilog",
+          "code": "// The scoreboard is responsible to check data integrity. Since\n// the design routes packets based on an address range, the\n// scoreboard checks that the packet's address is within valid\n// range.\nclass scoreboard;\n  mailbox scb_mbx;\n  \n  task run();\n    forever begin\n      switch_item item;\n      scb_mbx.get(item);\n  \n      if (item.addr inside {[0:'h3f]}) begin\n        if (item.addr_a != item.addr | item.data_a != item.data)\n          $display (\"T=%0t [Scoreboard] ERROR! Mismatch addr=0x%0h data=0x%0h addr_a=0x%0h data_a=0x%0h\", $time, item.addr, item.data, item.addr_a, item.data_a);\n        else\n          $display (\"T=%0t [Scoreboard] PASS! addr=0x%0h data=0x%0h addr_a=0x%0h data_a=0x%0h\", $time, item.addr, item.data, item.addr_a, item.data_a);\n  \n      end else begin\n        if (item.addr_b != item.addr | item.data_b != item.data)\n          $display (\"T=%0t [Scoreboard] ERROR! Mismatch addr=0x%0h data=0x%0h addr_b=0x%0h data_b=0x%0h\", $time, item.addr, item.data, item.addr_b, item.data_b);\n        else\n          $display (\"T=%0t [Scoreboard] PASS! addr=0x%0h data=0x%0h addr_b=0x%0h data_b=0x%0h\", $time, item.addr, item.data, item.addr_b, item.data_b);\n      end\n    end\n  endtask\nendclass",
+          "explanation": "Monitor ভুল pair-এর request ও response পাঠালে scoreboard সেটি ধরতে পারবে না—তাই monitor thread coordination সঠিক হওয়া জরুরি।"
+        }
+      ]
+    },
+    {
+      "heading": "Environment, Test, Interface & Testbench Top",
+      "summary": "এখানে `g0.run()` terminate করায় `env::run()`-এর `join_any` এবং blocking `t0.run()` মিলিয়ে ২০টি item তৈরি শেষ না হওয়া পর্যন্ত simulation অপেক্ষা করে।",
+      "codeExamples": [
+        {
+          "title": "Environment class",
+          "language": "systemverilog",
+          "code": "// The environment is a container object simply to hold\n// all verification  components together. This environment can\n// then be reused later and all components in it would be\n// automatically connected and available for use\nclass env;\n  driver \t\td0; \t\t// Driver handle\n  monitor \t\tm0; \t\t// Monitor handle\n  generator\t\tg0; \t\t// Generator Handle\n  scoreboard\ts0; \t\t// Scoreboard handle\n  \n  mailbox \tdrv_mbx; \t\t// Connect GEN -> DRV\n  mailbox \tscb_mbx; \t\t// Connect MON -> SCB\n  event \tdrv_done; \t\t// Indicates when driver is done\n  \n  virtual switch_if vif; \t// Virtual interface handle\n  \n  function new();\n    d0 = new;\n    m0 = new;\n    g0 = new;\n    s0 = new;\n    drv_mbx = new();\n    scb_mbx = new();\n  \n    d0.drv_mbx = drv_mbx;\n    g0.drv_mbx = drv_mbx;\n    m0.scb_mbx = scb_mbx;\n    s0.scb_mbx = scb_mbx;\n  \n    d0.drv_done = drv_done;\n    g0.drv_done = drv_done;\n  endfunction\n  \n  virtual task run();\n    d0.vif = vif;\n    m0.vif = vif;\n  \n    fork\n      d0.run();\n      m0.run();\n      g0.run();\n      s0.run();\n    join_any\n  endtask\nendclass",
+          "explanation": "Example 1-এর তুলনায় এখানে `join_any` অর্থবহ, কারণ `g0.run()` ২০টি item বানানোর পর সত্যিই শেষ হয়।"
+        },
+        {
+          "title": "Test class",
+          "language": "systemverilog",
+          "code": "// Test class instantiates the environment and starts it.\nclass test;\n  env e0;\n  \n  function new();\n    e0 = new;\n  endfunction\n  \n  task run();\n    e0.run();\n  endtask\nendclass",
+          "explanation": "`e0.run()` এখানে fork না করে plain blocking call হিসেবে চালানো হয়েছে, ফলে `tb` স্বয়ংক্রিয়ভাবে generator শেষ হওয়া পর্যন্ত অপেক্ষা করে।"
+        },
+        {
+          "title": "Interface: switch_if",
+          "language": "systemverilog",
+          "code": "// Design interface used to monitor activity and capture/drive\n// transactions\ninterface switch_if (input bit clk);\n  logic \t\trstn;\n  logic \t\tvld;\n  logic [7:0] \taddr;\n  logic [15:0]\tdata;\n  \n  logic [7:0] \taddr_a;\n  logic [15:0]\tdata_a;\n  \n  logic [7:0] \taddr_b;\n  logic [15:0]\tdata_b;\nendinterface",
+          "explanation": "Input request ও দুটি output port (`a` ও `b`)-এর সব signal একটি interface-এ রাখা হয়েছে।"
+        },
+        {
+          "title": "Top-level testbench module: tb",
+          "language": "systemverilog",
+          "code": "// Top level testbench module to instantiate design, interface\n// start clocks and run the test\nmodule tb;\n  reg clk;\n  \n  always #10 clk =~ clk;\n  switch_if \t_if (clk);\n  switch u0 ( \t.clk(clk),\n             .rstn(_if.rstn),\n             .addr(_if.addr),\n             .data(_if.data),\n             .vld (_if.vld),\n             .addr_a(_if.addr_a),\n             .data_a(_if.data_a),\n             .addr_b(_if.addr_b),\n             .data_b(_if.data_b));\n  test t0;\n  \n  initial begin\n    {clk, _if.rstn} <= 0;\n  \n    // Apply reset and start stimulus\n    #20 _if.rstn <= 1;\n    t0 = new;\n    t0.e0.vif = _if;\n    t0.run();\n  \n    // Because multiple components and clock are running\n    // in the background, we need to call $finish explicitly\n    #50 $finish;\n  end\n  \n  // System tasks to dump VCD waveform file\n  initial begin\n    $dumpfile (\"dump.vcd\");\n    $dumpvars;\n  end\nendmodule",
+          "explanation": "`t0.run()` সব ২০টি item তৈরি হলে তবেই return করে; পরের `#50` শুধু in-flight transaction শেষ করার buffer, আর clock/forever loop চালু থাকায় `$finish` প্রয়োজন।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "join_any in Example 1 vs Example 2",
+    "headers": ["Aspect", "Testbench Example 1", "Testbench Example 2"],
+    "rows": [
+      ["Generator আছে?", "না (stimulus সরাসরি `test`-এ)", "হ্যাঁ (`g0.run()` `num` item পর শেষ হয়)"],
+      ["`env::run()`-এর `join_any`", "কখনো resolve হয় না (সব `forever`)", "`g0.run()` শেষ হলেই resolve হয়"],
+      ["`test::run()` call", "`fork e0.run(); join_none`", "Plain blocking `e0.run()`"],
+      ["Simulation stop buffer", "`#200 $finish` একমাত্র wait", "`#50 $finish` কেবল in-flight drain buffer"]
+    ]
+  },
+  "commonMistakes": [
+    "**দুটি pipeline monitor thread offset ছাড়া শুরু করা**: দুজনই একই clock edge-এ wait করলে প্রথম pulse থেকেই race করতে পারে।",
+    "**Unsigned variable-এ `addr >= 0` লেখা**: এটি সবসময় true এবং কোনো filtering করে না।",
+    "**`join_any`-কে সবসময় ঠিক বা ভুল ধরে নেওয়া**: forked task-গুলোর অন্তত একটি আসলেই terminate করলে তবেই `join_any` কার্যকর।"
+  ],
+  "interviewNotes": [
+    "Back-to-back traffic-এ unoffset দুই-thread monitor কেন ঝুঁকিপূর্ণ? — Idle gap না থাকায় দুটি thread বারবার একই clock edge-এ জেগে semaphore race-এ জড়াতে পারে।",
+    "এখানে `env::run()`-এ `join_any` কেন অর্থবহ? — কারণ `generator::run()` নির্দিষ্ট সংখ্যক transaction-এর পর সত্যিই শেষ হয়।",
+    "Plain blocking `t0.run()` ব্যবহারের সুবিধা কী? — Caller স্বয়ংক্রিয়ভাবে generator শেষ হওয়া পর্যন্ত wait করে, আলাদা event লাগে না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are verifying an address-routing packet switch (`route_if` with `clk`, `rstn`, `vld`, `addr`, `data`, and two output ports) that delivers routed results one clock cycle after each valid input, under back-to-back traffic generated by a randomized generator.",
+    "tasks": [
+      "Build the generator-driven environment (`generator`, `driver`, `monitor`, `scoreboard`, `env`, and `test`) using event-based generator-driver pacing so stimulus flows back-to-back without idle gaps.",
+      "Design a two-thread semaphore-coordinated monitor to pipeline the request and output phases, deliberately expose why unoffset threads race on consecutive valid pulses, and fix the staggering before checking results.",
+      "Implement range-based port checking in the scoreboard without redundant unsigned comparisons, and note why scoreboard correctness depends on accurate monitor pairing.",
+      "Use `join_any` inside the environment paired with a blocking test call and an in-flight drain delay before `$finish`, contrasting this termination behavior against an all-forever environment."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Testbench Example 2",
+      "url": "https://chipverify.com/systemverilog/systemverilog-testbench-example-2",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

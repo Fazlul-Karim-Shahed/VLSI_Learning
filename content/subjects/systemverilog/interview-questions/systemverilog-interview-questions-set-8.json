@@ -1,0 +1,165 @@
+{
+  "id": "systemverilog-interview-questions-set-8",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 8",
+  "summary": "এই সেটে `program` block-এ `always` না থাকার কারণ, in-line constraints, cross-coverage-এর সুবিধা, uppercase hex display workaround, dynamic array exclusion constraint, `repeat` loop output puzzle, overriding vs overloading, verification approaches, এবং `always_comb` vs `always @(*)` নিয়ে ১০টি প্রশ্ন সংকলিত হয়েছে।",
+  "difficulty": "advanced",
+  "tags": ["interview-questions", "program-block", "inline-constraints", "cross-coverage", "constraints", "dynamic-array", "repeat-loop", "overriding", "overloading", "always-comb"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "`program` block নির্দিষ্ট সময়ে শেষ হওয়ার উদ্দেশ্যে তৈরি; তাই এতে চিরকাল চলমান `always` block রাখা যায় না।",
+    "Inline constraint (`with { ... }`) সরাসরি randomize call-এর সাথে অতিরিক্ত শর্ত যোগ করে।",
+    "Hex মান uppercase-এ দেখাতে `%H` যথেষ্ট নয়; `str.hextoa(y)` ও `str.toupper` ব্যবহার করতে হয়।",
+    "`repeat (count)` loop শুরুতেই iteration সংখ্যা ঠিক করে নেয়; loop-এর ভেতর `count` বদলালেও iteration সংখ্যা বদলায় না।",
+    "SystemVerilog **method overriding** সমর্থন করে, কিন্তু **method overloading** সমর্থন করে না; আর `always_comb` time zero-তে একবার trigger হয় এবং function body-র ভেতরের signal পরিবর্তনেও sensitive।"
+  ],
+  "usage": "Advanced SV interview-এ scheduling semantics, coverage strategy, constraint tricks, OOP nuance এবং RTL combinational block-এর সূক্ষ্ম পার্থক্য ঝালাই করতে এই সেটটি ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Why can't program blocks have an always block in them?",
+      "summary": "`always` একটি concurrent process যা চিরকাল চলে এবং sensitivity list-এর signal বদলালে বারবার trigger হয়। কিন্তু `program` block-এর উদ্দেশ্য হলো DUT-তে stimulus দিয়ে নির্দিষ্ট এক সময়ে শেষ হয়ে যাওয়া; এতে `always` থাকলে program শেষ হতে আটকে যাবে, তাই এটি অনুমোদিত নয়।"
+    },
+    {
+      "heading": "What are in-line constraints?",
+      "summary": "Randomize কল করার সময় সরাসরি `with { ... }` block-এর ভেতরে অতিরিক্ত constraint লেখার পদ্ধতিই হলো in-line constraint।",
+      "codeExamples": [
+        {
+          "title": "Inline constraint with std::randomize",
+          "language": "systemverilog",
+          "code": "\tbit [7:0] \tdata;\n\n\tstd::randomize(data) with { data > 7; }; \t// in-line constraint",
+          "explanation": "আলাদা constraint block না লিখেই সরাসরি `randomize` call-এর সাথে `data > 7` শর্তটি জুড়ে দেওয়া হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "What are the advantages of cross-coverage?",
+      "summary": "Cross-coverage দুই বা ততোধিক variable বা condition-এর coverage data একত্রিত করে মাপে। এর প্রধান সুবিধাগুলো হলো:",
+      "bullets": [
+        "**Better coverage granularity**: আলাদা coverpoint-এর বদলে একাধিক variable-এর সমন্বিত goal define করা যায়, যা corner case ও অপ্রত্যাশিত interaction ধরতে সাহায্য করে।",
+        "**Reduced verification effort**: একাধিক condition একত্রিত করায় জটিল design-এ আলাদা করে অসংখ্য coverpoint পরীক্ষা করার শ্রম ও সময় বাঁচে।",
+        "**Improved result analysis**: বিভিন্ন variable-এর মধ্যে correlation দেখানো বিস্তারিত report পাওয়া যায়, যা targeted verification-এ সহায়ক।"
+      ]
+    },
+    {
+      "heading": "What are constraints?",
+      "summary": "SystemVerilog constraints simulation-এর সময় random variable-গুলো কোন কোন বৈধ মান নিতে পারবে তা নিয়ন্ত্রণ করে। এর মাধ্যমে মানের সীমা এবং একাধিক variable-এর মধ্যে সম্পর্ক বা শর্ত নির্ধারণ করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Basic class constraint block",
+          "language": "systemverilog",
+          "code": "\trand bit [7:0]  data;\n\n\tconstraint myConstraint {\n  \t\tdata inside {[0:10]};\n\t}",
+          "explanation": "`myConstraint` block-টি `data`-কে `0` থেকে `10` সীমার ভেতরে থাকতে বাধ্য করে।"
+        }
+      ]
+    },
+    {
+      "heading": "How can we display hex values of a variable in uppercase?",
+      "summary": "`$display`-তে `%H` লিখলেই hex value স্বয়ংক্রিয়ভাবে uppercase-এ print হয় না। এর workaround হিসেবে string-এর `hextoa()` ও `toupper` method ব্যবহার করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Displaying a hex value in uppercase",
+          "language": "systemverilog",
+          "code": "bit [31:0] y = 32'hCAFE_4BED;\nstring str;\n \nstr.hextoa(y);\n$display(str.toupper);",
+          "explanation": "`str.hextoa(y)` সংখ্যাটিকে hex string-এ রূপান্তর করে এবং `str.toupper` পুরো string-টি uppercase করে `$display` দিয়ে print করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Constrain a dynamic array such that it does not pick values from another array.",
+      "summary": "`foreach` loop-এর ভেতর negated `inside` (`!(da[i] inside {myq})`) ব্যবহার করে নিশ্চিত করা যায় যে dynamic array-এর কোনো element অন্য queue বা array-এর মান নেবে না।",
+      "codeExamples": [
+        {
+          "title": "Excluding queue elements from a randomized dynamic array",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit [3:0] \tda [];\n\tbit [3:0] \tmyq [$];\n\n\tinitial begin\n\t\trepeat (10) myq.push_back($random);\n\n\t\tstd::randomize (da) with {  da.size == 10;\n\t\t\t\t\t\t\t\t\tforeach (da[i]) { ! (da[i] inside {myq}); }\n\t\t\t\t\t\t\t\t };\n\tend\nendmodule",
+          "explanation": "প্রথমে `myq`-তে 10টি random মান রাখা হয়েছে। এরপর `std::randomize(da)`-তে `da.size == 10` এবং প্রতিটি `da[i]` যেন `myq`-এর বাইরে থাকে তা বাধ্যতামূলক করা হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "What is the output for a repeat loop that decrements its count variable inside the loop?",
+      "summary": "`repeat` loop শুরুতেই নির্ধারিত সংখ্যক iteration লক করে নেয়; loop চলাকালে count variable পরিবর্তন করলেও iteration সংখ্যা বদলায় না। তাই নিচের কোডে `hello` ঠিক 5 বারই print হবে।",
+      "codeExamples": [
+        {
+          "title": "Modifying repeat count inside loop body",
+          "language": "systemverilog",
+          "code": "initial begin\n\tbyte loop = 5;\n\n\trepeat (loop) begin\n\t\t$display(\"hello\");\n\t\tloop -= 1;\n\tend\nend",
+          "output": "hello\nhello\nhello\nhello\nhello",
+          "explanation": "`repeat (loop)` entry-এর সময় `loop`-এর মান (`5`) মূল্যায়ন করে নেয়। পরে ভেতরে `loop -= 1` হলেও loop মোট 5 বারই চলবে।"
+        }
+      ]
+    },
+    {
+      "heading": "What is the difference between overriding and overloading?",
+      "summary": "**Overriding** হলো inherited method-এর জন্য subclass-এ একই signature-সহ নতুন implementation দেওয়া। **Overloading** হলো একই class-এ একই নামে ভিন্ন parameter list-সহ একাধিক method রাখা।",
+      "bullets": [
+        "**Overriding**: name, return type ও parameters একই থাকে; subclass object call করলে subclass-এর নতুন implementation চলে।",
+        "**Overloading**: parameter-এর সংখ্যা বা type ভিন্ন হওয়ায় call-এর সময় argument দেখে সঠিক method বেছে নেওয়া হয়।"
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "SystemVerilog Support",
+        "content": "SystemVerilog-এ **method overloading সমর্থিত নয়** (not supported)।"
+      }
+    },
+    {
+      "heading": "What are the different types of verification approaches?",
+      "summary": "Design যাচাই করার জন্য একাধিক verification approach প্রচলিত আছে:",
+      "bullets": [
+        "**Simulation-based verification**: testbench ও stimulus দিয়ে simulator-এ design পরীক্ষা করা।",
+        "**Formal verification**: গাণিতিক প্রমাণ/property ব্যবহার করে design correctness যাচাই করা।",
+        "**Emulation / FPGA prototyping**: hardware platform-এ দ্রুত গতিতে বড় design পরীক্ষা করা।"
+      ]
+    },
+    {
+      "heading": "What is the difference between always_comb and always @(*)?",
+      "summary": "Combinational logic লেখার জন্য উভয়ই ব্যবহৃত হলেও trigger timing, function sensitivity, delay ও multi-driver check-এ এদের মধ্যে গুরুত্বপূর্ণ পার্থক্য আছে।",
+      "bullets": [
+        "**Time zero execution**: সব `initial` ও `always` শুরু হওয়ার পর `always_comb` time zero-তে স্বয়ংক্রিয়ভাবে একবার trigger হয়; `always @(*)` তখনই প্রথম trigger হয় যখন sensitivity list-এর কোনো signal বদলায়।",
+        "**Function sensitivity**: `always_comb`-এর ভেতরে function call থাকলে function-এর ভেতরে পড়া সব signal-এর পরিবর্তনেও এটি sensitive; `always @(*)` শুধু function-এর arguments-এর পরিবর্তনে sensitive।",
+        "**Timing constructs**: `always_comb`-এর ভেতরে delay বা timing control statement লেখা যায় না।",
+        "**Single assignment rule**: `always_comb`-এর LHS-এ থাকা variable অন্য কোনো parallel process থেকে assign করা যায় না।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "always_comb vs always @(*) & Overriding vs Overloading",
+    "headers": ["Feature", "Option A", "Option B"],
+    "rows": [
+      ["Time-zero trigger", "`always_comb`: executes once automatically at time 0", "`always @(*)`: waits until a signal in sensitivity list changes"],
+      ["Function sensitivity", "`always_comb`: sensitive to signals read inside called function", "`always @(*)`: sensitive only to arguments passed to function"],
+      ["Delays & LHS drivers", "`always_comb`: no timing delays; no other parallel driver on LHS", "`always @(*)`: less strict"],
+      ["OOP method reuse", "Overriding: same signature in subclass (supported in SV)", "Overloading: same name, different params in same class (not supported in SV)"]
+    ]
+  },
+  "commonMistakes": [
+    "`$display(\"%H\", y)` দিয়ে uppercase hex output আশা করা—এর বদলে `str.hextoa(y)` ও `str.toupper` ব্যবহার করতে হয়।",
+    "মনে করা যে `repeat (n)`-এর ভেতর `n` কমালে loop আগেই থেমে যাবে—বাস্তবে `repeat` entry-তে iteration সংখ্যা fix করে নেয়।",
+    "`program` block-এর ভেতর `always` block লেখা অথবা SystemVerilog-এ method overloading চেষ্টা করা—দুটিই language নিয়মের পরিপন্থী।"
+  ],
+  "interviewNotes": [
+    "Cross-coverage একাধিক variable-এর correlation ধরে, corner case বের করে এবং আলাদা coverpoint সংখ্যা কমায়।",
+    "Verification approaches: simulation-based verification, formal verification, emulation বা FPGA prototyping।",
+    "`always_comb` synthesis ও simulation mismatch কমাতে `always @(*)`-এর চেয়ে বেশি নিরাপদ।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are reviewing and extending a mixed RTL/SV verification suite for a packet router. The team wants stricter combinational modeling in the RTL, exclusion-based dynamic payload generation in the testbench, clean uppercase hex logging for debug triage, and stronger corner-case coverage reporting without violating SystemVerilog language rules. Address the tasks below.",
+    "tasks": [
+      "Audit an RTL combinational block that calls a helper function and explain how migrating from `always @(*)` to `always_comb` changes time-zero evaluation, sensitivity inside the function, timing controls, and multiple-driver checks.",
+      "Build a randomized dynamic payload array using inline constraints so none of its elements overlap with a pre-populated blacklist queue, noting when a standalone `constraint` block is preferable.",
+      "Format logged diagnostic registers in uppercase hexadecimal reliably without relying on `%H`, and predict the iteration count of a `repeat` loop that mutates its count variable during execution.",
+      "Refactor a testbench packet class hierarchy using method overriding (avoiding unsupported overloading), keep the `program` block compliant by avoiding `always`, and justify adding cross-coverage alongside your chosen mix of simulation, formal, and emulation/FPGA prototyping."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 8",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-8",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

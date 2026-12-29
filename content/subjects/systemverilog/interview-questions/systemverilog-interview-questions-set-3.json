@@ -1,0 +1,147 @@
+{
+  "id": "systemverilog-interview-questions-set-3",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 3",
+  "summary": "SystemVerilog interview-এর তৃতীয় সেট। এখানে `virtual` ও `pure virtual` function, static vs dynamic casting, randomization-এর প্রয়োজনীয়তা, `while` vs `do-while`, bidirectional constraints, `integer` vs `int`, divisibility constraint, parameterized classes, এবং monitor-scoreboard যোগাযোগ (`mailbox`) সংক্ষেপে তুলে ধরা হয়েছে।",
+  "difficulty": "basic",
+  "tags": ["interview", "virtual function", "pure virtual", "static cast", "dynamic cast", "randomization", "while", "do-while", "bidirectional constraint", "integer", "int", "parameterized class", "mailbox"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "Static cast (`type'(expr)`) compile time-এ compatibility যাচাই করে, কিন্তু value conversion simulation time-এ চলে এবং truncation হতে পারে; dynamic cast runtime-এ type যাচাই করে বলে নিরাপদ।",
+    "`pure virtual` function-এর base class-এ কোনো body থাকে না—derived class-কে অবশ্যই সেটি implement করতে হবে, নাহলে সেটিও abstract থেকে যাবে।",
+    "SystemVerilog-এর constraint সবসময় **bidirectionally** solved হয়; তাই implication (`a -> b`) লিখলেও উভয় variable-এর সম্ভাব্য মান একে অপরকে প্রভাবিত করে।",
+    "`integer` হলো 32-bit signed **4-state** type, আর `int` হলো 32-bit signed **2-state** type।",
+    "Monitor থেকে scoreboard-এ transaction পাঠাতে সাধারণত **`mailbox`** ব্যবহৃত হয়।"
+  ],
+  "usage": "OOP polymorphism, casting, constrained-random basics এবং testbench component communication-সংক্রান্ত প্রশ্নের দ্রুত revision-এর জন্য এই সেটটি কার্যকর।",
+  "sections": [
+    {
+      "heading": "What is virtual function?",
+      "summary": "`virtual function` base class-এ একটি function signature define করে যা derived class-এ override করা যায়। এটি OOP ও UVM-এ runtime customization এবং testbench component reuse-এর জন্য ব্যাপকভাবে ব্যবহৃত হয়।"
+    },
+    {
+      "heading": "Difference between static and dynamic casting",
+      "summary": "উভয়ই type conversion operation, তবে type safety check কখন হয় তাতে মূল পার্থক্য।",
+      "bullets": [
+        "**Static casting (`type'(expr)`)**: compile time-এ source ও target type compatible কিনা একবার check করে। Operand constant না হলে আসল value conversion এখনো simulation time-এ হয়, তাই এটি কেবল runtime type-check খরচমুক্ত—এবং ডাটা বড় হলে truncation/data loss হতে পারে।",
+        "**Dynamic casting**: runtime-এ object-এর প্রকৃত type নির্ধারণ করে convert করে। এটি কিছুটা জটিল ও কম efficient হলেও invalid conversion runtime-এ detect ও handle করতে পারে বলে বেশি নিরাপদ।"
+      ]
+    },
+    {
+      "heading": "Difference between virtual and pure virtual function",
+      "summary": "`virtual` function-এর base class-এ implementation থাকতে পারে এবং derived class চাইলে তা override করে। বিপরীতে `pure virtual` function-এর base class-এ কোনো body থাকে না—derived class-কে তা অবশ্যই implement করতে হয়, নাহলে derived class-টিও abstract থাকে এবং instantiate করা যায় না।",
+      "codeExamples": [
+        {
+          "title": "Abstract base class with pure virtual function",
+          "language": "systemverilog",
+          "code": "virtual class BasePacket;\n  pure virtual function int transfer(bit[31:0] data); // No implementation\nendclass\n\nclass ExtPacket extends BasePacket;\n  virtual function int transfer(bit[31:0] data);    \n    ...\n  endfunction\nendclass",
+          "explanation": "`BasePacket` একটি `virtual` (abstract) class যাতে `transfer`-এর কোনো body নেই। `ExtPacket` সেটি extend করে `transfer` implement করায় এটি একটি concrete instantiable class হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Why do we need randomization in SystemVerilog?",
+      "summary": "বড় design-এর input space হাতে লিখে শেষ করা যায় না; randomization কম পরিশ্রমে corner case ও অপ্রত্যাশিত bug খুঁজে পেতে সাহায্য করে।",
+      "bullets": [
+        "**Covering a large input space**: স্বয়ংক্রিয়ভাবে অসংখ্য input combination sample করে directed test-এ না ভাবা corner case-এ পৌঁছায়।",
+        "**Constrained, meaningful stimulus**: `constraint` block দিয়ে `rand` variable-কে legal/protocol-compliant সীমার মধ্যে রেখে অর্থবহ stimulus তৈরি করে।",
+        "**Reusable tests**: প্রতিটি scenario-র জন্য নতুন directed test না লিখে শুধু constraint বা random seed বদলেই test reuse করা যায়।",
+        "**Catching unanticipated bugs**: যেসব condition combination আগে ভাবা হয়নি, randomization সেগুলো expose করতে পারে।"
+      ]
+    },
+    {
+      "heading": "Difference between while and do while.",
+      "summary": "উভয় loop condition-এর ওপর ভিত্তি করে বারবার চলে, তবে condition কখন যাচাই হয় তাতে পার্থক্য রয়েছে।",
+      "bullets": [
+        "**Execution**: `while`-এ আগে condition check হয়, তারপর body চলে। `do-while`-এ আগে body একবার চলে, তারপর condition check হয়—তাই condition শুরুতে false হলেও body অন্তত একবার চলবে।",
+        "**Loop condition**: `while` প্রতিটি iteration-এর শুরুতে এবং `do-while` প্রতিটি iteration-এর শেষে condition পরীক্ষা করে।",
+        "**Syntax**: `for` loop-এর মতো দুটির কোনোটিতেই built-in initializer নেই—loop variable আগে আলাদাভাবে initialize করতে হয়। `while (expression) statement` শুরুতে condition রাখে, আর `do statement while (expression);` শেষে condition ও trailing semicolon চায়।",
+        "**Use Cases**: শর্ত শুরুতে false হলে একবারও চালানো না চাইলে `while`, আর অন্তত একবার চালানো নিশ্চিত করতে চাইলে `do-while`।"
+      ]
+    },
+    {
+      "heading": "Explain bidirectional constraints",
+      "summary": "SystemVerilog-এর constraint-গুলো **bidirectionally** solve হয়—অর্থাৎ একাধিক variable-এর মধ্যকার সম্পর্ক দুই দিক থেকেই solver বিবেচনা করে। ফলে এক variable-এর মান অন্য variable-এর সম্ভাব্য মানকেও সীমাবদ্ধ করে।",
+      "codeExamples": [
+        {
+          "title": "Implication constraint example",
+          "language": "systemverilog",
+          "code": "    data_valid -> data_ready;",
+          "explanation": "এই implication constraint বলে যে `data_valid` asserted হলে `data_ready`-ও asserted হতে হবে। Bidirectional solve-এর কারণে `data_ready == 0` হলে solver `data_valid == 1` pick করতে পারবে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Difference between integer and int",
+      "summary": "**`integer`** হলো 32-bit signed **4-state** data type (`0, 1, X, Z`), আর **`int`** হলো 32-bit signed **2-state** data type (`0, 1`)।"
+    },
+    {
+      "heading": "Write a constraint to have a variable divisible by 5.",
+      "summary": "Modulo operator (`%`) ব্যবহার করে remainder `0` নিশ্চিত করলে variable-টি `5` দ্বারা বিভাজ্য হবে।",
+      "codeExamples": [
+        {
+          "title": "Divisible-by-5 constraint",
+          "language": "systemverilog",
+          "code": "constraint c_div5 { my_variable % 5 == 0; }",
+          "explanation": "`my_variable % 5 == 0` শর্তের ফলে solver শুধুমাত্র সেই মানগুলোই বেছে নেয় যেগুলো 5 দিয়ে ভাগ করলে ভাগশেষ 0 হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What are parameterized classes?",
+      "summary": "Parameterized class হলো এমন class যা এক বা একাধিক parameter (যেমন `type` বা value parameter) দিয়ে define করা হয়, ফলে instantiation-এর সময় সেটিকে ভিন্ন data type বা size-এর জন্য customize করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Parameterized stack class",
+          "language": "systemverilog",
+          "code": "class stack #(type T = int);\n  T item;             \n\t\n  function T add_a (T a); \t\n    return item + a;\n  endfunction\nendclass",
+          "explanation": "এখানে default parameter `type T = int`, তবে চাইলে `stack #(logic [7:0])` বা অন্য যেকোনো type দিয়ে একই class reuse করা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "How can you establish communication between monitor and scoreboard in SystemVerilog?",
+      "summary": "Verification environment-এ **monitor** DUT signal পর্যবেক্ষণ করে transaction তৈরি করে এবং **scoreboard** সেটি expected value-এর সাথে তুলনা করে। এই দুই component-এর মধ্যে transaction আদান-প্রদানের জন্য **`mailbox`** ব্যবহার করা হয়।"
+    }
+  ],
+  "differences": {
+    "title": "Quick Comparison Highlights (Set 3)",
+    "headers": ["Comparison", "Option A", "Option B"],
+    "rows": [
+      ["Static vs Dynamic cast", "Compile-time compatibility check; may truncate", "Run-time type check; safer for OOP handles"],
+      ["`virtual` vs `pure virtual`", "Optional body in base; override optional", "No body in base; must override in derived"],
+      ["`while` vs `do-while`", "Condition checked first (0+ executions)", "Condition checked last (1+ executions); ends with `;`"],
+      ["`integer` vs `int`", "32-bit signed, 4-state (`0, 1, X, Z`)", "32-bit signed, 2-state (`0, 1`)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Static cast-কে zero runtime cost মনে করা**: compile time-এ কেবল compatibility যাচাই হয়; non-constant operand-এর conversion runtime-এই চলে।",
+    "**`do-while`-এর শেষে semicolon (`;`) ভুলে যাওয়া**: `do ... while (expr);` syntax-এ trailing semicolon বাধ্যতামূলক।",
+    "**Implication constraint (`a -> b`)-কে একমুখী `if` ভাবা**: solver bidirectionally solve করে বলে `b == 0` হলে `a`-এর probability distribution-ও বদলে যায়।"
+  ],
+  "interviewNotes": [
+    "`pure virtual` function থাকা class-কে instantiate করা যায়? — না, এটি abstract class (`virtual class`) হতে হবে এবং কেবল concrete derived class instantiate করা যায়।",
+    "`integer` ও `int`-এর মধ্যে bit-width পার্থক্য আছে কি? — না, দুটিই 32-bit signed; পার্থক্য শুধু 4-state vs 2-state-এ।",
+    "SystemVerilog testbench-এ monitor ও scoreboard-এর মধ্যে কোন IPC construct দিয়ে transaction পাঠানো হয়? — **`mailbox`**।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question: Reusable Packet Generator & Scoreboard Pipeline",
+    "question": "You are architecting a constrained-random SystemVerilog verification pipeline where an abstract packet contract enforces a common transfer interface across multiple protocol packet variants. A reusable generic queue/buffer class feeds transactions from a bus monitor into a scoreboard while ensuring generated packets satisfy bidirectional handshake and alignment rules.",
+    "tasks": [
+      "Define an abstract base packet class with a mandatory transfer contract and extend it into concrete variants using virtual methods, then safely handle base-to-derived conversions while distinguishing compile-time casting from runtime-checked casting.",
+      "Create a parameterized container class so the same implementation can store different packet payload widths/types without duplicating code, and choose appropriately between 2-state and 4-state 32-bit signed counters where X/Z visibility matters.",
+      "Add constrained-random fields enforcing both a bidirectional valid/ready relationship and a fixed numeric divisibility rule, explaining why constrained randomization outperforms purely directed tests for corner-case discovery.",
+      "Write polling loops using both entry-checked and exit-checked loop constructs where appropriate, and connect the monitor to the scoreboard using the standard inter-process communication channel."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 3",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-3",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

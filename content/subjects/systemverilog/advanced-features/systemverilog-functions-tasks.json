@@ -1,0 +1,181 @@
+{
+  "id": "systemverilog-functions-tasks",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog Functions & Tasks",
+  "summary": "SystemVerilog-এ `function` এবং `task` উভয়েই ANSI-style declarations, default arguments, named-argument calls এবং `ref`/`const ref` passing সমর্থন করে। মূল অপরিবর্তনীয় পার্থক্য হলো **`function` কখনো simulation time consume করতে বা `task` কল করতে পারে না**, যা করার জন্যই `task` ব্যবহৃত হয়।",
+  "difficulty": "basic",
+  "tags": ["function", "task", "ref", "const-ref", "automatic", "default-arguments", "named-arguments"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "**Function** কখনো সময় নিতে পারে না (`@`, `#`, `wait`, `fork...join` নিষিদ্ধ) এবং কোনো `task` কল করতে পারে না।",
+    "প্রতিটি function-এর নিজের নামেই একটি **implicit return variable** থাকে; সরাসরি সেটাতে assign করা অথবা `return expr;`—দুটিই বৈধ।",
+    "Function-এর return value এবং explicit `output` port দুটি **সম্পূর্ণ আলাদা channel**—তাদের মান এক হওয়া বাধ্যতামূলক নয়; তবে function-এর নিজের নামে আলাদা `output` port declare করা যায় না।",
+    "ANSI-style default argument (`= expr`) প্রতিবার ব্যবহারের সময় নতুন করে evaluate হয়; ফাঁকা slot কেবল default থাকা argument-এই বৈধ এবং non-default argument দুটি default-এর মাঝেও থাকতে পারে।",
+    "Positional ও named argument (`.arg(val)`) একই call-এ মেশানো যায়, তবে **সব positional argument অবশ্যই সব named argument-এর আগে** বসতে হবে।",
+    "`ref` এবং `const ref` উভয়ের ক্ষেত্রেই subroutine অবশ্যই **`automatic`** হতে হবে (`static` lifetime-এ নিষিদ্ধ)।",
+    "**Task**-এর কোনো return value বা implicit same-named variable নেই; early exit-এ কেবল bare `return;` বৈধ, result পাঠাতে `output`/`inout` (বা `ref`) port লাগে।"
+  ],
+  "usage": "তাৎক্ষণিক গণনা—যেমন checksum/CRC, data conversion বা class utility—এর জন্য `function` ব্যবহৃত হয়; আর clock edge বা event-এর জন্য অপেক্ষা করা দরকার হলে `task` ব্যবহার করতে হয়।",
+  "sections": [
+    {
+      "heading": "ANSI-C Style Function Declarations",
+      "summary": "Function-এর return value variable-এ রেখে অথবা সরাসরি expression-এ ব্যবহার করা যায়; return value set করতে implicit same-named variable বা `return` ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Implicit return variable vs return keyword",
+          "language": "systemverilog",
+          "code": "module tb;\n\n  \t// There are two ways to call the function:\n  \tinitial begin\n      // 1. Call function and assign value to a variable, and then use variable\n      int s = sum(3, 4);\n      $display (\"sum(3,4) = %0d\", s);\n\n      // 2. Call function and directly use value returned\n      $display (\"sum(5,9) = %0d\", sum(5,9));\n\n      $display (\"mul(3,1) = %0d\", mul(3,1));\n    end\n\n  \t// This function returns value of type \"byte\", and accepts two\n  \t// arguments \"x\" and \"y\". A return variable of the same name as\n  \t// function is implicitly declared and hence \"sum\" can be directly\n  \t// assigned without having to declare a separate return variable\n\tfunction byte sum (int x, int y);\n\t\tsum = x + y;\n\tendfunction\n\n  \t// Instead of assigning to \"mul\", the computed value can be returned\n  \t// using \"return\" keyword\n  \tfunction byte mul (int x, y);\n      \treturn x * y;\n  \tendfunction\nendmodule",
+          "output": "ncsim> run\nsum(3,4) = 7\nsum(5,9) = 14\nmul(3,1) = 3\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`sum = x + y;` এবং `return x * y;` একই কাজ করে—`mul`-এও `return`-এর বদলে `mul = x * y;` লিখলে ফলাফল `3`-ই হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Old-Style Declarations & Independent Output Ports",
+      "summary": "Pre-ANSI port style এখনো বৈধ; একই function থেকে return value ও `output` port—দুটি সম্পূর্ণ স্বাধীন মান ফেরত পাঠানো যায়।",
+      "codeExamples": [
+        {
+          "title": "Old-style input/output ports alongside return value",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n      \tint res, s;\n      \ts = sum(5,9);\n    \t$display (\"s = %0d\", sum(5,9));\n      \t$display (\"sum(5,9) = %0d\", sum(5,9));\n      \t$display (\"mul(3,1) = %0d\", mul(3,1,res));\n      \t$display (\"res = %0d\", res);\n    end\n\n\t// Function has an 8-bit return value and accepts two inputs\n  \t// and returns the result through its implicit return variable \"sum\"\n  \tfunction bit [7:0] sum;\n      \tinput int x, y;\n\t\tsum = x + y;\n\tendfunction\n\n  \t// Same as above but ports are given inline\n  \tfunction byte mul (input int x, y, output int res);\n    \tres = x*y + 1;\n    \treturn x * y;\n  \tendfunction\nendmodule",
+          "output": "ncsim> run\ns = 14\nsum(5,9) = 14\nmul(3,1) = 3\nres = 4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`mul(3,1,res)`-এ return value `3`, কিন্তু `output` port `res`-এ লেখা হয়েছে `x*y + 1 = 4`। Caller return value না পড়লেও প্রতিটি call-এ `res` ঠিকই `4` হয়ে যাবে। `sum` function-এ `sum` নামে আলাদা `output` port দেওয়া যাবে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Default Argument Values",
+      "summary": "ANSI-style argument-এ `= expression` দিয়ে default value দেওয়া যায়; expression-টি কেবল default ব্যবহৃত হওয়ার সময় নতুন করে evaluate হয়।",
+      "bullets": [
+        "যে argument-এর default আছে কেবল সেটিই ফাঁকা (`, `) রাখা বা বাদ দেওয়া যায়।",
+        "Default কেবল শেষে থাকতে হবে এমন নয়—দুটি default argument-এর মাঝে non-default argument থাকতে পারে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Skipping trailing and leading defaulted arguments",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    int r1, r2, r3;\n\n    r1 = scale(5);          // b uses its default of 10\n    r2 = scale(5, 3);       // b explicitly overridden to 3\n    r3 = scale( , 3);       // a uses its default of 1, b overridden to 3\n\n    $display(\"r1 = %0d  r2 = %0d  r3 = %0d\", r1, r2, r3);\n  end\n\n  // \"a\" defaults to 1, \"b\" defaults to 10\n  function int scale(int a = 1, int b = 10);\n    return a * b;\n  endfunction\nendmodule",
+          "output": "r1 = 50\nr2 = 15\nr3 = 3",
+          "explanation": "`scale(5)`-এ `b` নেয় default `10` (`50`), `scale(5, 3)` দুটিই override করে (`15`), আর `scale( , 3)`-এ `a` নেয় default `1` (`3`)।"
+        }
+      ]
+    },
+    {
+      "heading": "Calling with Named Arguments",
+      "summary": "`.arg(expr)` দিয়ে যেকোনো ক্রমে argument পাঠানো যায়; positional ও named একসাথে দিলে positional সবসময় আগে বসবে।",
+      "codeExamples": [
+        {
+          "title": "Named arguments and positional-then-named ordering",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    $display(\"scale(.b(3))        = %0d\", scale(.b(3)));         // a defaults to 1\n    $display(\"scale(.b(3), .a(5)) = %0d\", scale(.b(3), .a(5)));  // named args, any order\n    $display(\"scale(5, .b(3))     = %0d\", scale(5, .b(3)));      // positional then named\n  end\n\n  function int scale(int a = 1, int b = 10);\n    return a * b;\n  endfunction\nendmodule",
+          "output": "scale(.b(3))        = 3\nscale(.b(3), .a(5)) = 15\nscale(5, .b(3))     = 15",
+          "explanation": "Named argument-গুলো নিজেদের মধ্যে যেকোনো ক্রমে লেখা যায়। তবে `scale(.b(3), 5)` লিখলে (named আগে, positional পরে) compile error হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Passing Arguments by Value",
+      "summary": "Default mode হলো pass by value—argument-টি local copy হিসেবে ঢোকে, তাই ভেতরে বদলালেও caller-এর মূল variable অপরিবর্তিত থাকে।",
+      "codeExamples": [
+        {
+          "title": "Caller variable remains unchanged under pass by value",
+          "language": "systemverilog",
+          "code": "module tb;\n\n  initial begin\n    int a, res;\n\n    // 1. Lets pick a random value from 1 to 10 and assign to \"a\"\n    a = $urandom_range(1, 10);\n\n    $display (\"Before calling fn: a=%0d res=%0d\", a, res);\n\n    // Function is called with \"pass by value\" which is the default mode\n    res = fn(a);\n\n    // Even if value of a is changed inside the function, it is not reflected here\n    $display (\"After calling fn: a=%0d res=%0d\", a, res);\n  end\n\n  // This function accepts arguments in \"pass by value\" mode\n  // and hence copies whatever arguments it gets into this local\n  // variable called \"a\".\n  function int fn(int a);\n\n    // Any change to this local variable is not\n  \t// reflected in the main variable declared above within the\n  \t// initial block\n    a = a + 5;\n\n    // Return some computed value\n    return a * 10;\n  endfunction\n\nendmodule",
+          "output": "ncsim> run\nBefore calling fn: a=2 res=0\nAfter calling fn: a=2 res=70\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`$urandom_range(1, 10)` এখানে random seed অনুযায়ী `2` দিয়েছে। `fn`-এর ভেতর `a + 5` হলেও caller-এর `a` call-এর পরেও `2`-ই থাকে, আর `res` হয় `70`।"
+        }
+      ]
+    },
+    {
+      "heading": "Passing Arguments by Reference (`ref`)",
+      "summary": "`ref` দিলে copy না হয়ে caller-এর আসল variable-এর direct reference পাওয়া যায়; তাই ভেতরের পরিবর্তন বাইরেও সাথে সাথে দেখা যায়।",
+      "codeExamples": [
+        {
+          "title": "Automatic function mutating caller variable via ref",
+          "language": "systemverilog",
+          "code": "// Use \"ref\" to make this function accept arguments by reference\n// Also make the function automatic\nfunction automatic int fn(ref int a);\n\n  // Any change to this local variable will be\n\t// reflected in the main variable declared within the\n\t// initial block\n  a = a + 5;\n\n  // Return some computed value\n  return a * 10;\nendfunction",
+          "output": "ncsim> run\nBefore calling fn: a=2 res=0\nAfter calling fn: a=7 res=70\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "একই calling code ব্যবহার করলে এবার `a` সরাসরি `7` হয়ে যায় এবং `res` থাকে `70` (শুরুতে `a=5` হলে শেষে `a=10, res=100` হবে)। `static` lifetime subroutine-এ `ref` নিষিদ্ধ—কারণ static storage সব call-এ shared থাকে, অথচ `ref` একটি নির্দিষ্ট call-এর caller variable-এর সাথে বাঁধা।"
+        }
+      ]
+    },
+    {
+      "heading": "`const ref`: Efficiency Without Mutability Risk",
+      "summary": "বড় array বা struct copy না করেই read-only হিসেবে পাঠাতে `const ref` ব্যবহৃত হয়—এটি write চেষ্টা compile time-এ আটকে দেয়।",
+      "codeExamples": [
+        {
+          "title": "Read-only dynamic array passed with const ref",
+          "language": "systemverilog",
+          "code": "function automatic int sum_it (const ref int a []);\n  int total = 0;\n\n  foreach (a[i])\n    total += a[i];\n\n  // a[0] = 99;   // Illegal: 'a' is const, this is a compile-time error\n\n  return total;\nendfunction\n\nmodule tb;\n  initial begin\n    int data[] = '{1, 2, 3, 4, 5};\n    $display (\"sum = %0d\", sum_it(data));\n  end\nendmodule",
+          "explanation": "`data` copy না করেই যোগফল `sum = 15` প্রিন্ট করে। Plain `ref` দিলেও এখানে কাজ করত, কিন্তু `const ref` থাকায় ভবিষ্যতে `a[0] = 99;` লিখলে compile error দিয়ে caller-এর data সুরক্ষিত রাখে। এটিও `automatic` হতে বাধ্য।"
+        }
+      ]
+    },
+    {
+      "heading": "Tasks: Time Consumption & Return Rules",
+      "summary": "Argument syntax (`ANSI`, defaults, named, `ref`, `const ref`) function-এর মতোই; পার্থক্য হলো `task` সময় নিতে পারে এবং এর কোনো return value নেই।",
+      "bullets": [
+        "`@`, `#`, `wait`, `fork...join` এবং অন্য `task` বা `function` call—সবই `task`-এ বৈধ।",
+        "`fork...join_none` বা `join_any` দিয়ে background process চালু রেখে `task` caller-এ return করতে পারে।",
+        "Bare `return;` দিয়ে early exit করা যায়, কিন্তু `return value;` compile error; একাধিক result পাঠাতে `output`/`inout` port ব্যবহৃত হয়।",
+        "কোনো argument না লাগলে (বা সব argument-এ default থাকলে) `task` call-এ `()` বাদ দেওয়া যায়; কিন্তু non-void function-এ সবসময় অন্তত `()` দিতে হয়।",
+        "Time-consuming task-এ `ref` দিলে caller প্রতিটি পরিবর্তন **সাথে সাথে** দেখে, কিন্তু `output` port কেবল task return করার সময় copy back হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Waiting for clock edges inside an automatic task",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic clk = 0;\n  always #5 clk = ~clk;        // 10ns period clock\n\n  logic [7:0] bus = 8'hA5;\n\n  // Waits for \"cycles\" clock edges, then samples bus through an output port\n  task automatic wait_cycles_and_read(input int cycles, output logic [7:0] data);\n    repeat (cycles) @(posedge clk);\n    data = bus;\n  endtask\n\n  initial begin\n    logic [7:0] captured;\n\n    $display(\"t=%0t : calling task\", $time);\n    wait_cycles_and_read(3, captured);\n    $display(\"t=%0t : captured = 0x%0h\", $time, captured);\n  end\nendmodule",
+          "output": "t=0 : calling task\nt=25 : captured = 0xa5",
+          "explanation": "তিনটি `posedge clk` (`t=5, 15, 25`) পর্যন্ত অপেক্ষা করে `bus`-এর মান `data` output port দিয়ে `captured`-এ পাঠায়। এই একই body `function`-এ লিখলে `@(posedge clk)`-এর কারণে compile error হবে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Function vs Task & Argument Passing Modes",
+    "headers": ["Feature", "Function", "Task"],
+    "rows": [
+      ["Simulation time (`@`, `#`, `wait`, `fork...join`)", "Not allowed (compile error)", "Allowed"],
+      ["Can call another task / function", "Function only (cannot call task)", "Both tasks and functions"],
+      ["Return value & implicit variable", "Yes (single return value + same-named variable)", "No (`return expr;` illegal; bare `return;` allowed)"],
+      ["Multiple outputs", "Via explicit `output`/`inout` ports (separate from return)", "Via `output`/`inout`/`ref` ports"],
+      ["Omitting `()` on call", "No for non-void functions (needs at least `()`)", "Yes (if no args or all defaults)"],
+      ["`ref` / `const ref` requirement", "Must be `automatic`", "Must be `automatic`"]
+    ]
+  },
+  "commonMistakes": [
+    "**Function-এর ভেতর time control বা task call করা**: `@`, `#`, `wait`, `fork...join` বা task call দিলে compile error হয়।",
+    "**Function-এর return value ও `output` port এক মান দেবে ধরে নেওয়া**: দুটি আলাদা channel—আলাদা expression assign হলে মানও আলাদা হবে।",
+    "**`static` subroutine-এ `ref` বা `const ref` ব্যবহার**: Lifetime অসামঞ্জস্যপূর্ণ হওয়ায় compile error হয়; `automatic` দিতেই হবে।",
+    "**Read-only বড় array-এ plain `ref` ব্যবহার**: ভবিষ্যতের ভুলে data mutate হতে পারে; `const ref` নিলে zero-copy সুবিধা ও compiler safety দুটিই মেলে।",
+    "**Named argument-এর পরে positional argument লেখা**: `scale(.b(3), 5)` compile error; সব positional আগে থাকতে হবে।",
+    "**Task থেকে value return করার চেষ্টা**: `return some_value;` illegal; bare `return;` ও `output`/`inout` port ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "`ref` এবং `const ref` কেন `static` function/task-এ ব্যবহার করা যায় না? — Static storage সব call-এ shared, অথচ `ref` একটি নির্দিষ্ট caller variable-এর সাথে বাঁধা।",
+    "বড় dynamic array read-only হিসেবে function-এ পাঠানোর সেরা উপায় কী? — `const ref` (`automatic` subroutine-এ): copy হয় না এবং write compile time-এ নিষিদ্ধ।",
+    "Time-consuming `task`-এ `ref` বনাম `output`-এর আচরণগত পার্থক্য কী? — `ref` পরিবর্তন caller সাথে সাথে দেখে; `output` কেবল task return হলেই copy back হয়।",
+    "একই call-এ positional ও named argument কীভাবে মেশানো যায়? — সব positional আগে, সব named পরে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A packet verification utility library provides an instant arithmetic helper (`calc_frame`), a read-only checker operating over large dynamic payload arrays (`check_payload`), and a clock-synchronous bus stimulus routine (`drive_burst`) shared across multiple tests.",
+    "tasks": [
+      "Implement a function demonstrating both implicit same-named assignment and explicit `return`, plus an independent explicit `output` port channel that intentionally produces a distinct value even when the caller ignores the function return value.",
+      "Support ANSI default arguments across non-trailing positions, verify empty-slot and mixed positional-then-named calls, and confirm why placing a named argument before a positional one fails compilation.",
+      "Compare pass-by-value, `ref`, and `const ref` behavior on caller variables and large arrays, confirm compile-time rejection of writes under `const ref`, and verify why reference passing requires `automatic` rather than `static` lifetime.",
+      "Build a time-consuming `task` with early bare `return;` exit, demonstrate that calling it without parentheses works when all arguments default (contrasted with a non-void function), confirm why returning a value or adding time controls inside a function fails compilation, and contrast immediate visibility of `ref` updates against deferred copy-back of `output` ports across clock edges."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Functions & Tasks",
+      "url": "https://chipverify.com/systemverilog/systemverilog-functions-tasks",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

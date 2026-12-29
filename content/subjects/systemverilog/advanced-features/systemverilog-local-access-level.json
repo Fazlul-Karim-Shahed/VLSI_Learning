@@ -1,0 +1,104 @@
+{
+  "id": "systemverilog-local-access-level",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog local vs protected",
+  "summary": "Encapsulation-এর জন্য `local` ও `protected` দুটিই class hierarchy-এর বাইরে থেকে member hide করে। মূল পার্থক্য হলো **`local` member child class-এও অদৃশ্য**, আর **`protected` member child class-এ visible ও inheritable**।",
+  "difficulty": "intermediate",
+  "tags": ["local", "protected", "public", "encapsulation", "access-qualifier", "clsnlo", "clsnpo"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Default-এ class-এর সব property ও method **`public`**—যেখান থেকেই access করা যায়।",
+    "`local` member কেবল **একই class-এর method** access করতে পারে; child class বা বাইরের code থেকে access করলে **compile error (`CLSNLO`)**।",
+    "`protected` member **একই class এবং তার child class** (subclass) access করতে পারে; hierarchy-এর বাইরে থেকে access করলে **compile error (`CLSNPO`)**।",
+    "দুটি নিষেধাজ্ঞাই **compile time**-এ কার্যকর হয় (runtime warning নয়)।",
+    "যে method একটি `local` বা `protected` member ব্যবহার করে, সেই method নিজে inherit বা override করা যেতে পারে—restriction কেবল member-এর visibility-তে।"
+  ],
+  "usage": "UVM-এর `uvm_component` বা `uvm_object`-এর মতো base class-এ subclass-এর প্রয়োজনীয় internal state `protected` রাখা হয়, আর যে implementation detail কোনো child class-এরই ছোঁয়া উচিত নয় সেগুলো `local` রাখা হয়।",
+  "sections": [
+    {
+      "heading": "Access Qualifier: `local`",
+      "summary": "`local` member কেবল declaring class-এর যেকোনো method-এ visible; বাইরের module বা derived class—কোথাও সরাসরি access করা যায় না।",
+      "codeExamples": [
+        {
+          "title": "Compile error accessing local member from outside class",
+          "language": "systemverilog",
+          "code": "class ABC;\n  // By default, all variables are public and for this example,\n  // let's create two variables - one public and the other \"local\"\n  byte  \t  public_var;  \n  local byte local_var;\n  \n  // This function simply prints these variable contents\n  function void display();\n    $display (\"public_var=0x%0h, local_var=0x%0h\", public_var, local_var);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n  \n    // Create a new class object, and call display method\n    ABC abc = new();\n    abc.display();\n  \n    // Public variables can be accessed via the class handle\n    $display (\"public_var = 0x%0h\", abc.public_var);\n  \n    // However, local variables cannot be accessed from outside\n    $display (\"local_var = 0x%0h\", abc.local_var);\n  end\nendmodule",
+          "output": "    $display (\"local_var = 0x%0h\", abc.local_var);\n                                               |\nncvlog: *E,CLSNLO (testbench.sv,24|47): Access to local member 'local_var' in class 'ABC' is not allowed here.\nirun: *E,VLGERR: An error occurred during parsing.  Review the log file for errors with the code *E and fix those identified problems to proceed.  Exiting with code (status 1).",
+          "explanation": "`abc.public_var` বৈধ, কিন্তু বাইরের `tb` থেকে `abc.local_var` access করায় `*E,CLSNLO` compile error হয়েছে।"
+        },
+        {
+          "title": "Accessing local member safely via same-class method",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n  \n    ABC abc = new();\n  \n    // This should be able to print local members of class ABC\n    // because display() is a member of ABC also\n    abc.display();\n  \n    // Public variables can always be accessed via the class handle\n    $display (\"public_var = 0x%0h\", abc.public_var);\n  end\nendmodule",
+          "output": "ncsim> run\npublic_var=0x0, local_var=0x0\npublic_var = 0x0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`display()` যেহেতু `ABC` class-এর ভেতরে defined, তাই যে কোনো বাইরের module থেকে `abc.display()` কল করলেও এটি বৈধভাবে `local_var` প্রিন্ট করে।"
+        },
+        {
+          "title": "Compile error accessing base local member from child class",
+          "language": "systemverilog",
+          "code": "// Define a base class and let the variable be \"local\" to this class\nclass ABC;\n  local byte local_var;\nendclass\n\n// Define another class that extends ABC and have a function that tries\n// to access the local variable in ABC\nclass DEF extends ABC;  \n  function show();\n    $display (\"local_var = 0x%0h\", local_var);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n  \n    // Create a new object of the child class, and call the show method\n    // This will give a compile time error because child classes cannot access\n    // base class \"local\" variables and methods\n    DEF def = new();\n    def.show();\n\n  end\nendmodule",
+          "output": "    $display (\"local_var = 0x%0h\", local_var);\n                                           |\nncvlog: *E,CLSNLO (testbench.sv,10|43): Access to local member 'local_var' in class 'ABC' is not allowed here.\nirun: *E,VLGERR: An error occurred during parsing.  Review the log file for errors with the code *E and fix those identified problems to proceed.  Exiting with code (status 1).",
+          "explanation": "`DEF` class `ABC`-কে extend করলেও inheritance একা base class-এর `local` member-এ access দেয় না—তাই `*E,CLSNLO` error।"
+        }
+      ]
+    },
+    {
+      "heading": "Access Qualifier: `protected`",
+      "summary": "`protected` হলো `public` ও `local`-এর মাঝামাঝি: বাইরের code-এ নিষিদ্ধ, তবে child class-এ সম্পূর্ণ visible।",
+      "codeExamples": [
+        {
+          "title": "Compile error accessing protected member from outside hierarchy",
+          "language": "systemverilog",
+          "code": "class ABC;\n  // By default, all variables are public and for this example,\n  // let's create two variables - one public and the other \"protected\"\n  byte  \t   \t\tpublic_var;  \n  protected byte \tprotected_var;\n  \n  // This function simply prints these variable contents\n  function void display();\n    $display (\"public_var=0x%0h, protected_var=0x%0h\", public_var, protected_var);\n  endfunction\n  \nendclass\n\nmodule tb;\n  initial begin\n  \n    // Create a new class object, and call display method\n    ABC abc = new();\n    abc.display();\n  \n    // Public variables can be accessed via the class handle\n    $display (\"public_var = 0x%0h\", abc.public_var);\n  \n    // However, protected variables cannot be accessed from outside\n    $display (\"protected_var = 0x%0h\", abc.protected_var);\n  end\nendmodule",
+          "output": " $display (\"protected_var = 0x%0h\", abc.protected_var);\n                                                       |\nxmvlog: *E,CLSNPO (testbench.sv,29|55): Access to protected member 'protected_var' in class 'ABC' is not allowed here.",
+          "explanation": "বাইরের `tb` থেকে `abc.protected_var` access করলে `*E,CLSNPO` compile error হয় (লক্ষ্য করুন error code আলাদা: `local`-এ `CLSNLO`, `protected`-এ `CLSNPO`)।"
+        },
+        {
+          "title": "Child class successfully accessing base protected member",
+          "language": "systemverilog",
+          "code": "// Define a base class and let the variable be \"protected\" to this class\nclass ABC;\n  protected byte protected_var;\nendclass\n\n// Define another class that extends ABC and have a function that tries\n// to access the protected variable in ABC\nclass DEF extends ABC;  \n  function show();\n    $display (\"protected_var = 0x%0h\", protected_var);\n  endfunction\nendclass\n\nmodule tb;\n  initial begin\n  \n    // Create a new object of the child class, and call the show method\n    // This works fine: unlike \"local\", \"protected\" members CAN be accessed\n    // by methods of a child class\n    DEF def = new();\n    def.show();\n\n  end\nendmodule",
+          "output": "xcelium> run\nprotected_var = 0x0\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "এবার `DEF::show()` নির্বিঘ্নে `protected_var` প্রিন্ট করে। তবে `tb` থেকে সরাসরি `def.protected_var` access করলে এখনো compile error হবে, কারণ `tb` hierarchy-এর বাইরে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Visibility Comparison: public vs protected vs local",
+    "headers": ["Qualifier", "Methods of the same class", "Methods of a child class", "Outside the class hierarchy", "Violation Error (Cadence)"],
+    "rows": [
+      ["`public` (default)", "Yes", "Yes", "Yes", "—"],
+      ["`protected`", "Yes", "Yes", "No", "`*E,CLSNPO`"],
+      ["`local`", "Yes", "No", "No", "`*E,CLSNLO`"]
+    ]
+  },
+  "commonMistakes": [
+    "**`local` ও `protected`-কে এক মনে করা**: দুটোই বাইরে থেকে hidden, কিন্তু subclass-এ কেবল `protected` visible—`local` নয়।",
+    "**Compile error-এর বদলে runtime warning আশা করা**: Access violation সবসময় static, compile-time error।",
+    "**`local` মানে শুধু একটি method-এ private ধরে নেওয়া**: `local` পুরো declaring class-এর **সব** method-এ visible।"
+  ],
+  "interviewNotes": [
+    "`local` ও `protected`-এর এক লাইনের পার্থক্য কী? — দুটিই hierarchy-এর বাইরে থেকে hidden; তবে `protected` child class-এ accessible, `local` নয়।",
+    "বাইরের module থেকে কোনো class-এর public method কল করা হলে সেই method কি ভেতরের `local` member পড়তে পারবে? — হ্যাঁ, access যাচাই হয় method-টি কোথায় defined তার ওপর, কোথা থেকে কল করা হয়েছে তার ওপর নয়।",
+    "একটি base class-এর `local` member ব্যবহার করে এমন public method কি child class inherit বা override করতে পারবে? — হ্যাঁ, member-টি restricted, method-টি নয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A reusable verification base class (`BaseAgent`) mixes open configuration fields, internal state meant to be extended by protocol-specific subclasses (`AxiAgent`), and strictly private bookkeeping fields that no subclass or external module (`tb`) should touch directly.",
+    "tasks": [
+      "Declare one property under each access qualifier (`public`, `protected`, `local`) in the base class, and write a base diagnostic method that accesses all three.",
+      "Demonstrate which members compile and which trigger compile-time errors when accessed directly from another method of the base class, from a method inside the derived class, and from the external testbench module via both base and derived handles.",
+      "Verify that invoking the base class diagnostic method from an unrelated external module legally exposes the `local` state, and distinguish how compiler diagnostics differentiate `local` vs `protected` violations."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog local vs protected",
+      "url": "https://chipverify.com/systemverilog/systemverilog-local-access-level",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

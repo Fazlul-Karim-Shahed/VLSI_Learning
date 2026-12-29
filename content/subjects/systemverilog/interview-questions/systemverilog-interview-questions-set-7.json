@@ -1,0 +1,162 @@
+{
+  "id": "systemverilog-interview-questions-set-7",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 7",
+  "summary": "এই সেটে `logic` vs `bit`, `X`/`Z` bit detection, `$cast` দিয়ে hidden class hierarchy নির্ণয়, random delay, `parameter` vs `typedef`, `solve-before`, `alias`, queue slice extraction, clocking block vs `modport`, এবং `$random` vs `$urandom` নিয়ে ১০টি প্রশ্ন সংকলিত হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": ["interview-questions", "logic", "bit", "isunknown", "countbits", "cast", "parameter", "typedef", "solve-before", "alias", "clocking-block", "modport", "random", "urandom"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "`bit` হলো 2-state (`0`, `1`) এবং `logic` হলো 4-state (`0`, `1`, `X`, `Z`) data type।",
+    "Signal-এ `Z` বা `X` আছে কি না তা ধরতে case equality (`=== 'Z`), `$countbits()`, এবং `$isunknown()` ব্যবহৃত হয়।",
+    "`$cast(parent_h, child_h)` সফল হলে প্রমাণিত হয় যে দ্বিতীয় argument-টি প্রথমটির derived class।",
+    "`parameter` compile-time constant define করে, আর `typedef` পুনর্ব্যবহারযোগ্য custom data type তৈরি করে।",
+    "`alias` শুধু **net** (`wire` ইত্যাদি)-এর জন্য কাজ করে, variable-এর জন্য নয়; আর `$random` signed এবং `$urandom` unsigned মান রিটার্ন করে।"
+  ],
+  "usage": "SystemVerilog data types, X/Z debugging, OOP hierarchy checks, timing delays, এবং interface design সম্পর্কিত interview প্রশ্নের দ্রুত revision-এর জন্য এই সেটটি কার্যকর।",
+  "sections": [
+    {
+      "heading": "What is the difference between logic and bit in SystemVerilog?",
+      "summary": "`bit` হলো single binary digit (2-state) যা শুধু `0` বা `1` রাখতে পারে। অন্যদিকে `logic` হলো 4-state data type, যা `0` ও `1`-এর পাশাপাশি `X` (unknown) এবং `Z` (high-impedance) মানও ধারণ করতে পারে।"
+    },
+    {
+      "heading": "How to check if any bit of an expression is X or Z?",
+      "summary": "Expression-এর সব bit `Z` কি না, কোনো একটি bit `Z` কি না, অথবা signal-এ `X`/`Z` (unknown) আছে কি না—তা যাচাই করতে যথাক্রমে `===`, `$countbits()`, ও `$isunknown()` ব্যবহার করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Detecting Z and X values in a signal",
+          "language": "systemverilog",
+          "code": "// To check if all bits of variable \"xyz\" are Z\nif (xyz === 'Z) begin\n\t$display(\"All bits in xyz are Z\");\nend\n\n// To check if any bit in \"xyz\" is Z\nif ($countbits(xyz, 'Z)) begin\n\t$display(\"Some bit in xyz is Z\");\nend\n\n// To check if signal is X\nif ($isunknown(xyz)) begin\n\t$display(\"xyz is unknown or has value X\");\nend",
+          "explanation": "`xyz === 'Z` সব bit `Z` কি না তা দেখে; `$countbits(xyz, 'Z)` অন্তত একটি bit `Z` হলে non-zero রিটার্ন করে; এবং `$isunknown(xyz)` signal-এ unknown (`X`) মান থাকলে true হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Puzzle: How do you find the base class of derived classes C and D when the hierarchy is hidden?",
+      "summary": "দুটি base class (`A`, `B`) ও দুটি derived class (`C`, `D`)-এর সম্পর্ক অজানা থাকলে, প্রত্যেক derived object-কে প্রতিটি base handle-এ `$cast()` করে দেখতে হয়। যে cast সফল হবে, সেটিই তার প্রকৃত base class।",
+      "codeExamples": [
+        {
+          "title": "Discovering inheritance relationship using $cast",
+          "language": "systemverilog",
+          "code": "class A;\nclass B;\n\n// Assume this relation is hidden from end user\nclass C extends B;\nclass D extends A;\n\nmodule tb;\n\tinitial begin\n\t\tA \tm_a = new();\n\t\tB \tm_b = new();\n\t\tC \tm_c = new();\n\t\tD \tm_d = new();\n\n\t\t// Successful cast implies that the second arg is a child of first arg\n\t\tif ($cast(m_a, m_c))\n\t\t\t$display(\"C is a child of A\");\n\t\tif ($cast(m_a, m_d))\n\t\t\t$display(\"D is a child of A\");\n\n\t\tif ($cast(m_b, m_c))\n\t\t\t$display(\"C is a child of B\");\n\t\tif ($cast(m_b, m_d))\n\t\t\t$display(\"D is a child of B\");\n\tend\nendmodule",
+          "explanation": "`$cast()` function আকারে `if`-এ ব্যবহার করলে runtime failure-এ error না তুলে `0` রিটার্ন করে। এখানে `$cast(m_a, m_d)` ও `$cast(m_b, m_c)` সফল হবে, ফলে `D` যে `A`-এর এবং `C` যে `B`-এর child তা শনাক্ত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Write SV code to wait for a random delay in range 100 to 500 ns.",
+      "summary": "SystemVerilog-এ `#` operator দিয়ে delay দেওয়া হয়। `std::randomize()` দিয়ে variable-এ delay মান নিয়ে print করা যায় অথবা সরাসরি `#($urandom_range(100, 500))` ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Random delay between 100 ns and 500 ns",
+          "language": "systemverilog",
+          "code": "`timescale 1ns/1ps\n\nmodule tb;\n\tinitial begin\n\t\tint delay;\n\n\t\tstd::randomize(delay) with { delay inside {[100:500]}; };\n\t\t#(delay) $display(\"Statement printed after %0d delay\", delay);\n\n\t\t// This is also good enough, although there's no variable to print actual randomized delay\n\t\t#($urandom_range(100, 500)) $display(\"Some delay between 100 to 500\");\n\tend\nendmodule",
+          "explanation": "প্রথম উপায়ে `delay` সংরক্ষিত থাকায় ঠিক কত ns delay হয়েছে তা `$display` দিয়ে দেখানো যায়। দ্বিতীয় উপায়টি সংক্ষিপ্ত, তবে নির্বাচিত delay মান আলাদা variable-এ সংরক্ষিত থাকে না।"
+        }
+      ]
+    },
+    {
+      "heading": "What is the difference between a parameter and typedef?",
+      "summary": "`parameter` হলো compile-time constant যা simulation শুরুর আগেই নির্ধারিত হয় (যেমন width, depth বা delay)। অন্যদিকে `typedef` দিয়ে structure, array বা enum-এর মতো জটিল custom data type-কে একটি পুনর্ব্যবহারযোগ্য নামে সংজ্ঞায়িত করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Using parameter for configurable module width",
+          "language": "systemverilog",
+          "code": "module my_module #(parameter WIDTH=8) (\n    input [WIDTH-1:0] data_in, \n    output [WIDTH-1:0] data_out \n);\n    // module logic here\nendmodule",
+          "explanation": "`WIDTH` একটি compile-time parameter, যার মান instantiation-এর সময় পরিবর্তন করে module-টিকে বিভিন্ন bus width-এর জন্য reuse করা যায়।"
+        },
+        {
+          "title": "Using typedef for a custom packed/unpacked struct type",
+          "language": "systemverilog",
+          "code": "typedef struct { \n    logic [7:0] addr; \n    logic [31:0] data; \n} request_t;\n\nrequest_t my_req;\n\nmy_req.addr = 8'h22; \nmy_req.data = 32'h12345678;",
+          "explanation": "`request_t` নামে একটি custom struct type তৈরি করে তা দিয়ে `my_req` declare করা হয়েছে, ফলে কোড অনেক বেশি readable ও maintainable হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What is constraint solve-before?",
+      "summary": "`solve ... before ...` হলো একটি constraint solver directive যা নির্দেশ করে কোন variable/constraint-টি অন্যটির আগে সমাধান করতে হবে। কোনো constraint conflict এড়াতে বা নির্দিষ্ট dependency ক্রম নিশ্চিত করতে এটি ব্যবহৃত হয়।"
+    },
+    {
+      "heading": "What is an alias?",
+      "summary": "`alias` keyword একটি **net**-এর বিকল্প নাম declare করতে ব্যবহৃত হয়—এটি শুধু net-এর ওপর কাজ করে, variable-এর ওপর নয়। নতুন নাম ও মূল নাম একই net-কে নির্দেশ করে।",
+      "codeExamples": [
+        {
+          "title": "Creating a net alias for concatenated wires",
+          "language": "systemverilog",
+          "code": "wire [7:0]  _byte;\nwire \t\t_bit;\n\nalias bits_9 = { _byte, _bit };",
+          "explanation": "এখানে `bits_9` হলো `{ _byte, _bit }` net concatenation-এর একটি বিকল্প নাম; যেকোনো এক নামে পরিবর্তন অন্যটিতে সরাসরি প্রতিফলিত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Write code to extract 5 elements at a time from a queue.",
+      "summary": "Indexed part-select (`[i +: 5]`) এবং `i += 5` step ব্যবহার করে loop চালিয়ে queue থেকে একসাথে 5টি করে element আলাদা temporary queue-তে নেওয়া যায়।",
+      "codeExamples": [
+        {
+          "title": "Chunking a queue 5 elements at a time",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit [7:0] \tq [$];\n\tbit [7:0] \ttmp [$];\n\n\tinitial begin\n\t\trepeat (10) q.push_back($random);\n\t\t\n\t\tfor (byte i = 0; i < q.size(); i += 5)\n\t\t\ttmp = q[i +: 5];                                                           \n\tend\n\nendmodule",
+          "explanation": "`q` queue-তে 10টি element push করার পর `for` loop প্রতিবার `i` পাঁচ করে বাড়ায় এবং `q[i +: 5]` দিয়ে `i` থেকে শুরু করে 5টি element `tmp`-এ কপি করে।"
+        }
+      ]
+    },
+    {
+      "heading": "What is the difference between a clocking block and a modport?",
+      "summary": "`clocking block` clock ও reset-সহ timing control signal এবং তাদের phase/transition নির্ধারণ করে। অন্যদিকে `modport` একটি named entity হিসেবে port declaration-গুলোকে গ্রুপ করে, যাতে নির্দিষ্ট module interface-এর জন্য port direction ও access সীমিত রাখা যায়।"
+    },
+    {
+      "heading": "What is the difference between $random and $urandom?",
+      "summary": "`$random` signed integer মান রিটার্ন করে, আর `$urandom` unsigned integer মান রিটার্ন করে।",
+      "codeExamples": [
+        {
+          "title": "Signed $random vs unsigned $urandom",
+          "language": "systemverilog",
+          "code": "\tint \t \tdata1;\n\tbit [31:0] \tdata2;\n\n\tdata1 = $random; \t// signed integer\n\tdata2 = $urandom;  \t// unsigned integer",
+          "explanation": "`data1` signed `int` হওয়ায় `$random` থেকে negative বা positive মান পেতে পারে, আর `data2` (`bit [31:0]`) `$urandom` থেকে সর্বদা unsigned মান গ্রহণ করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Key Comparisons in Set 7",
+    "headers": ["Topic", "Option A", "Option B"],
+    "rows": [
+      ["Data states", "`bit`: 2-state (`0`, `1`)", "`logic`: 4-state (`0`, `1`, `X`, `Z`)"],
+      ["Compile-time vs type", "`parameter`: compile-time constant (width/depth/delay)", "`typedef`: reusable custom data type (`struct`, `enum`, arrays)"],
+      ["Interface constructs", "`clocking block`: models clock timing, phases, and signal transitions", "`modport`: groups port directions and restricts interface access"],
+      ["Random system funcs", "`$random`: returns signed integer", "`$urandom`: returns unsigned integer"]
+    ]
+  },
+  "commonMistakes": [
+    "`alias` keyword variable-এর (`logic`/`reg`/`int`) ওপর ব্যবহার করার চেষ্টা করা—এটি শুধুমাত্র net (`wire` ইত্যাদি)-এর জন্য বৈধ।",
+    "2-state `bit` দিয়ে RTL signal-এর `X`/`Z` propagation ধরতে চাওয়া; এতে `X`/`Z` চুপচাপ `0` হয়ে যায়—4-state `logic` ব্যবহার করা জরুরি।",
+    "Base class যাচাই করতে `$cast` task আকারে কল করা; return value চেক করতে হলে `if ($cast(...))` function আকারে ব্যবহার করা উচিত।"
+  ],
+  "interviewNotes": [
+    "`$countbits(sig, 'Z)` যেকোনো একটি bit `Z` কি না তা দেখে, আর `sig === 'Z` সব bit `Z` কি না তা দেখে।",
+    "`#($urandom_range(100, 500))` সংক্ষিপ্ত হলেও নির্বাচিত delay মান print বা reuse করতে `std::randomize(delay)` ব্যবহার করা ভালো।",
+    "Queue থেকে fixed chunk নিতে indexed part-select `q[i +: 5]` ব্যবহৃত হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are developing a configurable bus verification utility for an SoC environment that must handle 4-state DUT signals, inspect dynamically provided transaction handles whose inheritance is hidden behind a factory wrapper, batch streaming queue entries into bus beats, and apply randomized inter-transaction timing delays. Design the solution addressing the tasks below.",
+    "tasks": [
+      "Define a parameterized module boundary with a reusable `typedef` request record and restrict signal visibility cleanly using both `modport` and a `clocking` block.",
+      "Choose `logic` vs `bit` appropriately across interface and transaction signals, and implement checks that distinguish all-`Z`, any-`Z`, and unknown (`X`) states on a bus signal.",
+      "Add a net `alias` combining bus wire segments into a single alternate net view, explaining why variables cannot be aliased this way.",
+      "Write a runtime hierarchy probe using `$cast` to identify which base class each opaque derived object extends without triggering fatal cast errors.",
+      "Implement a random inter-transaction delay, explain when to pick `$urandom` over `$random`, apply `solve ... before` to control constraint ordering, and extract fixed-size chunks iteratively from a data queue."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 7",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-7",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

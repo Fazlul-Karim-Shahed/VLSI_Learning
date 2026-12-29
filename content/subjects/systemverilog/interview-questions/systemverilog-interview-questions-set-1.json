@@ -1,0 +1,150 @@
+{
+  "id": "systemverilog-interview-questions-set-1",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 1",
+  "summary": "SystemVerilog ও verification interview-এর প্রথম core প্রশ্ন সেট। এখানে interrupt functional coverage, scope resolution (`::`), `randc`, inheritance, DPI, semaphore, `fork-join` variants, `static` vs `automatic`, `module` vs `program`, এবং dynamic vs associative array-এর মতো মৌলিক কিন্তু বহুল জিজ্ঞাসিত বিষয়গুলো সংক্ষেপে সাজানো হয়েছে।",
+  "difficulty": "basic",
+  "tags": ["interview", "functional coverage", "scope resolution", "randc", "inheritance", "dpi", "semaphore", "fork-join", "static", "automatic", "program", "arrays"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "`::` (scope resolution operator) শুধুমাত্র class type, package, covergroup বা typedef scope resolve করে—instance hierarchy-এর জন্য dot operator (`.`) ব্যবহৃত হয়।",
+    "`randc` একই value repeat করার আগে সব possible combination শেষ করে, আর `rand` repeat হওয়ার আগে সব combination cover নাও করতে পারে।",
+    "DPI (`import \"DPI-C\"` ও `export \"DPI-C\"`) দিয়ে SystemVerilog ও C/C++-এর মধ্যে উভয়মুখী (bidirectional) function/task call করা যায়।",
+    "`fork-join` সব child শেষ হওয়া পর্যন্ত, `fork-join_any` যেকোনো একটি child শেষ হওয়া পর্যন্ত wait করে, এবং `fork-join_none` সাথে সাথে exit করে।",
+    "`module` হলো Active/Inactive/NBA region-এ চলা RTL container, আর `program` হলো race condition এড়াতে Reactive region-এ চলা verification container।"
+  ],
+  "usage": "VLSI/DV interview-এর আগে fundamental SystemVerilog concept-গুলো দ্রুত revise করতে এবং মুখে crisp উত্তর দেওয়ার অনুশীলনের জন্য এই সেটটি ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "How will you test the functionality of interrupts using functional coverage?",
+      "summary": "Interrupt functionality যাচাই করতে functional coverage goal ঠিক করে testbench, covergroup ও analysis ধাপ অনুসরণ করতে হয়।",
+      "bullets": [
+        "**Define functional coverage goals**: যেসব interrupt behavior test করতে চান (যেমন interrupt latency, frequency, priority handling) সেগুলোর জন্য নির্দিষ্ট goal নির্ধারণ করুন।",
+        "**Create a testbench for interrupts**: বিভিন্ন বৈশিষ্ট্যের interrupt generate করে এবং interrupt-এর প্রতি DUT-এর response monitor করে এমন testbench তৈরি করুন।",
+        "**Implement functional coverage**: `covergroup`, `coverpoint`, ও `bins` ব্যবহার করে প্রতিটি defined goal কতবার hit হয়েছে তা track করুন।",
+        "**Analyze the functional coverage results**: coverage report বিশ্লেষণ করে কোন scenario বাকি আছে দেখুন এবং প্রয়োজনমতো testbench adjust করুন।"
+      ]
+    },
+    {
+      "heading": "What is the use of scope resolution operator?",
+      "summary": "Double colon (`::`) হলো **scope resolution operator**, যা একটি identifier কোন scope-এ define করা আছে বা কোথায় খুঁজতে হবে তা নির্ধারণ করে।",
+      "bullets": [
+        "**Accessing a base class's members from a derived class**: subclass থেকে superclass-এর `public` বা `protected` member সরাসরি access করতে, কিংবা class hierarchy-এর বাইরে থেকে `static` member access করতে ব্যবহৃত হয়। Dot operator (যেমন `top.sub.clk`) module/instance hierarchy নেভিগেট করে, কিন্তু `::` কেবল class type, package, covergroup বা typedef নাম resolve করে—কখনো instance path নয়।",
+        "**Resolving naming conflicts**: একই নামের একাধিক variable বা module থাকলে তাদের scope উল্লেখ করে আলাদা করতে কাজে লাগে।",
+        "**Accessing static variables and functions**: class-এর `static` property ও method access করতে ব্যবহৃত হয়।",
+        "**Accessing items in package**: `import` statement-এর সাথে `::` ব্যবহার করে package-এর item access করা হয়।"
+      ]
+    },
+    {
+      "heading": "How do you implement randc in SystemVerilog?",
+      "summary": "`randc` (random cyclic) keyword ব্যবহার করলে কোনো value repeat হওয়ার আগে সব possible combination একবার করে generate হয়। বিপরীতে `rand`-এ সব combination শেষ হওয়ার আগেই একই value বারবার আসতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Comparing rand and randc on a 2-bit variable",
+          "language": "systemverilog",
+          "code": "class ABC;\n\trand \tbit [1:0] \tx; \t\t// randomization can give x = 3, 1, 1, 0, 3, 0, 2, 2\n\trandc \tbit [1:0] \ty; \t\t// randomization can give y = 1, 3, 0, 2, 3, 1, 2, 0 \nendclass",
+          "explanation": "2-bit variable-এর 4টি combination (`0, 1, 2, 3`)। `x` (`rand`) যেকোনো সময় repeat করতে পারে, কিন্তু `y` (`randc`) প্রথম 4টি randomize-এ চারটি ভিন্ন value দিয়ে তারপর নতুন cycle শুরু করে।"
+        }
+      ]
+    },
+    {
+      "heading": "What is inheritance?",
+      "summary": "Inheritance হলো OOP-এর একটি concept, যেখানে একটি existing class (**parent/base class**)-এর properties ও behavior extend করে নতুন একটি class (**child/derived class**) তৈরি করা হয়। Child class parent-এর সব member (variable, method, constructor) inherit করে এবং প্রয়োজনমতো নতুন member যোগ বা inherited member override করতে পারে।"
+    },
+    {
+      "heading": "What is DPI? Explain DPI export and import.",
+      "summary": "**DPI (Direct Programming Interface)** হলো SystemVerilog-কে external C/C++ code-এর সাথে যুক্ত করার mechanism, যা traditional Verilog-এ সম্ভব ছিল না। এটি উভয় দিকেই (import ও export) কাজ করে।",
+      "bullets": [
+        "**DPI import**: C/C++ function-কে SystemVerilog-এ task বা function হিসেবে import করে ব্যবহার করা হয়।",
+        "**DPI export**: SystemVerilog-এর কোনো function বা task-কে C code থেকে call করার যোগ্য করে তোলে; SystemVerilog পাশে এর behavior অপরিবর্তিত থাকে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "C function to be imported via DPI",
+          "language": "text",
+          "code": "extern \"C\" void my_function(int arg1, int arg2) {\n\t// Do something here\n}",
+          "explanation": "C পাশে `extern \"C\"` দিয়ে function-টি define করা হয়েছে যাতে SystemVerilog সেটি সরাসরি call করতে পারে।"
+        },
+        {
+          "title": "Importing the C function in SystemVerilog",
+          "language": "systemverilog",
+          "code": "import \"DPI-C\" context function void my_function(int arg1, int arg2);",
+          "explanation": "`import \"DPI-C\"` declaration-এর মাধ্যমে C function-টি SystemVerilog scope-এ callable হয়।"
+        },
+        {
+          "title": "Exporting a SystemVerilog function for C code",
+          "language": "systemverilog",
+          "code": "// SystemVerilog side: an ordinary function, nothing special about its body\nfunction void sv_callback(int status);\n  $display(\"Got status %0d from C\", status);\nendfunction\n\n// Export it so C code can call it directly\nexport \"DPI-C\" function sv_callback;",
+          "explanation": "`export \"DPI-C\"` যুক্ত করায় একই simulation-এ থাকা C code সরাসরি `sv_callback(...)` call করতে পারে। ফলে DPI boundary উভয়মুখী হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What is semaphore and in what scenario is it used?",
+      "summary": "**Semaphore** হলো একটি synchronization mechanism, যা shared resource-এ access নিয়ন্ত্রণ করে। এটি resource-টি free, in use, নাকি unavailable তা নির্দেশ করে। Multi-threaded বা multi-tasking environment-এ একসাথে একাধিক process একই shared resource access করলে conflict বা data inconsistency হতে পারে; semaphore নিশ্চিত করে যে এক সময়ে কেবল নির্ধারিত সংখ্যক process (সাধারণত একটি) resource-টি access করবে।"
+    },
+    {
+      "heading": "Difference between fork-join, fork-join_any, and fork-join_none",
+      "summary": "তিনটি construct-ই একাধিক process-কে parallel-এ spawn করতে ব্যবহৃত হয়; মূল পার্থক্য হলো parent thread কখন পরবর্তী statement-এ যাবে।",
+      "bullets": [
+        "**`fork-join`**: সবগুলো child process শেষ হওয়ার পরেই কেবল exit করে।",
+        "**`fork-join_any`**: যেকোনো একটি child process শেষ হলেই exit করে (বাকিগুলো background-এ চলতে থাকে)।",
+        "**`fork-join_none`**: কোনো child process শেষ হওয়ার জন্য অপেক্ষা না করেই সাথে সাথে exit করে।"
+      ]
+    },
+    {
+      "heading": "Difference between static and automatic variables",
+      "summary": "**`static`** variable simulation-এর time 0-এর আগে একবারই একটি নির্দিষ্ট memory location-এ initialize হয়; ভিন্ন ভিন্ন thread বা process থেকে পরবর্তী সব access একই memory location ব্যবহার করে। বিপরীতে **`automatic`** variable তার scope যতবার execute হয় ততবার নতুন memory location-এ নতুন করে initialize হয়।"
+    },
+    {
+      "heading": "Difference between module and program block?",
+      "summary": "**`module`** হলো সমস্ত RTL design code-এর প্রধান container, যা hierarchical design intent প্রকাশ করে। অন্যদিকে **`program` block** হলো SystemVerilog-এ testbench ও design-এর মধ্যে race condition এড়াতে তৈরি verification container—এর code **Reactive region**-এ execute হয়, অর্থাৎ সেই time step-এর Active/Inactive/NBA design activity শেষ হওয়ার পরে।"
+    },
+    {
+      "heading": "Difference between dynamic and associative arrays",
+      "summary": "**Dynamic array**-এর size runtime-এ বদলানো যায়, এর element-গুলো contiguous memory block-এ থাকে এবং **index** দিয়ে access করা হয়। **Associative array** (dictionary বা map)-এ element-গুলো **key-value pair** হিসেবে থাকে এবং integer index-এর বদলে **key** দিয়ে access করা হয়।"
+    }
+  ],
+  "differences": {
+    "title": "Quick Comparison Highlights (Set 1)",
+    "headers": ["Comparison", "Option A", "Option B"],
+    "rows": [
+      ["`rand` vs `randc`", "`rand`: repeat before exhausting all values", "`randc`: exhausts all combinations before repeating"],
+      ["`static` vs `automatic`", "Initialized once before time 0; shared memory", "Initialized on every entry; separate memory per call"],
+      ["`module` vs `program`", "RTL container; runs in Active/Inactive/NBA regions", "Verification container; runs in Reactive region"],
+      ["Dynamic vs Associative array", "Contiguous runtime-sized block; accessed by index", "Key-value map (dictionary); accessed by key"],
+      ["`::` vs `.`", "Resolves class type, package, covergroup, typedef scope", "Navigates module/instance hierarchy"]
+    ]
+  },
+  "commonMistakes": [
+    "**`::` দিয়ে instance path access করার চেষ্টা**: `::` শুধুমাত্র type/package/class scope-এর জন্য; instance hierarchy-তে `.` ব্যবহার করতে হয়।",
+    "**`fork-join_none`-এ spawned thread সাথে সাথে শেষ মনে করা**: parent thread এগিয়ে যায় ঠিকই, কিন্তু child thread-গুলো background-এ চলতে থাকে।",
+    "**`static` loop/task variable-কে thread-safe ভাবা**: একাধিক concurrent thread একই memory location share করায় value overwrite হয়ে যেতে পারে।"
+  ],
+  "interviewNotes": [
+    "`program` block কোন event region-এ চলে? — **Reactive region**, design-এর Active/Inactive/NBA settle হওয়ার পর।",
+    "DPI কি শুধু SystemVerilog থেকে C call করার জন্য? — না; `import` দিয়ে SV→C এবং `export` দিয়ে C→SV উভয় দিকেই call করা যায়।",
+    "একটি shared bus driver-এ একাধিক sequence একসাথে transaction পাঠালে কী ব্যবহার করবেন? — **Semaphore**, যাতে এক সময়ে কেবল একটি process shared resource ব্যবহার করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question: Interrupt Controller Verification Utility",
+    "question": "You are building a SystemVerilog verification component for an SoC interrupt controller that handles multiple prioritized interrupt sources and communicates with a C-based golden reference model over a shared register bus. You want a clean, race-free testbench architecture that verifies interrupt handling end-to-end without duplicate stimulus loops or bus contention.",
+    "tasks": [
+      "Design a base and derived interrupt transaction hierarchy where interrupt source IDs cycle cleanly without repeating before all IDs are exercised, and use package/class scope resolution to access shared configuration and static counters cleanly without colliding with RTL hierarchy.",
+      "Model a shared bus access layer using a synchronization mechanism so multiple parallel stimulus threads spawned with different join semantics can safely submit requests without corrupting shared state.",
+      "Integrate a bidirectional C/SystemVerilog interface where SystemVerilog reports interrupt events to the C model and the C model triggers a SystemVerilog callback to record status updates.",
+      "Ensure thread-local helper variables do not overwrite one another across concurrent invocations, and store sparse event metadata alongside a runtime-resizable history buffer using the appropriate array types.",
+      "Separate the testbench execution context from the DUT to avoid scheduling races, and outline the functional coverage structure needed to verify interrupt latency, frequency, and priority handling."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 1",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-1",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

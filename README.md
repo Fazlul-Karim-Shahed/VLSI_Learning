@@ -23,7 +23,7 @@ Instead of relying on a backend or database, every note lives as a structured JS
 ## Current Library Structure
 
 **Subjects (5):**
-- **SystemVerilog** — **13 chapters**, **111 progressive topics** (`Introduction & Basics`, `Data Types`, `Arrays`, `Control Flow & Loops`, `Scheduling Semantics`, `Classes & OOP`, `Randomization`, `Constraints`, `Functional Coverage`, `Assertions`, `Interfaces & Modports`, `Threads & Processes`, `Interprocess Communication`)
+- **SystemVerilog** — **16 chapters**, **137 progressive topics** (`Introduction & Basics`, `Data Types`, `Arrays`, `Control Flow & Loops`, `Scheduling Semantics`, `Classes & OOP`, `Randomization`, `Constraints`, `Functional Coverage`, `Assertions`, `Interfaces & Modports`, `Threads & Processes`, `Interprocess Communication`, `Testbench Components`, `Advanced Features`, `Interview Questions`)
 - **RTL Design**
 - **Design Verification**
 - **FPGA**

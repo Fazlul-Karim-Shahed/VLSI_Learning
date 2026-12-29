@@ -1,0 +1,108 @@
+{
+  "id": "systemverilog-interview-questions-set-10",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 10",
+  "summary": "এই সেটে SVA, verification sign-off বা completion criteria, system tasks, memory-র জন্য associative array, randomization seed-এর সুবিধা, class-এ assertions, clocking block, abstract class, coverpoint disable করার উপায় এবং `super` keyword নিয়ে ১০টি গুরুত্বপূর্ণ প্রশ্ন সংকলিত হয়েছে।",
+  "difficulty": "advanced",
+  "tags": ["interview-questions", "sva", "verification-plan", "system-tasks", "associative-array", "seed", "assertions", "clocking-block", "abstract-class", "coverage", "super"],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [
+    "**SVA** design-এর expected data flow, timing ও synchronization property সরাসরি verify করতে ব্যবহৃত হয় (simulation ও formal উভয়েই)।",
+    "Verification completeness নির্ধারণ করা হয় predefined metrics—যেমন functional coverage, code coverage এবং timing analysis—পূরণ হওয়ার মাধ্যমে।",
+    "Sparse বা random address-এ memory model করার জন্য **associative array** সেরা, কারণ সব address আগে থেকে pre-allocate করতে হয় না।",
+    "Randomization **seed** deterministic ও reproducible simulation নিশ্চিত করে, ফলে একই bug আবার সহজে reproduce ও debug করা যায়।",
+    "Coverpoint বা covergroup disable করতে এর `option.weight = 0` সেট করা হয়।"
+  ],
+  "usage": "Senior/mid-level DV interview-এ verification sign-off, assertion strategy, memory modeling, coverage control এবং OOP fundamentals নিয়ে দ্রুত revision-এর জন্য এই সেটটি ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "What is SVA?",
+      "summary": "SVA বা **SystemVerilog Assertions** design-এর প্রত্যাশিত আচরণ (expected behavior) প্রকাশ করার একটি syntax দেয়, যা দিয়ে সরাসরি correctness যাচাই করা যায়। এটি data flow, timing constraints ও বিভিন্ন অংশের synchronization check করতে ব্যবহৃত হয় এবং standalone অথবা formal verification (যেমন model checking, theorem proving)-এর সাথেও ব্যবহার করা যায়।"
+    },
+    {
+      "heading": "When will you say that verification is completed?",
+      "summary": "যখন সব নির্ধারিত verification goal, functional ও performance requirement পূরণ হয়ে টেস্টগুলো pass করে, তখন verification সম্পন্ন বলে ধরা হয়। এটি একটি ধারাবাহিক প্রক্রিয়া যা design cycle-এর শুরু থেকে শেষ পর্যন্ত চলে এবং সাধারণত নিচের metric-গুলোর ভিত্তিতে মূল্যায়ন করা হয়:",
+      "bullets": [
+        "**Functional coverage**: সব গুরুত্বপূর্ণ feature ও scenario verify হয়েছে কি না তা মাপে।",
+        "**Code coverage**: RTL-এর কত শতাংশ লাইন/branch/toggle exercise হয়েছে তা দেখায়।",
+        "**Timing analysis ও team confidence**: সব timing requirement পূরণ এবং design-এর নির্ভরযোগ্যতার ওপর verification team-এর আস্থা।"
+      ]
+    },
+    {
+      "heading": "What are system tasks?",
+      "summary": "System tasks হলো SystemVerilog-এর built-in বা pre-defined function যা simulation ও verification সংক্রান্ত নির্দিষ্ট কাজ সম্পন্ন করে। কিছু সাধারণ system task হলো:",
+      "bullets": [
+        "**`$display`**: console বা log file-এ formatted output দেখায়।",
+        "**`$time`**: বর্তমান simulation time রিটার্ন করে।",
+        "**`$finish`**: নির্দিষ্ট সময় বা condition পূরণ হলে simulation শেষ করে।",
+        "**`$random`**: variable বা signal-এর জন্য random মান তৈরি করে।"
+      ]
+    },
+    {
+      "heading": "In SystemVerilog which array type is preferred for memory declaration and why?",
+      "summary": "Memory declaration-এর জন্য **associative array** সবচেয়ে বেশি preferred। এটি random address location-এ দক্ষতার সাথে data রাখে এবং dynamic array-এর মতো ব্যবহারের আগে সব address pre-allocate করতে হয় না।"
+    },
+    {
+      "heading": "What is the advantage of seed in randomization?",
+      "summary": "Randomization-এ **seed** হলো random number generator-এর শুরুর মান (initial value)। Seed নির্দিষ্ট রাখলে simulation deterministic ও reproducible হয়—অর্থাৎ একই random মান বারবার তৈরি করে কোনো bug বা test scenario হুবহু reproduce ও debug করা যায় এবং fix যাচাই করতে একই seed দিয়ে test আবার চালানো যায়।"
+    },
+    {
+      "heading": "Is it possible to write assertions in a class?",
+      "summary": "হ্যাঁ, `assert` এবং `assume` keyword ব্যবহার করে design-এর correctness check করতে module, interface, program অথবা **class**—যেকোনো SystemVerilog construct-এর ভেতরেই assertion লেখা যায়। Class-এর ক্ষেত্রে সংশ্লিষ্ট method কল হলে assertion check-টি trigger হয়।"
+    },
+    {
+      "heading": "What is a clocking block?",
+      "summary": "Clocking block হলো একটি SystemVerilog construct যা design-এর clock-related event model করে। এটি clock-এর নির্দিষ্ট edge-এর সাথে synchronized করে signal-এর timing, sampling ও driving নিয়ন্ত্রণ করে।"
+    },
+    {
+      "heading": "What is an abstract class?",
+      "summary": "Abstract class হলো OOP-এর এমন একটি class যা সরাসরি instantiate করা যায় না (অর্থাৎ এর object তৈরি করা যায় না)। এটি অন্যান্য subclass-এর superclass হিসেবে ব্যবহৃত হয় এবং common properties ও methods সরবরাহ করে যা subclass-গুলো inherit ও implement করে।"
+    },
+    {
+      "heading": "How to disable a coverpoint?",
+      "summary": "কোনো covergroup বা নির্দিষ্ট coverpoint disable করতে হলে তার `option.weight` শূন্য (`0`) সেট করে দিতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Disabling a coverpoint via option.weight",
+          "language": "systemverilog",
+          "code": "covergroup cg_ahb @ (posedge hclk);\n\tcp_haddr  : coverpoint haddr;\n\tcp_htrans : coverpoint htrans;\n\t...\nendgroup\n\ncg_ahb m_cg_ahb = new();\nm_cg_ahb.cp_htrans.option.weight = 0;  // disable coverpoint by setting weight to 0",
+          "explanation": "`cg_ahb` instance তৈরির পর `m_cg_ahb.cp_htrans.option.weight = 0` সেট করলে `cp_htrans` coverpoint-টি coverage calculation থেকে বাদ পড়ে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "What is super keyword?",
+      "summary": "SystemVerilog (বা যেকোনো OOP ভাষা)-তে `super` keyword কোনো class-এর superclass-কে নির্দেশ করে। Subclass-এর ভেতর থেকে parent class-এর method ও variable access করতে এটি ব্যবহৃত হয়।"
+    }
+  ],
+  "commonMistakes": [
+    "বড় sparse memory space-এর জন্য dynamic array ব্যবহার করে অপ্রয়োজনীয় memory pre-allocate করা—এক্ষেত্রে associative array অনেক বেশি memory-efficient।",
+    "শুধু code coverage 100% হলেই verification শেষ মনে করা; functional coverage, timing analysis ও verification plan goals-ও পূরণ হতে হয়।",
+    "Abstract class থেকে সরাসরি `new()` করে object তৈরির চেষ্টা করা—এটি শুধু subclass-এর base হিসেবে ব্যবহৃত হয়।"
+  ],
+  "interviewNotes": [
+    "Assertion class-এর ভেতরেও `assert`/`assume` দিয়ে লেখা যায়; তবে সেগুলো method কল হলে execute হয়।",
+    "Failure reproduce করতে ও regression debug করতে randomization **seed** সংরক্ষণ করা অপরিহার্য।",
+    "`m_cg.cp_name.option.weight = 0;` দিলে runtime-এ নির্দিষ্ট coverpoint disable হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are finalizing sign-off readiness for an AHB-lite memory subsystem verification environment. The memory spans a wide sparse address space, protocol checks must live in both interface-level timing blocks and class-based transactions, certain coverpoints need selective disabling for a derivative SKU, and failures must be deterministically reproducible. Address the requirements below.",
+    "tasks": [
+      "Model the backing memory storage using the preferred SystemVerilog array type for sparse random addresses and justify your choice over a dynamic array.",
+      "Design an abstract base transaction class extended by a concrete child class that uses `super` to access base behavior and embeds class-level `assert`/`assume` checks inside its methods.",
+      "Pair interface-level SVA checks with a `clocking` block to validate protocol data flow, timing, and synchronization, and include logging/control using standard system tasks (`$display`, `$time`, `$finish`, `$random`).",
+      "Configure a protocol `covergroup` so an unused coverpoint can be disabled at runtime via `option.weight`, document how randomization seeds guarantee debug reproducibility, and define the sign-off criteria required to declare verification complete."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 10",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-10",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

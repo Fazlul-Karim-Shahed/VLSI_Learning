@@ -1,0 +1,153 @@
+{
+  "id": "systemverilog-interview-questions-set-2",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 2",
+  "summary": "SystemVerilog ও verification interview-এর দ্বিতীয় সেট। এখানে shallow vs deep copy, constraint disable করা, code vs functional coverage, `ignore_bins`, 2-state vs 4-state variables, address-range coverage, layered verification architecture, verification closure cycle, dynamic array vs queue, এবং struct vs class আলোচনা করা হয়েছে।",
+  "difficulty": "basic",
+  "tags": ["interview", "shallow copy", "deep copy", "constraint_mode", "code coverage", "functional coverage", "ignore_bins", "2-state", "4-state", "layered architecture", "queue", "struct", "class"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Shallow copy কেবল nested object-এর handle copy করে, আর deep copy nested object-এর ভেতরের পুরো content নতুন object-এ copy করে।",
+    "যেকোনো constraint default-এ enabled থাকে; `constraint_mode(0)` দিয়ে তা disable এবং `constraint_mode(1)` দিয়ে পুনরায় enable করা যায়।",
+    "Code coverage RTL implementation কতটুকু executed হয়েছে মাপে, আর functional coverage spec-এর কোন scenario-গুলো test হয়েছে তা মাপে।",
+    "`ignore_bins` অপ্রয়োজনীয় বা infeasible bin-কে coverage goal-এর হিসাব থেকে বাদ দেয় যাতে report অর্থবহ থাকে।",
+    "`class` access modifier, inheritance, constructor/destructor ও method সমর্থন করে, কিন্তু `struct`-এ এগুলো থাকে না (সব member public)।"
+  ],
+  "usage": "Coverage, data types, object copying এবং verification methodology-সংক্রান্ত মৌলিক interview প্রশ্নগুলো দ্রুত ঝালিয়ে নিতে এই সেটটি ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "What is the difference between a deep copy and a shallow copy?",
+      "summary": "**Deep copy**-তে nested class object-এর ভেতরের পুরো content-ও নতুন object-এ copy হয়। **Shallow copy**-তে nested object copy না হয়ে কেবল তার **handle** assign হয়—ফলে মূল object-এর ভেতরে পরিবর্তন হলে copied object-এও সেই একই পরিবর্তন দেখা যায়।"
+    },
+    {
+      "heading": "How to disable constraints?",
+      "summary": "Default অবস্থায় সব constraint enabled থাকে এবং randomization-এ solver সেগুলো বিবেচনা করে। `constraint_mode()` method দিয়ে কোনো constraint disable (`0`) বা enable (`1`) করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Disabling a constraint using constraint_mode(0)",
+          "language": "systemverilog",
+          "code": "class ABC;\n\trand bit [3:0] \tdata;\n\n\tconstraint c_data { data == 10; }\nendclass\n\nABC m_abc = new;\nm_abc.c_data.constraint_mode(0); \t// Disable constraint",
+          "explanation": "`constraint_mode(0)` কল করার পর `m_abc.randomize()` চালানোর সময় `c_data` constraint-টি solver ignore করবে, ফলে `data` যেকোনো 4-bit মান নিতে পারবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Difference between code and functional coverage?",
+      "summary": "উভয়ই verification completeness মাপার metric, তবে **code coverage** RTL code-এর execution এবং **functional coverage** specification-এর scenario coverage মাপে।",
+      "bullets": [
+        "**Purpose**: Code coverage নিশ্চিত করে design-এর প্রতিটি line test হয়েছে কিনা (statement, branch, condition coverage); functional coverage নিশ্চিত করে সব functional requirement test হয়েছে কিনা।",
+        "**Measurement**: Code coverage executed line, branch ও condition সংখ্যা গোনে; functional coverage defined coverpoint/scenario (যেমন packet transmit ও receive) কতবার hit হয়েছে তা গোনে।",
+        "**Scope**: Code coverage implementation-এর completeness দেখায়, আর functional coverage specification-এর completeness দেখায়।"
+      ]
+    },
+    {
+      "heading": "What is ignore_bins?",
+      "summary": "`ignore_bins` functional coverage-এ নির্দিষ্ট কিছু bin-কে coverage goal-এর হিসাব থেকে বাদ দিতে ব্যবহৃত হয়। যেসব bin verification objective-এর জন্য অর্থবহ নয় বা cover করা সম্ভব নয়, সেগুলো বাদ দিলে report মূল প্রয়োজনীয় point-গুলোতে focus করে।",
+      "codeExamples": [
+        {
+          "title": "Excluding an unused value with ignore_bins",
+          "language": "systemverilog",
+          "code": "covergroup my_covergroup;\n   // Coverage points definitions\n   \n\tcoverpoint my_var {\n\t\tbins  \t\tzero \t= {0};\n   \t\tignore_bins unused \t= {10};\n\t}\n   \nendgroup",
+          "explanation": "এখানে `my_var == 10` মানটি `ignore_bins unused` হিসেবে চিহ্নিত, তাই coverage percentage হিসাবের সময় এটি গণনা হবে না।"
+        }
+      ]
+    },
+    {
+      "heading": "What are 2 state and 4 state variables? Provide some examples.",
+      "summary": "**2-state variable** শুধু `0` এবং `1` রাখতে পারে—এতে unknown বা floating মানের পার্থক্য নেই। **4-state variable** `0`, `1`, `X` (unknown) এবং `Z` (high-impedance/floating) রাখতে পারে, যা প্রকৃত digital hardware behavior মডেল করতে ব্যবহৃত হয়।",
+      "codeExamples": [
+        {
+          "title": "Examples of 4-state and 2-state variables",
+          "language": "systemverilog",
+          "code": "reg [7:0] \tdata_bus; \t\t// Can hold 0, 1, X, Z\nbit  \t\ttrue; \t\t\t// Can hold 0, 1",
+          "explanation": "`data_bus` (`reg`) হলো 4-state variable যা `0, 1, X, Z` ধারণ করে, আর `true` (`bit`) হলো 2-state variable যা কেবল `0` বা `1` রাখে।"
+        }
+      ]
+    },
+    {
+      "heading": "How to ensure address range 0x2000 to 0x9000 is covered in simulations?",
+      "summary": "`covergroup`-এর ভেতরে `coverpoint` ও range-ভিত্তিক `bins` define করে নির্দিষ্ট address range ও boundary value-গুলো simulation-এ hit হয়েছে কিনা তা নিশ্চিত করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Covergroup targeting address range 0x2000 to 0x9000",
+          "language": "systemverilog",
+          "code": "covergroup memory_access_coverage @(posedge clk);\n   // Declare coverage points for each address within the range\n\n   addr_coverage: coverpoint addr {\n      bins addr_0x2000  \t\t= {[16'h2000]};\n      bins addr_0x2001_0x8FFF \t= {[16'h2001:16'h8FFF]};\n      bins addr_0x9000  \t\t= {[16'h9000]};\n   }\n\n   // Declare coverage points for other signals of interest\nendgroup",
+          "explanation": "দুটি boundary address (`0x2000` ও `0x9000`) আলাদা bin-এ এবং মাঝের রেঞ্জ (`0x2001:0x8FFF`) একটি range bin-এ রাখা হয়েছে যাতে boundary ও interior দুই-ই track হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What is layered architecture in Verification?",
+      "summary": "Layered architecture-এ verification environment-কে একাধিক abstraction layer-এ ভাগ করা হয়, যাতে প্রতিটি layer-এর দায়িত্ব আলাদা থাকে এবং environment reusable ও scalable হয়।",
+      "bullets": [
+        "**Testbench layer**: সবচেয়ে ওপরের layer; এতে test scenario থাকে যা DUT-কে stimulate করে, test manage করে, result collect/analyze করে এবং error/warning report করে।",
+        "**Verification IP (VIP) layer**: reusable ও pre-verified component (যেমন memory model, BFM, protocol checker) সরবরাহ করে এবং DUT interface-কে abstract করে।",
+        "**Functional block layer**: সবচেয়ে নিচের layer; এতে DUT-এর RTL code, gate-level model ও timing model থাকে।"
+      ]
+    },
+    {
+      "heading": "Explain the cycle of verification and its closure.",
+      "summary": "Verification cycle হলো একটি iterative প্রক্রিয়া যার মাধ্যমে design functional ও performance requirement পূরণ করছে কিনা তা নিশ্চিত করা হয়। এর প্রধান ধাপগুলো হলো: **design verification plan**, **testbench development**, **test execution**, এবং **verification closure**।"
+    },
+    {
+      "heading": "Difference between dynamic array and queue",
+      "summary": "উভয়ই runtime-এ পরিবর্তিত হতে পারা একই type-এর collection, তবে **dynamic array** random access-এর জন্য এবং **queue** ordered FIFO/LIFO operation-এর জন্য বিশেষভাবে তৈরি।",
+      "bullets": [
+        "**Dynamic array**: runtime-এ dynamically grow/shrink করা যায়, fixed size নেই, random access সমর্থন করে এবং index দিয়ে element পাওয়া যায়।",
+        "**Queue**: sequential data structure যা দুই প্রান্ত থেকেই push/pop করা যায়, ফলে **FIFO** (First In First Out) বা **LIFO** (Last In First Out)—দুই ordering-ই সমর্থন করে।"
+      ]
+    },
+    {
+      "heading": "Difference between structure and class",
+      "summary": "উভয়ই custom data type তৈরি করতে পারে, তবে OOP feature-এর দিক থেকে **class** অনেক বেশি শক্তিশালী।",
+      "bullets": [
+        "**Access Modifiers**: class-এ `private`/`local`, `public`, এবং `protected` থাকে; `struct` শুধুমাত্র public access সমর্থন করে।",
+        "**Inheritance**: class inheritance সমর্থন করে; `struct` করে না।",
+        "**Constructors and Destructors**: class-এ constructor (ও object lifecycle) আছে; `struct`-এ নেই।",
+        "**Methods**: class-এর ভেতর data-এর ওপর কাজ করা function/task থাকতে পারে; সাধারণ `struct`-এ তা থাকে না।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Quick Comparison Highlights (Set 2)",
+    "headers": ["Comparison", "Option A", "Option B"],
+    "rows": [
+      ["Shallow vs Deep Copy", "Copies nested object handles only", "Copies contents of nested objects completely"],
+      ["Code vs Functional Coverage", "Measures RTL implementation execution", "Measures spec/functional scenario completeness"],
+      ["2-state vs 4-state", "`0, 1` only (e.g., `bit`)", "`0, 1, X, Z` (e.g., `reg`, `logic`)"],
+      ["Dynamic Array vs Queue", "Runtime-sized array suited for random access", "Sequential FIFO/LIFO structure (push/pop at both ends)"],
+      ["Struct vs Class", "Public fields only; no inheritance/methods/constructors", "Access modifiers, inheritance, constructors, methods"]
+    ]
+  },
+  "commonMistakes": [
+    "**Shallow copy-কে পুরো independent clone মনে করা**: nested object handle shared থাকায় এক object বদলালে অন্যটিও বদলে যায়।",
+    "**Address range bin-এ boundary বাদ পড়ে যাওয়া বা পুরো রেঞ্জকে এক bin-এ রাখা**: boundary value (`0x2000`, `0x9000`) আলাদা bin-এ রাখলে corner hit হয়েছে কিনা পরিষ্কার বোঝা যায়।",
+    "**`ignore_bins`-এর বদলে ভুল bin ছেড়ে দেওয়া**: অপ্রয়োজনীয় bin ignore না করলে coverage goal কখনো 100%-এ পৌঁছাবে না।"
+  ],
+  "interviewNotes": [
+    "`constraint_mode(0)` call করলে কি সব constraint বন্ধ হয়? — handle-এর ওপর কল করলে সবগুলো, আর নির্দিষ্ট constraint-এ (`obj.c_name.constraint_mode(0)`) কল করলে শুধু সেটি বন্ধ হয়।",
+    "Verification cycle-এর চারটি প্রধান ধাপ কী কী? — Verification plan → Testbench development → Test execution → Verification closure।",
+    "Queue কি শুধু FIFO হিসেবে কাজ করে? — না, দুই প্রান্ত থেকে push/pop করা যায় বলে এটি FIFO ও LIFO উভয়ভাবেই ব্যবহৃত হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question: Memory Subsystem Verification Closure Plan",
+    "question": "You are verifying a memory controller that handles address transactions across a defined active memory window while passing layered protocol checks before reaching verification closure. Your testbench uses transaction objects containing nested header descriptors, tracks pending requests in order, and must distinguish valid hardware unknown/floating states from fast testbench flags.",
+    "tasks": [
+      "Implement a transaction cloning strategy that prevents mutations in a cloned packet's nested descriptor from corrupting the original golden reference copy, and justify choosing a class over a plain struct for the transaction model.",
+      "Select appropriate 2-state vs 4-state data types across the DUT interface monitor and internal scoreboard flags, and choose between a dynamic array and a queue for both random-access lookup tables and ordered pending-transaction buffers.",
+      "Add runtime control to selectively turn off a default address constraint during negative or error-injection tests without rewriting the transaction class.",
+      "Define a functional coverage group that explicitly verifies both boundary addresses and interior addresses of the target memory window while excluding reserved/unusable values so coverage goals remain meaningful.",
+      "Map your testbench components onto the three layers of a verification architecture and contrast how code coverage and functional coverage together drive verification closure."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 2",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-2",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

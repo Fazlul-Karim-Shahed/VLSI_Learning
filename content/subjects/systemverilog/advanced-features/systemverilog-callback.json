@@ -1,0 +1,110 @@
+{
+  "id": "systemverilog-callback",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "SystemVerilog Callback",
+  "summary": "**Callback** হলো এমন একটি design pattern যেখানে একটি component-এ placeholder (`virtual`) method রাখা হয় এবং অন্য কোনো component/user মূল কোড পরিবর্তন না করেই runtime-এ নিজের custom আচরণ যুক্ত করে। এতে verification component-গুলো **loosely coupled** ও সহজে extensible থাকে।",
+  "difficulty": "advanced",
+  "tags": ["callback", "polymorphism", "virtual-method", "oop", "uvm-callback", "decoupling"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "Callback-এর মূল সুবিধা হলো **decoupling**: মূল driver/test/component-এর source code না ছুঁয়েই runtime-এ নতুন behavior (যেমন error injection, transaction modify, logging) যোগ করা যায়।",
+    "চার ধাপে callback তৈরি করা হয়: **Define** (base callback class with `virtual` method) → **Register** (invoker-এ handle store) → **Implement** (subclass-এ override) → **Invoke** (invoker-এ `if (cb != null)` চেক করে call)।",
+    "Invoke করার আগে `cb != null` চেক করা অপরিহার্য; নতুবা unregistered callback simulation crash করবে।",
+    "অন্য একটি সহজ pattern হলো **empty `virtual` placeholder method** সরাসরি base class-এ রাখা এবং subclass তৈরি করে সেগুলো override করা—এখানে আলাদা registration step লাগে না।",
+    "উভয় pattern-এ `virtual` keyword বাধ্যতামূলক; নাহলে base-class handle দিয়ে override-কৃত method কখনোই কল হবে না।"
+  ],
+  "usage": "Verification environment-এ driver, sequence বা scoreboard-এর মূল কোড না বদলেই error injection, transaction modification বা অতিরিক্ত check যোগ করতে callback ব্যবহৃত হয়। UVM-এর `uvm_callback` সরাসরি এই `virtual`-method override ধারণার ওপর তৈরি।",
+  "sections": [
+    {
+      "heading": "Building a Callback: 4 Steps",
+      "summary": "Explicit registration pattern-এ চারটি সুস্পষ্ট ধাপে callback define, register, implement এবং invoke করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Step 1: Define the callback base class",
+          "language": "systemverilog",
+          "code": "class MyCallback;\n\n  virtual function void callback_function();\n    // Default implementation (optional)\n  endfunction\n\nendclass",
+          "explanation": "`callback_function()`-কে `virtual` হিসেবে declare করা হয়েছে যাতে child class এটি override করতে পারে এবং polymorphism-এর মাধ্যমে সঠিক method কল হয়।"
+        },
+        {
+          "title": "Step 2: Register and invoke inside the host class",
+          "language": "systemverilog",
+          "code": "class MyTest;\n  MyCallback cb;\n\n  // 2. Registration of callback\n  function void register_callback(MyCallback callback);\n    cb = callback;\n  endfunction\n\n  function void execute();\n    if (cb != null) begin\n      cb.callback_function();\n    end\n  endfunction\nendclass",
+          "explanation": "`register_callback()` runtime-এ callback object-এর handle সংরক্ষণ করে, আর `execute()` `null` চেক করে তবেই `cb.callback_function()` কল করে।"
+        },
+        {
+          "title": "Step 3: Implement the custom callback in a subclass",
+          "language": "systemverilog",
+          "code": "// 3. Callback implementation\nclass UserCallback extends MyCallback;\n\n  function void callback_function();\n    $display(\"User-defined callback called!\");\n  endfunction\n\nendclass",
+          "explanation": "`UserCallback` base class extend করে নিজের নির্দিষ্ট behavior বাস্তবায়ন করেছে।"
+        },
+        {
+          "title": "Step 4: Register and execute from the testbench",
+          "language": "systemverilog",
+          "code": "module tb;\n\n  initial begin\n    MyTest        test;\n    UserCallback  user_cb;\n\n    test    = new;\n    user_cb = new;\n\n    // Register user-defined callback\n    test.register_callback(user_cb);\n\n    // 4. Execute which will invoke the callback\n    test.execute();\n  end\nendmodule",
+          "output": "xcelium> run\nUser-defined callback called!\nxmsim: *W,RNQUIE: Simulation is complete.\nxcelium> exit",
+          "explanation": "`test.cb` একটি `MyCallback` handle হলেও এটি `UserCallback` object-কে নির্দেশ করছে। `virtual` হওয়ার কারণে runtime-এ `UserCallback::callback_function()`-ই execute হয়।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check",
+        "content": "`register_callback()` কল না করেই `test.execute()` চালালে কিছুই হবে না—কারণ `cb` default ভাবে `null` থাকে এবং `if (cb != null)` সেটি নিরাপদে skip করে।"
+      }
+    },
+    {
+      "heading": "Using Empty Placeholder Methods as Callbacks",
+      "summary": "আলাদা callback class ও registration method ছাড়াই base class-এর মূল flow-এ empty `virtual` hook রাখা যায়; subclass-এ কেবল প্রয়োজনীয় hook override করলেই হয়।",
+      "codeExamples": [
+        {
+          "title": "Empty virtual pre/post hooks inside base and extended test",
+          "language": "systemverilog",
+          "code": "class MyTest;\n ...\n\n  virtual task body();\n     // some statements\n     pre_err_callback();\n     err_inj_seq();\n     post_err_callback();\n     // more statements\n  endtask\n\n  virtual task pre_err_callback();\n    // Empty callback\n  endtask\n\n  virtual task post_err_callback();\n    // Empty callback\n  endtask\nendclass\n\nclass MyTestExt extends MyTest;\n\n  virtual task pre_err_callback();\n    // Implement things to be done before error injection\n  endtask\n\n  virtual task post_err_callback();\n    // Implement things to be done after error injection\n  endtask\nendclass",
+          "explanation": "`MyTestExt` instantiate করলেই `body()` না বদলে error injection-এর আগে ও পরে custom আচরণ যুক্ত হয়ে যায়। কোনো hook override না করলে সেটি empty default-এ থেকে যায়।"
+        },
+        {
+          "title": "Adding an independent mid_err_callback() hook",
+          "language": "systemverilog",
+          "code": "class MyTest;\n  virtual task body();\n     pre_err_callback();\n     err_inj_seq();\n     mid_err_callback();\n     post_err_callback();\n  endtask\n\n  virtual task pre_err_callback();  endtask\n  virtual task mid_err_callback();  endtask\n  virtual task post_err_callback(); endtask\nendclass\n\nclass MyTestExt extends MyTest;\n  virtual task mid_err_callback();\n    $display(\"Mid-injection callback fired\");\n  endtask\nendclass",
+          "explanation": "প্রতিটি placeholder পরস্পর স্বাধীন—তাই `MyTestExt` কেবল `mid_err_callback()` override করলেই যথেষ্ট; বাকি দুটি empty থাকে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Regular Method Call vs Callback",
+    "headers": ["Feature", "Regular method call", "Callback"],
+    "rows": [
+      ["Who decides what runs", "Fixed at the call site, by name", "Whatever object was registered at run time"],
+      ["Coupling", "Tight — the caller knows the exact implementation", "Loose — the caller only knows a callback exists"],
+      ["Changing behavior", "Requires rewriting the calling code", "Just register a different object — no changes to the caller"]
+    ]
+  },
+  "commonMistakes": [
+    "**Invoke করার আগে `null` চেক না করা**: Unregistered callback handle `null` থাকে; `if (cb != null)` না দিলে runtime error/crash হবে।",
+    "**Placeholder method-এ `virtual` বাদ দেওয়া**: `virtual` না দিলে base-class handle বা `body()` সবসময় base class-এর empty method-ই চালাবে, override কখনোই fire করবে না।",
+    "**দুটি callback pattern গুলিয়ে ফেলা**: Explicit registration pattern-এ handle ও `register_callback()` লাগে, আর empty-placeholder pattern-এ কেবল inheritance ব্যবহার করা হয়—কোন codebase কোনটি ব্যবহার করছে তা নিশ্চিত হতে হবে।"
+  ],
+  "interviewNotes": [
+    "SystemVerilog callback-এর পেছনে মূল কোন OOP বৈশিষ্ট্য কাজ করে? — **Polymorphism** ও **`virtual` method dispatch** (base-class handle দিয়ে subclass override কল করা)।",
+    "UVM-এ callback কীভাবে কাজ করে? — UVM-এর `uvm_callback` সরাসরি এই `virtual`-method hook pattern-এর ওপর তৈরি, যাতে মূল driver/monitor/scoreboard না বদলে error injection বা transaction modification করা যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are developing a reusable bus driver/sequence framework (`BaseCb`, `TxEngine`, `ErrCb`, and a hook-based `BaseSeq`) where verification engineers must inject custom pre-transmit, mid-sequence, and post-transmit fault behaviors without editing the engine's source code.",
+    "tasks": [
+      "Implement the 4-step explicit callback pattern (base virtual callback class, registration handle in the engine, extended user callback, and safe invocation guarded against unregistered `null` handles) and test both registered and unregistered execution paths.",
+      "Demonstrate the empty-placeholder inheritance pattern with multiple independent virtual hooks inside a sequence `body()`, extending it to override only a subset of hooks while leaving the others at their empty defaults.",
+      "Verify why omitting `virtual` breaks runtime dispatch in both patterns, and compare loose callback coupling versus hard-coded direct method calls when swapping fault behaviors."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Callback",
+      "url": "https://chipverify.com/systemverilog/systemverilog-callback",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

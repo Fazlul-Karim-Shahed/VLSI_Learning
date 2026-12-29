@@ -1,0 +1,168 @@
+{
+  "id": "systemverilog-interview-questions-set-9",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Interview Questions Set 9",
+  "summary": "এই সেটে `timescale`, basic testbench components, circular dependency ও forward `typedef class`, `program` block-এর সুবিধা, scope randomization, clocking block input/output skew, simulator-এর ৩টি phase, static/dynamic casting, shuffle-ভিত্তিক unique array generation এবং array constraint নিয়ে ১০টি প্রশ্ন সংকলিত হয়েছে।",
+  "difficulty": "advanced",
+  "tags": ["interview-questions", "timescale", "testbench", "circular-dependency", "typedef-class", "program-block", "scope-randomization", "clocking-block", "skew", "casting", "shuffle", "constraints"],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [
+    "`timescale timeunit/precision` simulation-এর delay ও timing operation-এর একক ও সূক্ষ্মতা নির্ধারণ করে।",
+    "দুটি class পরস্পরকে reference করলে circular dependency তৈরি হয়; `typedef class` forward declaration দিয়ে এটি সমাধান করা হয়।",
+    "`program` block reactive region-এ চলে (scheduling-এর শেষ ধাপে), ফলে DUT signal-এর চূড়ান্ত অবস্থার ওপর নিরাপদে react করতে পারে।",
+    "Class method-এর ভেতর থেকে সাধারণ local variable randomize করতে হলে class-এর built-in `randomize()` থেকে আলাদা করতে `std::randomize()` লিখতে হয়।",
+    "Simulator সাধারণত তিনটি ধাপে কাজ করে: **Compilation**, **Elaboration**, এবং **Simulation**।"
+  ],
+  "usage": "End-to-end verification architecture, simulator flow, timing skew, casting এবং advanced array constraint সংক্রান্ত interview প্রশ্নের প্রস্তুতিতে এই সেটটি সহায়ক।",
+  "sections": [
+    {
+      "heading": "What is the timescale directive?",
+      "summary": "`timescale` directive একটি design-এর time unit ও time precision নির্ধারণ করে। এটি বলে দেয় simulation-এর delay এবং signal assignment-এর সময় কোন এককে ও কত সূক্ষ্মতায় গণনা হবে।",
+      "codeExamples": [
+        {
+          "title": "Timescale directive syntax",
+          "language": "systemverilog",
+          "code": "`timescale timeunit/precision",
+          "explanation": "`timeunit` হলো delay-এর মৌলিক একক (যেমন `1ns`) এবং `precision` হলো rounding-এর সবচেয়ে ছোট একক (যেমন `1ps`)।"
+        }
+      ]
+    },
+    {
+      "heading": "What are the basic testbench components?",
+      "summary": "একটি মৌলিক SystemVerilog testbench সাধারণত নিচের component-গুলো নিয়ে গঠিত হয়:",
+      "bullets": [
+        "**Stimulus generation**: DUT-এর input-এ প্রয়োগ করার জন্য test vector বা input signal তৈরি করে।",
+        "**Interface**: testbench ও DUT-এর মধ্যে যোগাযোগ রক্ষা করে এবং সংযুক্ত port ও signal রাখে।",
+        "**Driver**: stimulus-কে bus protocol অনুযায়ী pin toggle-এ রূপান্তর করে DUT-এ drive করে।",
+        "**Monitor**: DUT-এর output signal পর্যবেক্ষণ করে বিশ্লেষণযোগ্য data stream তৈরি করে।",
+        "**Scoreboard**: DUT-এর প্রকৃত output-কে expected output-এর সাথে তুলনা করে mismatch হলে error জানায়।",
+        "**Coverage analysis**: simulation-এ design-এর কত অংশ পরীক্ষা হয়েছে এবং কোন অংশ বাকি আছে তা পরিমাপ করে।"
+      ]
+    },
+    {
+      "heading": "What is circular dependency?",
+      "summary": "যখন দুটি বা ততোধিক class বা component একে অপরের ওপর নির্ভর করে একটি cycle তৈরি করে, তখন compile বা link করতে dependency resolve না হওয়ার সমস্যা দেখা দেয়—একেই circular dependency বলে। `typedef class` forward declaration দিয়ে এটি সমাধান করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Resolving circular dependency with typedef class",
+          "language": "systemverilog",
+          "code": "// Declaration beforehand that a class called B will be\n// defined somewhere later in the same file\ntypedef class B;\n\nclass A;\n\tB \tb;\n\n\t... \nendclass\n\n// For some reason an object of A is required in B causing \n// a dependency loop\nclass B;\n\tA \ta;\n\nendclass",
+          "explanation": "`typedef class B;` compiler-কে আগে থেকেই জানিয়ে দেয় যে `B` একটি class যা একই file-এ পরে define করা হবে। ফলে `class A`-এর ভেতর `B` handle declare করতে কোনো compile error হয় না।"
+        }
+      ]
+    },
+    {
+      "heading": "What are the advantages of a SystemVerilog program block?",
+      "summary": "`program` block-এর statement-গুলো Verilog event scheduler-এর শেষ ধাপ **reactive region**-এ চলে, তাই এটি design signal-এর চূড়ান্ত অবস্থার ওপর react করতে পারে। এটি test stimulus শুরু করার entry point হিসেবে কাজ করে এবং এতে function, task ও অন্যান্য supported construct রাখা যায়।"
+    },
+    {
+      "heading": "What is scope randomization?",
+      "summary": "Scope randomization হলো class-এর বাইরের সাধারণ variable (module, program বা task-এর ভেতর) randomize করার পদ্ধতি। Class method-এর ভেতর থেকে call করলে built-in `randomize()`-এর সাথে সংঘাত এড়াতে `std::` prefix অবশ্যই দিতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Randomizing a module-level variable",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbyte data;\n\n\tinitial begin\n\t\trandomize(data) with { data > 0 };\n\t\t$display(\"data = 0x%0h\", data);\n\tend\nendmodule",
+          "explanation": "এখানে `data` কোনো class-এর `rand` property নয়; এটি module scope-এর সাধারণ `byte` variable। `with { data > 0 }` inline constraint-সহ এটিকে randomize করা হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "What is input skew and output skew in a clocking block?",
+      "summary": "Clocking block-এ **input skew** নির্দেশ করে নির্ধারিত clock edge-এর তুলনায় input signal কখন sample করা হবে, আর **output skew** নির্দেশ করে clock edge-এর তুলনায় output signal কখন drive করা হবে।",
+      "codeExamples": [
+        {
+          "title": "Default input and output skew in a clocking block",
+          "language": "systemverilog",
+          "code": "clocking cb @(posedge clk);\n\tdefault input #1step output #1ns;\n\tinput \thready;\n\toutput \thaddr;\nendclocking",
+          "explanation": "`hready` signal-টি `posedge clk`-এর ঠিক আগে (`#1step`) sample হবে এবং `haddr` signal-টি `posedge clk`-এর `1ns` পরে drive হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Explain the different stages a simulator goes through to run a simulation.",
+      "summary": "একটি simulator সাধারণত তিনটি মূল ধাপে পুরো simulation সম্পন্ন করে:",
+      "bullets": [
+        "**Compilation Phase**: design ও testbench file compile করে syntax, semantics এবং module/interface hierarchy যাচাই করে।",
+        "**Elaboration Phase**: memory-তে design-এর internal representation তৈরি করে, object file ও library link করে executable বানায় এবং optimize করে; এখানে কোনো error থাকলে simulation এগোয় না।",
+        "**Simulation Phase**: executable চালিয়ে testbench ও DUT initialize করে, stimulus দেয়, expected output চেক করে, timing/race condition পর্যবেক্ষণ করে এবং log file তৈরি করে।"
+      ]
+    },
+    {
+      "heading": "What is casting?",
+      "summary": "Casting হলো এক data type থেকে অন্য data type-এ রূপান্তর করার প্রক্রিয়া। SystemVerilog-এ **static cast** (`type'(expr)`) compile-time বা সরাসরি conversion-এর জন্য এবং **dynamic cast** (`$cast`) runtime check-সহ class handle conversion-এর জন্য ব্যবহৃত হয়।",
+      "codeExamples": [
+        {
+          "title": "Static cast and dynamic cast examples",
+          "language": "systemverilog",
+          "code": "\treal pi = 3.14;\n\tint  a = int'(pi) * 10; \t// Static cast: real into an integer number\n\n\tBase    b_h;\n\tDerived d_h = new();\n\t$cast(b_h, d_h); \t\t\t// Dynamic cast: assign a Derived handle to a Base handle with a run-time check",
+          "explanation": "`int'(pi)` একটি static cast যা `real` মানকে `int`-এ রূপান্তর করে। আর `$cast(b_h, d_h)` runtime check-সহ derived handle-কে base handle-এ assign করে।"
+        }
+      ]
+    },
+    {
+      "heading": "How to generate an array without randomization?",
+      "summary": "Randomization ব্যবহার না করেও unique মানের একটি এলোমেলো array তৈরি করতে প্রথমে sequential মান বসিয়ে তারপর built-in `shuffle()` method কল করা যায় (যদিও এটি সম্পূর্ণ স্বাধীন random distribution নয়)।",
+      "codeExamples": [
+        {
+          "title": "Generating a unique shuffled array without randomize()",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbyte \tdata_q [10];\n\n\tinitial begin\n\t\t// Store numbers 0 through 9\n\t\tforeach (data_q [i])\n\t\t\tdata_q[i] = i;\n\n\t\t// Shuffle the array\n\t\tdata_q.shuffle();\n\tend\nendmodule",
+          "explanation": "প্রথমে `0` থেকে `9` পর্যন্ত মান array-তে রাখা হয়েছে এবং পরে `data_q.shuffle()` দিয়ে উপাদানগুলোর অবস্থান এলোমেলো করা হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Write randomization constraints for an array of size 9 with values 1–9 where two values between indices 0 and 7 are equal.",
+      "summary": "দুটি ভিন্ন random index রাখার জন্য একটি helper array (`idx_q`) নিয়ে `unique { idx_q }` ও `solve idx_q before data_q` দেওয়া হয়, তারপর `foreach` loop-এ দ্বিতীয় index-এ প্রথম index-এর সমান মান বাধ্য করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Array constraint enforcing one duplicate pair within indices 0..7",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit [3:0] \tdata_q [9];\n\t\n\tinitial begin\n\t\tbit [2:0] idx_q [2];\n\n\t\trandomize(data_q, idx_q) with {\n\t\t\t\t\t\t\t\t\t\t\t// Let idx_q represent two random indices\n\t\t\t\t\t\t\t\t\t\t\t// which should contain same value\n\t\t\t\t\t\t\t\t\t\t\tunique { idx_q };\n\t\t\t\t\t\t\t\t\t\t\tsolve idx_q before data_q;\n\t\n\t\t\t\t\t\t\t\t\t\t\t// When indices match, assign same value to data_q[i]\n\t\t\t\t\t\t\t\t\t\t\t// else follow general rule to keep between 1:9\n\t\t\t\t\t\t\t\t\t\t\tforeach (data_q[i]) {\n\t\t\t\t\t\t\t\t\t\t\t\tif (i == idx_q[1]) {\n\t\t\t\t\t\t\t\t\t\t\t\t\tdata_q[i] == data_q[idx_q[0]];\n\t\t\t\t\t\t\t\t\t\t\t\t} else {\n\t\t\t\t\t\t\t\t\t\t\t\t\tdata_q[i] inside {[1:9]};\n\t\t\t\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\t\t\t}\n\t\t\t\t\t\t\t\t\t\t};\n\n\t\t$display (\"idx_q  = %p\", idx_q);\n\t\t$display (\"data_q = %p\", data_q);\n\tend\n\t\nendmodule",
+          "explanation": "`idx_q` 3-bit হওয়ায় এর মান স্বয়ংক্রিয়ভাবে `0` থেকে `7`-এর মধ্যেই থাকে। `unique { idx_q }` দুটি আলাদা index নিশ্চিত করে এবং `solve idx_q before data_q` আগে index বাছাই করে নেয়। পরে `i == idx_q[1]` হলে `data_q[i] == data_q[idx_q[0]]` শর্তে দুটি মান সমান রাখা হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Simulator Phases & Casting Types",
+    "headers": ["Category", "Option A", "Option B"],
+    "rows": [
+      ["Casting", "Static cast (`int'(pi)`): direct type conversion without runtime hierarchy check", "Dynamic cast (`$cast(b_h, d_h)`): runtime-checked handle conversion"],
+      ["Clocking skew", "Input skew (`#1step`): controls sampling instant before clock edge", "Output skew (`#1ns`): controls driving instant after clock edge"],
+      ["Randomization scope", "Class `randomize()`: operates on `rand`/`randc` class properties", "Scope `std::randomize()`: operates on ordinary variables in current scope"]
+    ]
+  },
+  "commonMistakes": [
+    "Class method-এর ভেতর `std::` ছাড়া `randomize(local_var)` কল করা—এতে compiler এটিকে class-এর built-in `randomize()` ভেবে নেয়।",
+    "Circular dependency থাকা দুটি class-এর আগে `typedef class` forward declaration দিতে ভুলে যাওয়া।",
+    "Array duplicate-pair constraint-এ `idx_q`-এর ওপর `unique` না দেওয়া, ফলে দুটি index একই হলে সমান মানের শর্তটি অর্থহীন হয়ে যায়।"
+  ],
+  "interviewNotes": [
+    "Simulator-এর ৩টি phase: **Compilation** → **Elaboration** → **Simulation**।",
+    "Basic testbench-এ থাকে stimulus generation, interface, driver, monitor, scoreboard ও coverage analysis।",
+    "`data_q.shuffle()` `randomize()` ছাড়াই unique value array-কে এলোমেলো করতে কাজে লাগে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting a standalone AHB-like verification testbench from scratch for a multi-channel arbiter. The scoreboard and driver classes need mutual references, timing must be precisely synchronized with the simulator's reactive scheduling, and you must support both shuffled deterministic arrays and constrained duplicate-entry stress patterns. Complete the tasks below.",
+    "tasks": [
+      "Outline the testbench architecture covering all core components (stimulus generator, interface, driver, monitor, scoreboard, and coverage) and explain how compilation, elaboration, and simulation phases execute it.",
+      "Configure the testbench `timescale`, wrap entry stimulus in a `program` block to leverage the reactive region, and add a `clocking` block with explicit input and output skews.",
+      "Break a circular handle dependency between two collaborating testbench classes using a forward `typedef class` declaration.",
+      "Demonstrate scope randomization (`std::randomize()`) for local variables alongside both static and dynamic casting for numeric and class-handle conversions.",
+      "Provide one non-randomized unique array generation method using `shuffle()`, and write an array constraint enforcing values in a bounded range with exactly one pair of duplicate entries selected across a restricted index window."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interview Questions Set 9",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interview-questions-set-9",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}
