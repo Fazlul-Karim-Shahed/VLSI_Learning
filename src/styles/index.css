@@ -1535,6 +1535,197 @@ kbd {
   margin-bottom: 0;
 }
 
+/* Interactive Flip Cards — Topic Interview Notes */
+.inote-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.inote-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--interview-text);
+}
+
+.inote-meta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.inote-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.inote-card {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  perspective: 1100px;
+  font: inherit;
+  color: inherit;
+}
+
+.inote-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--radius-xl);
+}
+
+.inote-card-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform var(--transition-flip);
+}
+
+.inote-card.flipped .inote-card-inner {
+  transform: rotateY(180deg);
+}
+
+.inote-face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 148px;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+
+.inote-face--front {
+  background: var(--surface);
+  border-left: 3px solid var(--interview-border);
+}
+
+.inote-face--back {
+  background: var(--interview-bg);
+  border-color: var(--interview-border);
+  border-left: 3px solid var(--accent);
+  transform: rotateY(180deg);
+}
+
+.inote-card:hover .inote-face {
+  box-shadow: var(--shadow-hover);
+}
+
+.inote-card:not(.flipped):hover .inote-face--front {
+  border-color: var(--interview-border);
+}
+
+.inote-card {
+  transition: transform var(--transition-fast);
+}
+
+.inote-card:hover {
+  transform: translateY(-2px);
+}
+
+.inote-face-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inote-num {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.05em;
+  color: var(--interview-text);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--interview-bg);
+}
+
+.inote-answer-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.inote-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  transition: color var(--transition-fast);
+}
+
+.inote-card:hover .inote-hint {
+  color: var(--interview-text);
+}
+
+.inote-card.flipped:hover .inote-hint {
+  color: var(--accent);
+}
+
+.inote-question {
+  margin: auto 0;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.inote-answer {
+  margin: auto 0;
+  font-size: 0.94rem;
+  line-height: 1.82;
+  color: var(--text);
+}
+
+.inote-plain-callout {
+  margin-top: 18px;
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inote-card-inner {
+    transition: none;
+  }
+  .inote-card.flipped .inote-card-inner {
+    transform: none;
+  }
+  .inote-face--back {
+    transform: none;
+    display: none;
+  }
+  .inote-card.flipped .inote-face--front {
+    display: none;
+  }
+  .inote-card.flipped .inote-face--back {
+    display: flex;
+  }
+  .inote-card:hover {
+    transform: none;
+  }
+}
+
 /* Practice Question (Collapsible, hint-free, calm editorial block) */
 .practice-box {
   border: 0;
@@ -2194,5 +2385,15 @@ kbd {
   }
   .iq-answer {
     padding: 16px 16px 18px;
+  }
+  .inote-grid {
+    grid-template-columns: 1fr;
+  }
+  .inote-face {
+    padding: 16px 18px 18px;
+    min-height: 128px;
+  }
+  .inote-question {
+    font-size: 1rem;
   }
 }

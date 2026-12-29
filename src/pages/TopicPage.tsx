@@ -10,6 +10,8 @@ import {
   Lightbulb,
   Menu,
   PenLine,
+  RotateCcw,
+  RotateCw,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -123,6 +125,144 @@ function InterviewQuestionItem({
         </div>
       </div>
     </div>
+  );
+}
+
+function parseInterviewNote(note: string): { question: string; answer: string } | null {
+  const dashIdx = note.indexOf(' — ');
+  if (dashIdx !== -1) {
+    const question = note.slice(0, dashIdx).trim();
+    const answer = note.slice(dashIdx + 3).trim();
+    if (question && answer && question.endsWith('?')) {
+      return { question, answer };
+    }
+  }
+  const qIdx = note.indexOf('? ');
+  if (qIdx !== -1) {
+    const question = note.slice(0, qIdx + 1).trim();
+    const answer = note.slice(qIdx + 2).trim();
+    if (question && answer) {
+      return { question, answer };
+    }
+  }
+  return null;
+}
+
+function InterviewNoteCard({
+  question,
+  answer,
+  index,
+}: {
+  question: string;
+  answer: string;
+  index: number;
+}) {
+  const [flipped, setFlipped] = useState(false);
+  const num = String(index + 1).padStart(2, '0');
+
+  return (
+    <button
+      type="button"
+      className={`inote-card ${flipped ? 'flipped' : ''}`}
+      onClick={() => setFlipped((prev) => !prev)}
+      aria-pressed={flipped}
+      aria-label={flipped ? `Show question ${num}` : `Reveal answer for question ${num}`}
+    >
+      <span className="inote-card-inner">
+        <span className="inote-face inote-face--front" aria-hidden={flipped}>
+          <span className="inote-face-top">
+            <span className="inote-num">Q{num}</span>
+            <span className="inote-hint">
+              <RotateCw size={12} />
+              <span>Flip</span>
+            </span>
+          </span>
+          <span className="inote-question">
+            <RichText text={question} />
+          </span>
+        </span>
+
+        <span className="inote-face inote-face--back" aria-hidden={!flipped}>
+          <span className="inote-face-top">
+            <span className="inote-answer-label">Answer · Q{num}</span>
+            <span className="inote-hint">
+              <RotateCcw size={12} />
+              <span>Question</span>
+            </span>
+          </span>
+          <span className="inote-answer">
+            <RichText text={answer} />
+          </span>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function InterviewNotesSection({
+  notes,
+  topicKey,
+}: {
+  notes: string[];
+  topicKey: string;
+}) {
+  const qaCards: Array<{ question: string; answer: string }> = [];
+  const plainNotes: string[] = [];
+
+  for (const note of notes) {
+    const parsed = parseInterviewNote(note);
+    if (parsed) {
+      qaCards.push(parsed);
+    } else {
+      plainNotes.push(note);
+    }
+  }
+
+  return (
+    <section id="interview-notes" className="article-block">
+      <div className="inote-header">
+        <div className="inote-heading">
+          <Sparkles size={14} />
+          <span>Interview Notes</span>
+        </div>
+        {qaCards.length > 0 && (
+          <span className="inote-meta">
+            {qaCards.length} {qaCards.length === 1 ? 'card' : 'cards'} · click to flip
+          </span>
+        )}
+      </div>
+
+      {qaCards.length > 0 && (
+        <div className="inote-grid">
+          {qaCards.map((card, idx) => (
+            <InterviewNoteCard
+              key={`${topicKey}-qa-${idx}`}
+              question={card.question}
+              answer={card.answer}
+              index={idx}
+            />
+          ))}
+        </div>
+      )}
+
+      {plainNotes.length > 0 && (
+        <div className={`callout callout-interview ${qaCards.length > 0 ? 'inote-plain-callout' : ''}`}>
+          {qaCards.length > 0 && (
+            <div className="callout-title">
+              <Sparkles size={14} />
+              <span>Quick Takeaways</span>
+            </div>
+          )}
+          <ul className="callout-list">
+            {plainNotes.map((note, idx) => (
+              <li key={idx}>
+                <RichText text={note} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -431,21 +571,10 @@ export function TopicPage() {
         )}
 
         {topic.interviewNotes && topic.interviewNotes.length > 0 && (
-          <section id="interview-notes" className="article-block">
-            <div className="callout callout-interview">
-              <div className="callout-title">
-                <Sparkles size={14} />
-                <span>Interview Notes</span>
-              </div>
-              <ul className="callout-list">
-                {topic.interviewNotes.map((note, idx) => (
-                  <li key={idx}>
-                    <RichText text={note} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
+          <InterviewNotesSection
+            notes={topic.interviewNotes}
+            topicKey={`${subject.id}/${category.id}/${topic.id}`}
+          />
         )}
 
         {topic.practiceQuestion && (
