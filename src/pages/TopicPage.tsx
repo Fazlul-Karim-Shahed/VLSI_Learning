@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -94,6 +94,28 @@ export function TopicPage() {
     topicId: string;
   }>();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const sidebar = sidebarRef.current;
+    if (!sidebar) return;
+    const activeLink = sidebar.querySelector<HTMLElement>('.sidebar-topic-link.active');
+    if (!activeLink) return;
+
+    const sidebarRect = sidebar.getBoundingClientRect();
+    const linkRect = activeLink.getBoundingClientRect();
+    const isAbove = linkRect.top < sidebarRect.top + 40;
+    const isBelow = linkRect.bottom > sidebarRect.bottom - 40;
+
+    if (isAbove || isBelow) {
+      const targetTop =
+        sidebar.scrollTop +
+        (linkRect.top - sidebarRect.top) -
+        sidebar.clientHeight / 2 +
+        linkRect.height / 2;
+      sidebar.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    }
+  }, [subjectId, categoryId, topicId, sidebarOpen]);
 
   const ctx =
     subjectId && categoryId && topicId
@@ -118,7 +140,11 @@ export function TopicPage() {
 
   return (
     <div className="reader-layout">
-      <aside className={`reader-sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Subject navigation">
+      <aside
+        ref={sidebarRef}
+        className={`reader-sidebar ${sidebarOpen ? 'open' : ''}`}
+        aria-label="Subject navigation"
+      >
         <Link to={`/subjects/${subject.id}`} className="sidebar-subject-link">
           <SubjectIcon name={subject.icon} size={16} />
           <span>{subject.name}</span>
