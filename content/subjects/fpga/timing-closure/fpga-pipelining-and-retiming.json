@@ -1,0 +1,23 @@
+{
+  "id": "fpga-pipelining-and-retiming",
+  "subjectId": "fpga",
+  "categoryId": "timing-closure",
+  "title": "Pipelining and Retiming",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Pipelining and Retiming",
+      "url": "https://chipverify.com/fpga/pipelining-and-retiming",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-routing-fabric",
+  "subjectId": "fpga",
+  "categoryId": "fpga-architecture",
+  "title": "The FPGA Routing Fabric",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "The FPGA Routing Fabric",
+      "url": "https://chipverify.com/fpga/fpga-routing-fabric",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

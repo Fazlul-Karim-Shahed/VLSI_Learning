@@ -1,0 +1,23 @@
+{
+  "id": "fpga-asynchronous-fifos-in-block-ram",
+  "subjectId": "fpga",
+  "categoryId": "clock-domain-crossing-on-fpgas",
+  "title": "Asynchronous FIFOs in Block RAM",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Asynchronous FIFOs in Block RAM",
+      "url": "https://chipverify.com/fpga/asynchronous-fifos-in-block-ram",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-multiple-clock-domains",
+  "subjectId": "fpga",
+  "categoryId": "clock-domain-crossing-on-fpgas",
+  "title": "Multiple Clock Domains",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Multiple Clock Domains",
+      "url": "https://chipverify.com/fpga/multiple-clock-domains",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-io-timing",
+  "subjectId": "fpga",
+  "categoryId": "timing-closure",
+  "title": "I/O Timing",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "I/O Timing",
+      "url": "https://chipverify.com/fpga/io-timing",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

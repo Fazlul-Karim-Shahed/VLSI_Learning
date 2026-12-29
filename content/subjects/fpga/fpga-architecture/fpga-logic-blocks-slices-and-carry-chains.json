@@ -1,0 +1,23 @@
+{
+  "id": "fpga-logic-blocks-slices-and-carry-chains",
+  "subjectId": "fpga",
+  "categoryId": "fpga-architecture",
+  "title": "Logic Blocks, Slices and Carry Chains",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Logic Blocks, Slices and Carry Chains",
+      "url": "https://chipverify.com/fpga/logic-blocks-slices-and-carry-chains",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,1 +1,68 @@
-[]
+[
+  {
+    "id": "foundations",
+    "name": "Foundations",
+    "description": "FPGA fundamentals, FPGA vs ASIC vs processor, vendors/families, design flow, and first lab run.",
+    "order": 1
+  },
+  {
+    "id": "fpga-architecture",
+    "name": "FPGA Architecture",
+    "description": "LUTs, logic blocks/slices/carry chains, flip-flops, routing fabric, block RAM, DSPs, I/O blocks, and clocking resources.",
+    "order": 2
+  },
+  {
+    "id": "writing-rtl-for-fpgas",
+    "name": "Writing RTL for FPGAs",
+    "description": "Synthesizable coding style, FSMs, inferring BRAM/DSP, fixed-point arithmetic, shift registers, resets, clocks, and vendor IP.",
+    "order": 3
+  },
+  {
+    "id": "synthesis-and-implementation",
+    "name": "Synthesis and Implementation",
+    "description": "Yosys synthesis, technology mapping, place and route, bitstreams, Vivado/Quartus flows, and reading reports.",
+    "order": 4
+  },
+  {
+    "id": "timing-closure",
+    "name": "Timing Closure",
+    "description": "Timing constraints, generated clocks, Fmax and critical paths, pipelining/retiming, multicycle/false paths, and I/O timing.",
+    "order": 5
+  },
+  {
+    "id": "clock-domain-crossing-on-fpgas",
+    "name": "Clock Domain Crossing on FPGAs",
+    "description": "Multiple clock domains, synchronizers, asynchronous FIFOs in BRAM, and reset crossing.",
+    "order": 6
+  },
+  {
+    "id": "simulation-and-debug",
+    "name": "Simulation and Debug",
+    "description": "FPGA testbenches, simulating vendor primitives, on-chip logic analyzers, debug strategy, and hardware bring-up.",
+    "order": 7
+  },
+  {
+    "id": "interfaces",
+    "name": "Interfaces",
+    "description": "UART, SPI/I2C, video output timing, DDR I/O and SerDes transceivers, external memory controllers, and AXI/Wishbone.",
+    "order": 8
+  },
+  {
+    "id": "fpga-socs-and-beyond",
+    "name": "FPGA SoCs and Beyond",
+    "description": "Soft processors, hard processor SoCs, high-level synthesis (HLS), and partial reconfiguration.",
+    "order": 9
+  },
+  {
+    "id": "fpga-prototyping-for-verification",
+    "name": "FPGA Prototyping for Verification",
+    "description": "ASIC prototyping on FPGAs, ASIC-to-FPGA conversion, partitioning, prototyping vs emulation, and bring-up.",
+    "order": 10
+  },
+  {
+    "id": "projects-and-career",
+    "name": "Projects and Career",
+    "description": "Capstone cvr32 FPGA project, board project, power estimation, interview questions, and design checklist.",
+    "order": 11
+  }
+]

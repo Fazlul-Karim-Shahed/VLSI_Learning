@@ -1,0 +1,23 @@
+{
+  "id": "fpga-why-prototype-an-asic-on-fpgas",
+  "subjectId": "fpga",
+  "categoryId": "fpga-prototyping-for-verification",
+  "title": "Why Prototype an ASIC on FPGAs",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Why Prototype an ASIC on FPGAs",
+      "url": "https://chipverify.com/fpga/why-prototype-an-asic-on-fpgas",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

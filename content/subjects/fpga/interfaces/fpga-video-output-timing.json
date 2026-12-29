@@ -1,0 +1,23 @@
+{
+  "id": "fpga-video-output-timing",
+  "subjectId": "fpga",
+  "categoryId": "interfaces",
+  "title": "Video Output Timing",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Video Output Timing",
+      "url": "https://chipverify.com/fpga/video-output-timing",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

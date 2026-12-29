@@ -1,0 +1,23 @@
+{
+  "id": "fpga-coding-style-for-fpga-synthesis",
+  "subjectId": "fpga",
+  "categoryId": "writing-rtl-for-fpgas",
+  "title": "Coding Style for FPGA Synthesis",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Coding Style for FPGA Synthesis",
+      "url": "https://chipverify.com/fpga/coding-style-for-fpga-synthesis",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

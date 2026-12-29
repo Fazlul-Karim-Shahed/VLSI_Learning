@@ -1,0 +1,23 @@
+{
+  "id": "fpga-design-flow",
+  "subjectId": "fpga",
+  "categoryId": "foundations",
+  "title": "The FPGA Design Flow",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "The FPGA Design Flow",
+      "url": "https://chipverify.com/fpga/fpga-design-flow",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

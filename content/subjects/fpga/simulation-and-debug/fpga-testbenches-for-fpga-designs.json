@@ -1,0 +1,23 @@
+{
+  "id": "fpga-testbenches-for-fpga-designs",
+  "subjectId": "fpga",
+  "categoryId": "simulation-and-debug",
+  "title": "Testbenches for FPGA Designs",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Testbenches for FPGA Designs",
+      "url": "https://chipverify.com/fpga/testbenches-for-fpga-designs",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

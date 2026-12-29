@@ -1,0 +1,23 @@
+{
+  "id": "fpga-what-is-an-fpga",
+  "subjectId": "fpga",
+  "categoryId": "foundations",
+  "title": "What Is an FPGA",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "What Is an FPGA",
+      "url": "https://chipverify.com/fpga/what-is-an-fpga",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

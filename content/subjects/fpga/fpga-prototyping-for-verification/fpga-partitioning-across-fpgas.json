@@ -1,0 +1,23 @@
+{
+  "id": "fpga-partitioning-across-fpgas",
+  "subjectId": "fpga",
+  "categoryId": "fpga-prototyping-for-verification",
+  "title": "Partitioning Across FPGAs",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Partitioning Across FPGAs",
+      "url": "https://chipverify.com/fpga/partitioning-across-fpgas",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-high-level-synthesis",
+  "subjectId": "fpga",
+  "categoryId": "fpga-socs-and-beyond",
+  "title": "High-Level Synthesis",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "High-Level Synthesis",
+      "url": "https://chipverify.com/fpga/high-level-synthesis",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-look-up-tables",
+  "subjectId": "fpga",
+  "categoryId": "fpga-architecture",
+  "title": "Look-Up Tables (LUTs)",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Look-Up Tables (LUTs)",
+      "url": "https://chipverify.com/fpga/look-up-tables",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

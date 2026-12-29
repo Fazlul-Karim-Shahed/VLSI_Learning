@@ -1,0 +1,23 @@
+{
+  "id": "fpga-soft-processors",
+  "subjectId": "fpga",
+  "categoryId": "fpga-socs-and-beyond",
+  "title": "Soft Processors",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Soft Processors",
+      "url": "https://chipverify.com/fpga/soft-processors",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

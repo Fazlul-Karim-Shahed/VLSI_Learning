@@ -1,0 +1,23 @@
+{
+  "id": "fpga-bitstreams-and-configuration",
+  "subjectId": "fpga",
+  "categoryId": "synthesis-and-implementation",
+  "title": "Bitstreams and Configuration",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Bitstreams and Configuration",
+      "url": "https://chipverify.com/fpga/bitstreams-and-configuration",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-capstone-cvr32-on-an-fpga",
+  "subjectId": "fpga",
+  "categoryId": "projects-and-career",
+  "title": "Capstone: cvr32 on an FPGA",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Capstone: cvr32 on an FPGA",
+      "url": "https://chipverify.com/fpga/capstone-cvr32-on-an-fpga",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

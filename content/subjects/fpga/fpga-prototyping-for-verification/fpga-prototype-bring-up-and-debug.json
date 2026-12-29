@@ -1,0 +1,23 @@
+{
+  "id": "fpga-prototype-bring-up-and-debug",
+  "subjectId": "fpga",
+  "categoryId": "fpga-prototyping-for-verification",
+  "title": "Prototype Bring-Up and Debug",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Prototype Bring-Up and Debug",
+      "url": "https://chipverify.com/fpga/prototype-bring-up-and-debug",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

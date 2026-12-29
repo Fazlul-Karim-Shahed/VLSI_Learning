@@ -1,0 +1,23 @@
+{
+  "id": "fpga-first-fpga-run-in-the-lab",
+  "subjectId": "fpga",
+  "categoryId": "foundations",
+  "title": "Your First FPGA Run in the Lab",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Your First FPGA Run in the Lab",
+      "url": "https://chipverify.com/fpga/first-fpga-run-in-the-lab",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

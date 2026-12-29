@@ -1,0 +1,23 @@
+{
+  "id": "fpga-prototyping-vs-emulation",
+  "subjectId": "fpga",
+  "categoryId": "fpga-prototyping-for-verification",
+  "title": "Prototyping vs Emulation",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Prototyping vs Emulation",
+      "url": "https://chipverify.com/fpga/prototyping-vs-emulation",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

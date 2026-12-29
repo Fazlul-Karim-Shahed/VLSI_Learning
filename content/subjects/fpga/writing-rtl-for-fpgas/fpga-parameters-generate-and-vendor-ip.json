@@ -1,0 +1,23 @@
+{
+  "id": "fpga-parameters-generate-and-vendor-ip",
+  "subjectId": "fpga",
+  "categoryId": "writing-rtl-for-fpgas",
+  "title": "Parameters, Generate and Vendor IP",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Parameters, Generate and Vendor IP",
+      "url": "https://chipverify.com/fpga/parameters-generate-and-vendor-ip",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-fmax-and-the-critical-path",
+  "subjectId": "fpga",
+  "categoryId": "timing-closure",
+  "title": "Fmax and the Critical Path",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Fmax and the Critical Path",
+      "url": "https://chipverify.com/fpga/fmax-and-the-critical-path",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

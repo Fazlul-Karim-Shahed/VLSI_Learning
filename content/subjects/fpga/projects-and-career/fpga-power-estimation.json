@@ -1,0 +1,23 @@
+{
+  "id": "fpga-power-estimation",
+  "subjectId": "fpga",
+  "categoryId": "projects-and-career",
+  "title": "FPGA Power Estimation",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "FPGA Power Estimation",
+      "url": "https://chipverify.com/fpga/fpga-power-estimation",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-timing-constraints-for-fpgas",
+  "subjectId": "fpga",
+  "categoryId": "timing-closure",
+  "title": "Timing Constraints for FPGAs",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Timing Constraints for FPGAs",
+      "url": "https://chipverify.com/fpga/timing-constraints-for-fpgas",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

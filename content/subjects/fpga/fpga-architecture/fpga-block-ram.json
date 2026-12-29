@@ -1,0 +1,23 @@
+{
+  "id": "fpga-block-ram",
+  "subjectId": "fpga",
+  "categoryId": "fpga-architecture",
+  "title": "Block RAM",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Block RAM",
+      "url": "https://chipverify.com/fpga/block-ram",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

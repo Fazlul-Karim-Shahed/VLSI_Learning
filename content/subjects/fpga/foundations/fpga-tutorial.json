@@ -1,0 +1,23 @@
+{
+  "id": "fpga-tutorial",
+  "subjectId": "fpga",
+  "categoryId": "foundations",
+  "title": "FPGA Tutorial",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "FPGA Tutorial",
+      "url": "https://chipverify.com/fpga/fpga-tutorial",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-multicycle-and-false-paths",
+  "subjectId": "fpga",
+  "categoryId": "timing-closure",
+  "title": "Multicycle and False Paths",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Multicycle and False Paths",
+      "url": "https://chipverify.com/fpga/multicycle-and-false-paths",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-inferring-dsp-blocks",
+  "subjectId": "fpga",
+  "categoryId": "writing-rtl-for-fpgas",
+  "title": "Inferring DSP Blocks",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Inferring DSP Blocks",
+      "url": "https://chipverify.com/fpga/inferring-dsp-blocks",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-external-memory-and-ddr-controllers",
+  "subjectId": "fpga",
+  "categoryId": "interfaces",
+  "title": "External Memory and DDR Controllers",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "External Memory and DDR Controllers",
+      "url": "https://chipverify.com/fpga/external-memory-and-ddr-controllers",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

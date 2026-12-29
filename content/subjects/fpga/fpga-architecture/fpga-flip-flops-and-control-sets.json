@@ -1,0 +1,23 @@
+{
+  "id": "fpga-flip-flops-and-control-sets",
+  "subjectId": "fpga",
+  "categoryId": "fpga-architecture",
+  "title": "Flip-Flops and Control Sets",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Flip-Flops and Control Sets",
+      "url": "https://chipverify.com/fpga/flip-flops-and-control-sets",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

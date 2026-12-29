@@ -1,0 +1,23 @@
+{
+  "id": "fpga-hard-processor-socs",
+  "subjectId": "fpga",
+  "categoryId": "fpga-socs-and-beyond",
+  "title": "Hard Processor SoCs",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Hard Processor SoCs",
+      "url": "https://chipverify.com/fpga/hard-processor-socs",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

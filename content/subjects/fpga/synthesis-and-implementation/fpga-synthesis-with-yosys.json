@@ -1,0 +1,23 @@
+{
+  "id": "fpga-synthesis-with-yosys",
+  "subjectId": "fpga",
+  "categoryId": "synthesis-and-implementation",
+  "title": "FPGA Synthesis with Yosys",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "FPGA Synthesis with Yosys",
+      "url": "https://chipverify.com/fpga/fpga-synthesis-with-yosys",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-interview-questions",
+  "subjectId": "fpga",
+  "categoryId": "projects-and-career",
+  "title": "FPGA Interview Questions",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "FPGA Interview Questions",
+      "url": "https://chipverify.com/fpga/fpga-interview-questions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-clocks-done-right",
+  "subjectId": "fpga",
+  "categoryId": "writing-rtl-for-fpgas",
+  "title": "Clocks Done Right",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Clocks Done Right",
+      "url": "https://chipverify.com/fpga/clocks-done-right",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "id": "fpga-board-project-for-your-own-board",
+  "subjectId": "fpga",
+  "categoryId": "projects-and-career",
+  "title": "Board Project for Your Own Board",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "advanced",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "Board Project for Your Own Board",
+      "url": "https://chipverify.com/fpga/board-project-for-your-own-board",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

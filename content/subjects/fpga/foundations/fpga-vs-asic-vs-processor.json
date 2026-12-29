@@ -1,0 +1,23 @@
+{
+  "id": "fpga-vs-asic-vs-processor",
+  "subjectId": "fpga",
+  "categoryId": "foundations",
+  "title": "FPGA vs ASIC vs Processor",
+  "summary": "এই টপিকের বিস্তারিত সেকশন, কোড উদাহরণ এবং নোট পরবর্তীতে যোগ করা হবে।",
+  "difficulty": "basic",
+  "tags": [
+    "fpga"
+  ],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [],
+  "sections": [],
+  "sources": [
+    {
+      "title": "FPGA vs ASIC vs Processor",
+      "url": "https://chipverify.com/fpga/fpga-vs-asic-vs-processor",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}
