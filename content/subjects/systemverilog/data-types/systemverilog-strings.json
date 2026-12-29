@@ -1,0 +1,172 @@
+{
+  "id": "systemverilog-strings",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog Strings",
+  "summary": "Verilog-এ কোনো dedicated text type না থাকায় ASCII character-গুলো fixed-width `reg` vector-এ pack করতে হতো, যা বড় string হলে নীরবে truncate হয়ে যেত। SystemVerilog-এর `string` হলো dynamically sized, verification-only text data type—যেটি truncation ছাড়াই text compare, slice ও convert করা সহজ করে।",
+  "difficulty": "basic",
+  "tags": ["string", "verification-only", "operators", "methods", "substr", "compare", "atoi", "itoa"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "`string` একটি dynamically sized ordered collection of characters; declare করার সময় initial value না দিলে default হয় `\"\"` (empty string) এবং এতে কোনো truncation হয় না।",
+    "`string` হলো **verification-only**—এটি কখনো synthesizable RTL-এ ব্যবহার করা যায় না; RTL-এ fixed-width `reg`/`logic` vector লাগে।",
+    "String indexing **0-based** (`str[i]`) এবং এটি ওই index-এর ASCII code (`byte`) রিটার্ন করে; out-of-range হলে `0` দেয়।",
+    "Relational operator (`<`, `>`, `<=`, `>=`) length নয়, বরং ASCII মান অনুযায়ী **lexicographically** তুলনা করে।",
+    "`str.compare(s)` ANSI C-এর `strcmp`-এর মতো—সমান হলে **`0`** এবং ভিন্ন হলে **nonzero** রিটার্ন করে (boolean `1` নয়)।"
+  ],
+  "usage": "Testbench-এ `+UVM_TESTNAME` দিয়ে পাওয়া test name, `$sformatf` দিয়ে বানানো log/error message, config file path, এবং reference model-এ DUT-এর ASCII output তুলনা করতে `string` নিয়মিত ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Basic Example",
+      "summary": "`string` variable-এর দৈর্ঘ্য simulation চলাকালীন dynamically বদলাতে পারে; `%s` format specifier দিয়ে print করা হয় এবং `foreach` দিয়ে প্রতিটি character iterate করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Declaration syntax",
+          "language": "systemverilog",
+          "code": "string  variable_name [= initial_value];",
+          "explanation": "Initial value হিসেবে string literal, empty string `\"\"`, বা string-typed expression দেওয়া যায়; কিছু না দিলে default মান `\"\"`।"
+        },
+        {
+          "title": "Iterating through characters in a string",
+          "language": "systemverilog",
+          "code": "module tb;\n  // Declare a string variable called \"dialog\" to store string literals\n  // Initialize the variable to \"Hello!\"\n  string   dialog = \"Hello!\";  \n\n  initial begin\n    // Display the string using %s string format\n    $display (\"%s\", dialog);\n  \n    // Iterate through the string variable to identify individual characters and print\n    foreach (dialog[i]) begin\n      $display (\"%s\", dialog[i]);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nHello!\nH\ne\nl\nl\no\n!\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`foreach (dialog[i])` index `0` থেকে শেষ character পর্যন্ত লুপ করে প্রতিটি character আলাদা লাইনে প্রিন্ট করেছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Verilog Fixed-Width Vector Representation",
+      "summary": "Plain Verilog-এ প্রতিটি ASCII character 8 bit (1 byte) নেয়, তাই `N` character রাখতে `reg [N*8-1:0]` লাগে। এতে ছোট string দিলে MSB zero-pad হয়, আর বড় string দিলে সামনের character কেটে যায়।",
+      "codeExamples": [
+        {
+          "title": "Padding and silent truncation in a fixed-width reg vector",
+          "language": "systemverilog",
+          "code": "reg  [16*8-1:0] \tmy_string;           // Can store 16 characters\n\nmy_string = \"How are you\";              // 5 zeros are padded from MSB, and 11 char are stored\nmy_string = \"How are you doing?\";       // 18 characters; my_string will get \"w are you doing?\"",
+          "explanation": "`\"How are you\"` (11 char)-এ MSB দিক থেকে 5টি zero byte pad হয়। আর `\"How are you doing?\"` (18 char) দিলে সামনের `'H'` ও `'o'` নীরবে বাদ পড়ে শুধু ডানদিকের 16টি character (`\"w are you doing?\"`) থাকে।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Design vs. Verification",
+        "content": "Fixed-width `reg` vector synthesizable (সরাসরি hardware bit-এ map হয়), কিন্তু `string` data type synthesizable নয়—এটি শুধু testbench/verification-এর জন্য।"
+      }
+    },
+    {
+      "heading": "String Operators",
+      "summary": "SystemVerilog `string` equality, lexicographic comparison, concatenation, replication ও byte indexing সাপোর্ট করে।",
+      "table": {
+        "headers": ["Category", "Operator", "Semantics"],
+        "rows": [
+          ["Equality", "`Str1 == Str2`", "দুটি string সমান হলে `1`, না হলে `0`"],
+          ["Inequality", "`Str1 != Str2`", "দুটি string অসমান হলে `1`, না হলে `0`"],
+          ["Comparison", "`<`, `<=`, `>`, `>=`", "ASCII value অনুযায়ী lexicographic তুলনা করে `1` বা `0`"],
+          ["Concatenation", "`{Str1, Str2, ..., StrN}`", "সব string জোড়া লাগিয়ে একটি string বানায়"],
+          ["Replication", "`{multiplier{Str}}`", "String-কে `multiplier` বার repeat করে"],
+          ["Indexing", "`Str[index]`", "ওই index-এর ASCII code (`byte`) দেয়; out of range হলে `0`"],
+          ["Methods", "`Str.method([args])`", "Dot (`.`) operator দিয়ে built-in string function কল করে"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Using equality, comparison, concatenation, replication, and indexing",
+          "language": "systemverilog",
+          "code": "module tb;\n  string firstname = \"Joey\";\n  string lastname  = \"Tribbiani\";\n  \n  initial begin\n    // String Equality : Check if firstname equals or not equals lastname\n    if (firstname == lastname)\n      $display (\"firstname=%s is EQUAL to lastname=%s\", firstname, lastname);\n  \n    if (firstname != lastname)\n      $display (\"firstname=%s is NOT EQUAL to lastname=%s\", firstname, lastname);\n  \n    // String comparison : \"<\" compares lexicographically by ASCII value, not by length\n    if (firstname < lastname)\n      $display (\"firstname=%s is LESS THAN lastname=%s\", firstname, lastname);\n  \n    // String comparison : \">\" compares lexicographically by ASCII value, not by length\n    if (firstname > lastname)\n      $display (\"firstname=%s is GREATER THAN lastname=%s\", firstname, lastname);\n  \n    // String concatenation : Join first and last names into a single string\n    $display (\"Full Name = %s\", {firstname, \" \", lastname});\n  \n    // String Replication\n    $display (\"%s\", {3{firstname}});\n  \n    // String Indexing : Get the ASCII character at index number 2 of both first and last names\n    $display (\"firstname[2]=%s lastname[2]=%s\", firstname[2], lastname[2]);\n  \n  end\nendmodule",
+          "output": "ncsim> run\nfirstname=Joey is NOT EQUAL to lastname=Tribbiani\nfirstname=Joey is LESS THAN lastname=Tribbiani\nFull Name = Joey Tribbiani\nJoeyJoeyJoey\nfirstname[2]=e lastname[2]=i\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`\"Joey\" < \"Tribbiani\"` true কারণ `'J'` (ASCII 74) `'T'` (ASCII 84)-এর আগে আসে। `firstname[2]` হলো তৃতীয় character `'e'` এবং `lastname[2]` হলো `'i'` (0-based indexing)।"
+        }
+      ]
+    },
+    {
+      "heading": "Basic String Methods",
+      "summary": "Length দেখা, character পড়া/বদলানো, lowercase করা, case-sensitive/insensitive তুলনা এবং substring কাটার জন্য built-in method রয়েছে।",
+      "table": {
+        "headers": ["Usage", "Definition", "Comments"],
+        "rows": [
+          ["`str.len()`", "`function int len()`", "String-এ কতগুলো character আছে তা রিটার্ন করে"],
+          ["`str.putc()`", "`function void putc (int i, byte c);`", "`i`-তম character-কে `c` দিয়ে replace করে"],
+          ["`str.getc()`", "`function byte getc (int i);`", "`i`-তম character-এর ASCII code রিটার্ন করে"],
+          ["`str.tolower()`", "`function string tolower();`", "সব character lowercase করে নতুন string রিটার্ন করে"],
+          ["`str.compare(s)`", "`function int compare (string s);`", "ANSI C `strcmp`-এর মতো তুলনা (সমান হলে `0`)"],
+          ["`str.icompare(s)`", "`function int icompare (string s);`", "Case ignore করে তুলনা (সমান হলে `0`)"],
+          ["`str.substr(i, j)`", "`function string substr (int i, int j);`", "Index `i` থেকে `j` পর্যন্ত substring রিটার্ন করে"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Demonstrating built-in string methods",
+          "language": "systemverilog",
+          "code": "module tb;\n   string str = \"Hello World!\";\n  \n   initial begin\n   \t  string tmp;\n\n\t  // Print length of string \"str\"\n      $display (\"str.len() = %0d\", str.len());\n\n      // Assign to tmp variable and put char \"d\" at index 3\n      tmp = str;\n      tmp.putc (3,\"d\");\n      $display (\"str.putc(3, d) = %s\", tmp);\n\n      // Get the character at index 2\n      $display (\"str.getc(2) = %s (%0d)\", str.getc(2), str.getc(2));\n\n      // Convert all characters to lower case\n      $display (\"str.tolower() = %s\", str.tolower());\n\n      // Comparison\n      tmp = \"Hello World!\";\n      $display (\"[tmp,str are same] str.compare(tmp) = %0d\", str.compare(tmp));\n      tmp = \"How are you ?\";\n      $display (\"[tmp,str are diff] str.compare(tmp) = %0d\", str.compare(tmp));\n\n      // Ignore case comparison\n      tmp = \"hello world!\";\n      $display (\"[tmp is in lowercase] str.icompare(tmp) = %0d\", str.icompare(tmp));\n      tmp = \"Hello World!\";\n      $display (\"[tmp,str are same] str.compare(tmp) = %0d\", str.compare(tmp));\n\n      // Extract new string from i to j\n      $display (\"str.substr(4,8) = %s\", str.substr (4,8));\n\n   end\nendmodule",
+          "output": "str.len() = 12  \nstr.putc(3, d) = Heldo World!\nstr.getc(2) = l (108)\nstr.tolower() = hello world!\n[tmp,str are same] str.compare(tmp) = 0\n[tmp,str are diff] str.compare(tmp) = -1\n[tmp is in lowercase] str.icompare(tmp) = 0\n[tmp,str are same] str.compare(tmp) = 0\nstr.substr(4,8) = o Wor",
+          "explanation": "`putc(3, \"d\")` চতুর্থ character `'l'`-কে `'d'` করে। `getc(2)` `'l'` এবং তার ASCII কোড `108` দেয়। `compare` সমান হলে `0` ও ভিন্ন হলে `-1` দেয়; `icompare` lowercase `\"hello world!\"`-কেও সমান (`0`) ধরে। `substr(4,8)` index 4 থেকে 8 inclusive (`\"o Wor\"`) বের করে।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Common Trap: str.compare()",
+        "content": "`str.compare()` ANSI C `strcmp`-এর মতো কাজ করে—সমান হলে `0` এবং অসমান হলে nonzero রিটার্ন করে। `if (str.compare(tmp))` লিখলে তা **অসমান** হলেই true হবে!"
+      }
+    },
+    {
+      "heading": "String Conversion Methods",
+      "summary": "ASCII string ও numeric type (`integer`, `real`)-এর মধ্যে রূপান্তরের জন্য `ato*` এবং `*toa` built-in method আছে।",
+      "table": {
+        "headers": ["Method", "Definition", "Description"],
+        "rows": [
+          ["`str.atoi()`", "`function integer atoi();`", "Decimal ASCII string থেকে integer রিটার্ন করে"],
+          ["`str.atohex()`", "`function integer atohex();`", "Hexadecimal string হিসেবে integer রিটার্ন করে"],
+          ["`str.atooct()`", "`function integer atooct();`", "Octal string হিসেবে integer রিটার্ন করে"],
+          ["`str.atobin()`", "`function integer atobin();`", "Binary string হিসেবে integer রিটার্ন করে"],
+          ["`str.atoreal()`", "`function real atoreal();`", "Decimal ASCII string থেকে `real` রিটার্ন করে"],
+          ["`str.itoa(i)`", "`function void itoa (integer i);`", "`i`-এর decimal ASCII রূপ `str`-এ store করে"],
+          ["`str.hextoa(i)`", "`function void hextoa (integer i);`", "`i`-এর hexadecimal ASCII রূপ `str`-এ store করে"],
+          ["`str.octtoa(i)`", "`function void octtoa (integer i);`", "`i`-এর octal ASCII রূপ `str`-এ store করে"],
+          ["`str.bintoa(i)`", "`function void bintoa (integer i);`", "`i`-এর binary ASCII রূপ `str`-এ store করে"],
+          ["`str.realtoa(r)`", "`function void realtoa (real r);`", "`r`-এর real ASCII রূপ `str`-এ store করে"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "SystemVerilog string vs Fixed-Width reg Vector",
+    "headers": ["Feature", "`string`", "`reg [N*8-1:0]`"],
+    "rows": [
+      ["Sizing", "Dynamic (no truncation)", "Fixed `N` characters (truncates MSB characters)"],
+      ["Short value handling", "Exact length stored", "MSB padded with zeros"],
+      ["Default value", "`\"\"` (empty string)", "All `X` (4-state variable)"],
+      ["Synthesizable", "No (verification-only)", "Yes (maps to hardware bits)"],
+      ["Built-in methods", "`len`, `substr`, `compare`, `atoi`/`itoa`, etc.", "None"]
+    ]
+  },
+  "commonMistakes": [
+    "**Synthesizable RTL-এ `string` ব্যবহারের চেষ্টা করা**: `string` কেবল verification-only; hardware-এ text-like storage লাগলে fixed-width `reg`/`logic` vector নিতে হয়।",
+    "**String indexing-এ off-by-one error**: indexing 0-based, তাই `str[2]` হলো তৃতীয় character, দ্বিতীয় নয়; `substr(i, j)`-এও উভয় index 0-based ও inclusive।",
+    "**`str.compare()`-এর return value-কে boolean ভাবা**: এটি সমান হলে `0` এবং ভিন্ন হলে nonzero রিটার্ন করে (`==`-এর উল্টো)।"
+  ],
+  "interviewNotes": [
+    "`reg [16*8-1:0]`-এ 18 character-এর string assign করলে কী ঘটে? — প্রথম (MSB দিকের) ২টি character নীরবে বাদ পড়ে যায়, কেবল শেষ 16টি character থাকে।",
+    "`str.compare(s)` সমান হলে কী রিটার্ন করে? — `0` (ANSI C `strcmp`-এর মতো)।",
+    "Out-of-range index `str[99]` দিলে কী হয়? — `0` রিটার্ন করে।",
+    "Hex string `\"FF\"`-কে integer-এ এবং integer-কে binary string-এ রূপান্তরের method কী? — `atohex()` এবং `bintoa()`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are writing a verification command parser (`CmdParser`) that reads ASCII commands and configuration values from a test log, checks them case-insensitively against expected tags, builds formatted diagnostic banners, and compares results against a legacy DUT interface that exposes fixed-width ASCII registers.",
+    "tasks": [
+      "Store variable-length commands in dynamic `string` variables (starting from default empty state) and contrast what happens when short versus oversized messages are pushed into a fixed-width `reg` vector—highlighting which construct belongs in RTL versus testbench.",
+      "Sort and assemble log headers using equality, inequality, lexicographic comparison, concatenation, replication, and character-by-character traversal via both `foreach` and 0-based indexing (including checking an out-of-range index).",
+      "Inspect, patch, normalize, and slice commands using `len()`, `putc()`, `getc()`, `tolower()`, and `substr()`, making sure index math avoids off-by-one bugs.",
+      "Validate command matching with both `compare()` and `icompare()` and guard against the classic mistake of treating their return value like a boolean equality flag.",
+      "Round-trip numeric parameters across decimal, hex, octal, binary, and real formats using all `ato*()` and `*toa()` conversion methods."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Strings",
+      "url": "https://chipverify.com/systemverilog/systemverilog-strings",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

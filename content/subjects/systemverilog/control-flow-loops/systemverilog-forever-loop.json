@@ -1,0 +1,125 @@
+{
+  "id": "systemverilog-forever-loop",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog forever loop",
+  "summary": "`forever` loop কোনো condition ছাড়াই অসীম simulation time পর্যন্ত চলে (`while (1)` বা `for (;;)`-এর সমতুল্য)। তাই প্রতিটি `forever` loop-এ অবশ্যই একটি guaranteed timing control এবং থামার একটি উপায় (`break`, `disable`, বা `$finish`) থাকতে হবে।",
+  "difficulty": "intermediate",
+  "tags": ["forever", "clock-generation", "monitor", "fork-join_none", "verification", "loops"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "`forever` কোনো argument নেয় না; `while (1)` ও `for (;;)`-এর চেয়ে intent স্পষ্টভাবে প্রকাশ করে।",
+    "প্রতিটি pass-এ `#delay` বা `@(posedge clk)` দিয়ে অবশ্যই simulation time এগোতে হবে, নতুবা simulator hang করে।",
+    "`always`-এর মতো module-এ সীমাবদ্ধ নয়—`forever` task ও class-এর ভেতরে ব্যবহার করা যায় (UVM driver/monitor-এর `run_phase`)।",
+    "Task-এর `forever` loop-কে `fork ... join_none` দিয়ে চালান যাতে calling block আটকে না যায়।",
+    "`forever` synthesizable নয়; RTL-এ `always_ff` ও `always_comb` ব্যবহার করুন।"
+  ],
+  "usage": "Testbench-এ free-running clock generator, driver ও monitor (যেমন UVM `run_phase`)-এর মতো পুরো test জুড়ে সক্রিয় থাকা process-গুলো `forever` দিয়ে লেখা হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & forever vs always",
+      "summary": "`forever` ও `always` দুটোই অসীম সময় চলে এবং দুটোতেই delay/event control লাগে, তবে কোথায় ব্যবহার করা যাবে তাতে মূল পার্থক্য।",
+      "codeExamples": [
+        {
+          "title": "forever and always syntax",
+          "language": "systemverilog",
+          "code": "forever\n\t// Single statement\n\nforever begin\n\t// Multiple statements\nend",
+          "explanation": "Procedural block বা task-এর ভেতরে loop statement হিসেবে `forever` বসে।"
+        },
+        {
+          "title": "Verilog always block (for comparison)",
+          "language": "systemverilog",
+          "code": "always\n\t// Single statement\n\nalways begin\n\t// Multiple statements\nend",
+          "explanation": "`always` class বা অন্য procedural block-এর ভেতরে লেখা যায় না—তাই class-based testbench-এ task-এর ভেতরে `forever` ব্যবহৃত হয়।"
+        }
+      ],
+      "table": {
+        "headers": ["Feature", "`always`", "`forever`"],
+        "rows": [
+          ["What it is", "A procedural block, declared directly in a module, interface or program", "A loop statement, used inside a procedural block or task"],
+          ["Allowed in classes or tasks?", "No", "Yes"],
+          ["Can be exited?", "No, it runs until the simulation ends", "Yes, with `break`, `disable` or by killing its process"],
+          ["Synthesizable?", "Yes, as `always_ff`, `always_comb` and so on", "No"]
+        ]
+      }
+    },
+    {
+      "heading": "Example: Clock Generation",
+      "summary": "Half-period delay দিয়ে clock toggle করা হলো `forever`-এর সবচেয়ে প্রচলিত ব্যবহার।",
+      "codeExamples": [
+        {
+          "title": "100 MHz free-running clock with $finish",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit clk;                     // 2-state, starts at 0\n\n  initial begin\n    forever #5 clk = ~clk;     // toggle every 5 ns: 10 ns period (100 MHz)\n  end\n\n  initial begin\n    #50 $finish;               // the clock loop never ends, so stop here\n  end\nendmodule",
+          "explanation": "`clk` 5, 15, 25, 35 ও 45 ns-এ rise করে। দ্বিতীয় `initial` block-এ `#50 $finish` না থাকলে simulation কখনো থামবে না।"
+        },
+        {
+          "title": "200 MHz clock stopping after 20 rising edges",
+          "language": "systemverilog",
+          "code": "`timescale 1ns/1ps\nmodule tb;\n  bit clk;\n\n  initial forever #2.5 clk = ~clk;   // 2.5 ns half period = 5 ns period (200 MHz)\n\n  initial begin\n    repeat (20) @(posedge clk);       // count 20 rising edges\n    $finish;                          // 20th edge is at 2.5 + 19*5 = 97.5 ns\n  end\nendmodule",
+          "explanation": "`2.5 ns` half-period রাখতে যথেষ্ট সূক্ষ্ম `timescale` (`1ns/1ps`) দরকার। আলাদা process-এ `repeat (20)` edge গুনে `$finish` কল করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Example: A Testbench Monitor (Pseudo Code)",
+      "summary": "Class-based monitor `forever` দিয়ে প্রতি clock-এ bus sample করে এবং `fork ... join_none` দিয়ে background-এ চালু হয়।",
+      "codeExamples": [
+        {
+          "title": "Monitor class sketch with fork...join_none",
+          "language": "systemverilog",
+          "code": "class Monitor;\n\tvirtual task run();\n\t\tforever begin\n\t\t\t@(posedge vif.clk);\n\t\t\tif (vif.write & vif.sel)\n\t\t\t\t// Capture write data\n\t\t\tif (!vif.write & vif.sel)\n\t\t\t\t// Capture read data\n\t\tend\n\tendtask\nendclass\n\nmodule tb;\n\tMonitor mon = new();\n\n\t// Start the monitor task and allow it to continue as\n\t// long as there is activity on the bus\n\tinitial begin\n\t\tfork\n\t\t\tmon.run();\n\t\tjoin_none\n\tend\nendmodule",
+          "explanation": "`fork ... join_none` না দিলে `mon.run()` কখনো return করবে না বলে পরের test sequence আর চলবে না। *নোট*: এটি pseudo code—comment statement না হওয়ায় আসল কোডে প্রতিটি `if`-এর নিজস্ব statement/`begin...end` এবং `vif` virtual interface declaration লাগবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Stopping a forever Loop",
+      "summary": "তিনটি উপায়ে `forever` loop থামানো যায়: পুরো simulation বন্ধ করতে `$finish`, loop-এর ভেতর থেকে বেরোতে `break`, এবং অন্য process থেকে বন্ধ করতে named block `disable` বা `disable fork`।",
+      "codeExamples": [
+        {
+          "title": "Exiting a forever loop cleanly with break",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit clk, done;\n  int cycles;\n\n  always #5 clk = ~clk;          // clock rises at 5, 15, 25 ... ns\n  initial #73 done = 1;          // some other process signals completion\n\n  initial begin\n    forever begin\n      @(posedge clk);\n      cycles++;\n      if (done) break;           // leave the loop on the first edge after done\n    end\n    // Runs only after break: prints \"Loop exited after 8 cycles at 75\"\n    $display (\"Loop exited after %0d cycles at %0t\", cycles, $time);\n    $finish;\n  end\nendmodule",
+          "explanation": "`done` 73 ns-এ high হলে পরের rising edge (75 ns, ৮ম edge)-এ `break` loop থেকে বেরিয়ে `$display` চালায়।"
+        }
+      ]
+    },
+    {
+      "heading": "forever in Digital Design",
+      "summary": "Mainstream synthesis tool RTL-এ `forever` গ্রহণ করে না।",
+      "bullets": [
+        "সবসময় চালু থাকা hardware describe করতে clocked logic-এ `always_ff` এবং combinational logic-এ `always_comb` ব্যবহার করুন।",
+        "Design engineer-রা নিজের block-level testbench-এ clock ও stimulus দিতে `forever` ব্যবহার করেন।"
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**ইতিমধ্যেই true level-এর ওপর `wait` করা**: `forever begin wait (ready); send_item(); end` লিখলে `ready` = 1 ও `send_item()` zero-time হলে loop একই timestamp-এ hang হয়; প্রতি pass-এ `@(posedge clk)` নিশ্চিত করুন।",
+    "**`forever`-এর পরের statement কখনো না চলা**: `initial begin forever #5 clk = ~clk; reset_dut(); end`-এ `reset_dut()` কখনো run হবে না; clock আলাদা `initial` block-এ রাখুন বা `fork ... join_none` ব্যবহার করুন।",
+    "**Simulation শেষ করার কোনো ব্যবস্থা না থাকা**: Free-running clock-এ ভবিষ্যৎ event সবসময় scheduled থাকে—তাই test শেষে `$finish` (বা UVM-এ objection drop) বাধ্যতামূলক।"
+  ],
+  "interviewNotes": [
+    "`initial`-এর ভেতর `fork ... join_none` ছাড়া সরাসরি `mon.run();` কল করলে কী হবে? — `mon.run()` return করবে না বলে একই `initial` block-এর পরের সব statement কখনো execute হবে না।",
+    "`always` ও `forever`-এর প্রধান পার্থক্য কী? — `always` module/interface-level procedural block (class/task-এ অবৈধ, exit করা যায় না); `forever` loop statement (class/task-এ বৈধ, `break`/`disable` দিয়ে exit করা যায়)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a class-based bus monitor component (`bus_monitor`) inside a self-terminating testbench with a high-frequency fractional-period clock.",
+    "tasks": [
+      "Generate a clock whose half-period requires picosecond precision, and stop the simulation after a fixed count of rising edges from a separate process.",
+      "Run the monitor's indefinite sampling loop inside a class method using the appropriate non-blocking spawn construct so subsequent test stimulus in the caller still executes.",
+      "Implement a clean exit condition inside the loop using `break` (and note alternatives like `disable`/`disable fork` and `$finish`), ensuring code placed after the loop actually runs.",
+      "Prevent zero-time hangs caused by level-sensitive `wait` on an already-asserted signal, and explain why `forever` cannot be used in place of `always_ff`/`always_comb` in RTL."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog forever loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-forever-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

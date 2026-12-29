@@ -1,0 +1,141 @@
+{
+  "id": "systemverilog-always",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog always_comb, always_ff",
+  "summary": "Verilog-এর সাধারণ `always` block কী ধরনের hardware (combinational, latch নাকি flip-flop) বোঝাচ্ছে তা tool-কে অনুমান করতে হয়। SystemVerilog তিনটি নির্দিষ্ট block যোগ করে—`always_comb`, `always_latch`, ও `always_ff`—যা hardware intent স্পষ্ট করে simulator, lint ও synthesis tool-কে আগেই bug ধরতে সাহায্য করে।",
+  "difficulty": "intermediate",
+  "tags": ["always_comb", "always_latch", "always_ff", "sensitivity-list", "latch", "rtl"],
+  "addedDate": "2026-12-29",
+  "order": 10,
+  "keyRules": [
+    "`always_comb` ও `always_latch` sensitivity list নিজেই infer করে (called function-এর ভেতরে পড়া signal-সহ) এবং **time 0-তে একবার** চলে।",
+    "`always_ff`-এর শুরুতে ঠিক **একটি** explicit edge-qualified event control (`posedge`/`negedge`) থাকতে হবে; আর কোনো delay বা wait চলবে না।",
+    "তিনটি block-এর যেকোনোটিতে write করা variable **অন্য কোনো process** থেকে drive করা যাবে না (single-driver rule)।",
+    "`always_comb`-এ সব path-এ assignment না থাকলে unintended latch হয়; default assignment দিন (ইচ্ছাকৃত latch-এ `always_latch` ব্যবহার করুন)।"
+  ],
+  "usage": "Industry RTL guideline অনুযায়ী প্রায় সব flip-flop-এ `always_ff` এবং সব combinational logic-এ `always_comb` বাধ্যতামূলক (plain `always` নিষিদ্ধ)। Testbench-এ DUT-এর সাথে প্রথম cycle থেকেই মিল রাখতে reference parity বা combinational model-এ `always_comb` কাজে লাগে।",
+  "sections": [
+    {
+      "heading": "Why Special always Blocks Are Needed",
+      "summary": "একই `always` block-এ blocking ও non-blocking assignment মিশিয়ে দিলে simulation \"ঠিক\" চললেও synthesis fail করে।",
+      "codeExamples": [
+        {
+          "title": "Ambiguous plain always mixing blocking and non-blocking",
+          "language": "systemverilog",
+          "code": "module my_design (\n    input  logic clk,\n    input  logic reset_n, // Active-low reset\n    input  logic d1,\n    input  logic d2,\n    output logic  q\n);\n\n    logic temp;\n\n    always @(posedge clk) begin\n      if (!reset_n)\n        q <= 0;\n      else begin\n        // Blocking assignment (combinational style) mixed inside sequential block\n        temp = d1 & d2;\n        q <= temp | (q << 1);\n\n        // Incrementing q again creates ambiguity in synthesis\n        q = q + 1;\n      end\n    end\n\nendmodule",
+          "output": "xcelium> run\nxmsim: *W,RNQUIE: Simulation is complete.\nxcelium> exit",
+          "explanation": "Simulation কোনো error ছাড়াই শেষ হয়, কিন্তু synthesis tool (`Siemens Precision` Error `[46778]` ও Vivado `[Synth 8-6090]`: variable `q` written by both blocking and non-blocking) module-টি reject বা logic remove করে দেয়।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Consistent Early Checking",
+        "content": "`always_comb`, `always_latch` ও `always_ff` অবৈধ কোডকে বৈধ করে না—বরং সব tool-কে একই hardware intent জানিয়ে simulation, lint ও synthesis-এ আগেই সমস্যা ধরিয়ে দেয়।"
+      }
+    },
+    {
+      "heading": "Syntax & Side-by-Side Comparison",
+      "summary": "তিনটি block-এর intent, sensitivity list, time-zero execution ও single-driver নিয়ম নিচের টেবিলে দেওয়া হলো।",
+      "codeExamples": [
+        {
+          "title": "Syntax of always_comb, always_latch, and always_ff",
+          "language": "systemverilog",
+          "code": "always_comb begin                          // combinational logic, no sensitivity list\n  // blocking assignments (=)\nend\n\nalways_latch begin                         // level-sensitive latch, no sensitivity list\n  if (enable) q = d;\nend\n\nalways_ff @(posedge clk or negedge rst_n) begin   // flip-flops, explicit edge events\n  // non-blocking assignments (<=)\nend",
+          "explanation": "`always_comb`/`always_latch`-এ কোনো sensitivity list লেখা হয় না; `always_ff`-এ explicit edge event লিখতে হয়।"
+        }
+      ],
+      "table": {
+        "headers": ["Aspect", "`always_comb`", "`always_latch`", "`always_ff`"],
+        "rows": [
+          ["Intended hardware", "Combinational logic", "Latches", "Flip-flops"],
+          ["Sensitivity list", "Inferred automatically", "Inferred automatically", "Written explicitly, one event control at the start"],
+          ["Runs once at time 0?", "Yes", "Yes", "No, only on its events"],
+          ["Delays or waits inside?", "Not allowed", "Not allowed", "Only the single event control at the start"],
+          ["Variables written here driven elsewhere?", "Not allowed", "Not allowed", "Not allowed"]
+        ]
+      }
+    },
+    {
+      "heading": "always_comb & Function Sensitivity Advantage",
+      "summary": "`always_comb` block-এর ভেতরে পড়া সব signal (কিন্তু আগে write হওয়া temporary variable নয়) এবং called function-এর ভেতরে পড়া signal-এও sensitive থাকে—যা `always @*` মিস করে।",
+      "codeExamples": [
+        {
+          "title": "4-bit ALU using always_comb",
+          "language": "systemverilog",
+          "code": "module alu_4_bit (\n  input  logic  [3:0] a,\n  input  logic  [3:0] b,\n  input  logic  [1:0] op_code,\n  output logic  [3:0] result\n);\n\n  // This is a combinational always block\n  always_comb begin\n    case (op_code)\n      2'b00: begin\n        result = a + b;  // Addition\n      end\n      2'b01: begin\n        result = a - b;  // Subtraction\n      end\n      2'b10: begin\n        result = a & b;  // Bitwise AND\n      end\n      2'b11: begin\n        result = a | b;  // Bitwise OR\n      end\n    endcase\n  end\n\nendmodule",
+          "explanation": "`op_code`-এর সব ৪টি মান cover থাকায় কোনো latch infer হয় না; একটি item বাদ পড়লে tool intent mismatch রিপোর্ট করত।"
+        },
+        {
+          "title": "always @* misses signal read inside function",
+          "language": "systemverilog",
+          "code": "logic a, b, en, z;\n\n// 'en' is read inside the function body; it is not passed as an argument\nfunction automatic logic and_en (input logic x, y);\n  return x & y & en;\nendfunction\n\nalways @* begin          // sensitive to a and b only: a change on en is missed\n  z = and_en(a, b);\nend",
+          "explanation": "`en` function argument নয় বলে `always @*` কেবল `a` ও `b`-তে sensitive; `en` বদলালে simulation-এ `z` stale থেকে যায় (sim-vs-synth mismatch)।"
+        },
+        {
+          "title": "always_comb captures function-internal reads",
+          "language": "systemverilog",
+          "code": "always_comb begin        // sensitive to a, b and en (read inside the function)\n  z = and_en(a, b);\nend",
+          "explanation": "`always_comb` `a`, `b`, এবং function-এর ভেতরের `en`—তিনটিতেই sensitive; উপরন্তু time 0-তে একবার চলে এবং single-driver enforce করে।"
+        }
+      ]
+    },
+    {
+      "heading": "always_latch",
+      "summary": "ইচ্ছাকৃত level-sensitive latch বানাতে `always_latch` ব্যবহৃত হয়; এটি `always_comb`-এর মতোই sensitivity infer, time-0 run ও single-driver নিয়ম মানে, তবে missing `else` এখানে বৈধ।",
+      "codeExamples": [
+        {
+          "title": "Mux feeding an intentional latch with always_latch",
+          "language": "systemverilog",
+          "code": "module data_selector_with_latch (\n    input  wire a_in,\n    input  wire b_in,\n    input  wire sel,\n    input  wire enable,\n    output reg  data_out\n);\n\n    // This is the combinational part of the logic, a 2-to-1 mux\n    wire mux_out;\n    assign mux_out = sel ? a_in : b_in;\n\n    // This is the sequential part (the latch) that will hold the value\n    always_latch begin\n        if (enable) begin\n            data_out = mux_out;\n        end\n    end\n\nendmodule",
+          "explanation": "`enable` low হলে `data_out` আগের মান ধরে রাখে—`always_latch` স্পষ্ট করে যে এটি ইচ্ছাকৃত storage element (একই কোড `always_comb`-এ লিখলে warning/error আসত)।"
+        }
+      ]
+    },
+    {
+      "heading": "always_ff & Standard RTL Split",
+      "summary": "`always_ff` sequential flip-flop model করে; event list-এ reset থাকলে তা **asynchronous**, আর কেবল `posedge clk` থাকলে **synchronous** reset।",
+      "codeExamples": [
+        {
+          "title": "3-bit counter with asynchronous active-low reset",
+          "language": "systemverilog",
+          "code": "module sync_counter_3bit (\n    input  wire clk,\n    input  wire reset_n, // Active-low reset\n    output reg  [2:0] count\n);\n\n    // This is the sequential always block, triggered on a clock edge\n    always_ff @(posedge clk or negedge reset_n) begin\n        if (!reset_n) begin\n            // Asynchronous reset: sets the count to 0 when reset_n is low\n            count <= 3'b000;\n        end else begin\n            // On the positive edge of the clock, increment the count\n            count <= count + 1'b1;\n        end\n    end\n\nendmodule",
+          "explanation": "মডিউলটির নাম `sync_counter_3bit` হলেও event list-এ `negedge reset_n` থাকায় reset-টি **asynchronous** (clock edge-এর অপেক্ষা না করেই `reset_n` low হলেই `count <= 3'b000`)। Synchronous reset-এ কেবল `posedge clk` থাকে।"
+        },
+        {
+          "title": "Counter with enable (always_comb + always_ff split)",
+          "language": "systemverilog",
+          "code": "module counter_en (\n  input  logic       clk,\n  input  logic       rst_n,\n  input  logic       en,\n  output logic [3:0] count\n);\n  logic [3:0] count_next;\n\n  // Next-state logic: purely combinational\n  always_comb begin\n    count_next = count;                 // default: hold (no latch)\n    if (en)\n      count_next = count + 4'd1;        // increment when enabled\n  end\n\n  // State register: flip-flops with asynchronous active-low reset\n  always_ff @(posedge clk or negedge rst_n) begin\n    if (!rst_n) count <= '0;\n    else        count <= count_next;\n  end\nendmodule",
+          "explanation": "প্রতিটি variable-এর ঠিক একটি driver: `count_next` drive হয় `always_comb`-এ এবং `count` drive হয় `always_ff`-এ—এটিই counter ও FSM-এর standard RTL style।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`always_comb`-এ incomplete assignment**: `always_comb if (en) y = a;` latch তৈরি করে; উপরে `y = '0;` default দিন (ইচ্ছাকৃত latch হলে `always_latch`)।",
+    "**একই variable দুটি block থেকে drive করা**: Reset ও normal update আলাদা দুটি `always_ff`-এ লিখলে compile error (single-driver rule লঙ্ঘন)।",
+    "**`always_ff`-এ level-sensitive event list**: `always_ff @(clk or rst_n)` অবৈধ—flip-flop-এর জন্য `posedge`/`negedge` বাধ্যতামূলক।"
+  ],
+  "interviewNotes": [
+    "`y = sel ? a : b;`-এ input-গুলো time 0-তে `initial` দিয়ে set হয়ে আর কখনো না বদলালে `always @*` vs `always_comb` কী করে? — `initial` আগে চললে `@*` change মিস করে `y` `X`-এ থাকতে পারে; `always_comb` সবসময় time 0-তে একবার চলে বলে সঠিক মান দেয়।",
+    "`always_comb` ও `always @*`-এর ৩টি বড় পার্থক্য কী? — (১) function-এর ভেতরে পড়া signal-এও sensitive, (২) time 0-তে একবার execute হয়, (৩) single-driver rule enforce করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are refactoring a legacy RTL subsystem (`datapath_ctrl`) from plain `always` blocks into strict SystemVerilog procedural blocks to eliminate synthesis ambiguities, missed sensitivity updates, and accidental latches.",
+    "tasks": [
+      "Split an enabled counter or datapath stage cleanly into separate `always_comb` next-state logic (with default assignment) and `always_ff` state register logic, verifying single-driver ownership.",
+      "Replace a plain `always @*` calling a helper function that reads a module-level signal with `always_comb`, and explain both the sensitivity difference and time-zero evaluation advantage.",
+      "Model one intentional level-sensitive storage element using `always_latch` and contrast how missing `else` paths are checked compared to `always_comb`.",
+      "Convert an ambiguous mixed blocking/non-blocking `always` block into clean edge-qualified `always_ff` (comparing asynchronous vs synchronous reset event lists)."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog always_comb, always_ff",
+      "url": "https://chipverify.com/systemverilog/systemverilog-always",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

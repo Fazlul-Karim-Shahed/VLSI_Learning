@@ -1,0 +1,189 @@
+{
+  "id": "systemverilog-enumeration",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog Enumeration",
+  "summary": "Enumerated type (`enum`) একটি নির্দিষ্ট set-এর named constant value define করে, যা code, waveform ও log-কে অনেক বেশি readable করে তোলে। Default-এ প্রথম নামটির মান `0` এবং পরেরগুলো ক্রমান্বয়ে `+1` হয়ে বাড়ে, আর base type না দিলে default হয় `int`।",
+  "difficulty": "intermediate",
+  "tags": ["enum", "typedef", "fsm", "ranges", "methods", "strong-typing", "casting", "synthesis"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "কোনো enum member-কে explicit মান না দিলে এটি আগের member-এর মান থেকে `+1` auto-increment হয়; একই enum-এর প্রতিটি member-এর মান **unique** হতে হবে।",
+    "Explicit base type (যেমন `bit[0:0]`) সব distinct member ধরার মতো যথেষ্ট wide হতে হবে—compiler নিজে থেকে widen করে না।",
+    "Enum member-এর নাম digit (সংখ্যা) দিয়ে শুরু হতে পারে না (যেমন `1WAY` অবৈধ, `ONEWAY` বৈধ)।",
+    "`next()` এবং `prev()` numeric মানের বদলে **declaration order** অনুসরণ করে।",
+    "Enum **strongly typed**: explicit cast (যেমন `e_light'(1)`) ছাড়া raw integer assign করা অবৈধ—তবে simulator ভেদে এটি compile error বা warning হতে পারে।"
+  ],
+  "usage": "Design ও testbench উভয় জায়গায় FSM states, opcodes ও protocol command type প্রকাশ করতে `enum` standard পছন্দ। Waveform ও log-এ `2'b00`-এর বদলে সরাসরি নাম (`IDLE`, `RED`) দেখা যায় এবং strong typing out-of-range assignment bug compile-time-এ ধরে ফেলে।",
+  "sections": [
+    {
+      "heading": "Basic Enum Declaration & Constraints",
+      "summary": "যেকোনো integer মান যেকোনো member-কে assign করা যায়। কিন্তু মান duplicate হলে, base type ছোট হলে, বা নাম সংখ্যা দিয়ে শুরু হলে compile error হয়।",
+      "codeExamples": [
+        {
+          "title": "Default int vs explicit bit base type",
+          "language": "systemverilog",
+          "code": "enum          {RED, YELLOW, GREEN}         light_1;         // int type; RED = 0, YELLOW = 1, GREEN = 2\nenum bit[1:0] {RED, YELLOW, GREEN}         light_2;         // bit type; RED = 0, YELLOW = 1, GREEN = 2",
+          "explanation": "Base type না দিলে `light_1` default-এ 32-bit `int` হয়; `light_2`-কে explicitly 2-bit `bit[1:0]` করা হয়েছে।"
+        },
+        {
+          "title": "Mixing explicit and implicit values, collisions, and width errors",
+          "language": "systemverilog",
+          "code": "enum          {RED=3, YELLOW, GREEN}       light_3;         // RED = 3, YELLOW = 4, GREEN = 5\nenum          {RED = 4, YELLOW = 9, GREEN} light_4;         // RED = 4, YELLOW = 9, GREEN = 10 (automatically assigned)\nenum          {RED = 2, YELLOW, GREEN = 3} light_5;         // Error : YELLOW and GREEN are both assigned 3\n\nenum bit[0:0] {RED, YELLOW, GREEN} light_6;                 // Error: minimum 2 bits are required",
+          "explanation": "`light_5`-এ `YELLOW` auto-increment হয়ে `3` হয় যা `GREEN = 3`-এর সাথে conflict করে। `light_6`-এ `bit[0:0]` কেবল ২টি মান (`0`, `1`) ধরতে পারে, কিন্তু ৩টি member-এর জন্য কমপক্ষে 2 bit দরকার।"
+        },
+        {
+          "title": "Invalid vs valid enum member names",
+          "language": "systemverilog",
+          "code": "enum {1WAY, 2TIMES, SIXPACK=6} e_formula; \t\t// Compilation error on 1WAY, 2TIMES\n\nenum {ONEWAY, TIMES2, SIXPACK=6} e_formula; \t// Correct way is to keep the first character non-numeric",
+          "explanation": "Identifier-এর প্রথম character সংখ্যা হতে পারে না—তাই `1WAY` ও `2TIMES` অবৈধ।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`enum {A=5, B, C=5}` কি compile হবে? — না। `B` auto-increment হয়ে `6` হলেও `C = 5` সরাসরি `A = 5`-এর সাথে duplicate করে।"
+      }
+    },
+    {
+      "heading": "Custom Enumerated Type with typedef & Readability",
+      "summary": "`typedef enum` দিয়ে reusable type বানানো যায়, এবং magic number (`2'b00`)-এর বদলে meaningful নাম (`RED`) ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Creating a reusable enum type with typedef",
+          "language": "systemverilog",
+          "code": "module tb;\n\t// \"e_true_false\" is a new data-type with two valid values: TRUE and FALSE\n\ttypedef enum {TRUE, FALSE} e_true_false;  \n\n\tinitial begin\n\t\t// Declare a variable of type \"e_true_false\" that can store TRUE or FALSE\n\t\te_true_false  answer;  \n\n\t\t// Assign TRUE/FALSE to the enumerated variable\n\t\tanswer = TRUE;\n\n\t\t// Display string value of the variable\n\t\t$display (\"answer = %s\", answer.name);\n\tend\nendmodule",
+          "output": "ncsim> run\nanswer = TRUE\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`typedef` দিয়ে তৈরি `e_true_false` type ব্যবহার করে একাধিক variable declare করা যায় এবং `.name` দিয়ে তার string নাম প্রিন্ট করা যায়।"
+        },
+        {
+          "title": "Without enum (magic numbers) vs with enum (readable names)",
+          "language": "systemverilog",
+          "code": "bit [1:0] light;\n\nlight = 2'b00; \t\t\t// Assume 00 stands for RED\n\n// After many lines of code we have to correlate what\n// 00 stands for - is it RED, YELLOW or GREEN ?\nif (light == 2'b00)\n\t// Do something",
+          "explanation": "Enum ছাড়া অনেক লাইন পরে `2'b00` কী বোঝায় তা মনে রাখা কঠিন।"
+        },
+        {
+          "title": "Readable alternative using typedef enum",
+          "language": "systemverilog",
+          "code": "typedef enum {RED, YELLOW, GREEN} e_light;\ne_light \tlight;\n\nlight = RED; \t\t// Initialize light to RED\n\n// Even after many lines of code it's easier to understand\nif (light == RED)\n\t// Do something",
+          "explanation": "Named constant (`RED`) থাকায় কোডের উদ্দেশ্য সরাসরি বোঝা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Enumerated-Type Ranges",
+      "summary": "Range syntax দিয়ে এক লাইনেই একাধিক ক্রমিক নাম তৈরি করা যায়। তবে `name[N:M]`-এর `N:M` শুধু suffix সংখ্যা ঠিক করে—মানের শুরুর পয়েন্ট নয়।",
+      "table": {
+        "headers": ["Form", "Effect"],
+        "rows": [
+          ["`name`", "পরবর্তী সংখ্যা `name`-এর সাথে যুক্ত হবে"],
+          ["`name = C`", "Constant `C` সরাসরি `name`-কে দেওয়া হবে"],
+          ["`name[N]`", "`N`টি constant তৈরি করে: `name0, name1, ..., nameN-1`"],
+          ["`name[N] = C`", "প্রথমটি মান `C` পায়, পরেরগুলো ক্রমান্বয়ে `+1` করে"],
+          ["`name[N:M]`", "প্রথমটি `nameN` ও শেষটি `nameM` (মান শুরু হয় `0` বা আগের পরবর্তী থেকে)"],
+          ["`name[N:M] = C`", "প্রথমটি `nameN` মান `C` পায়, পরেরগুলো `nameM` পর্যন্ত ক্রমান্বয়ে `+1` করে"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "All six enumeration range styles",
+          "language": "systemverilog",
+          "code": "module tb;\n  // name : The next number will be associated with name starting from 0\n  // GREEN = 0, YELLOW = 1, RED = 2, BLUE = 3\n  typedef enum {GREEN, YELLOW, RED, BLUE} color_set_1;\n  \n  // name = C : Associates the constant C to name\n  // MAGENTA = 2, VIOLET = 7, PURPLE = 8, PINK = 9\n  typedef enum {MAGENTA=2, VIOLET=7, PURPLE, PINK} color_set_2;\n  \n  // name[N] : Generates N named constants : name0, name1, ..., nameN-1\n  // BLACK0 = 0, BLACK1 = 1, BLACK2 = 2, BLACK3 = 3\n  typedef enum {BLACK[4]} color_set_3;\n  \n  // name[N] = C : First named constant gets value C and subsequent ones\n  // are associated to consecutive values\n  // RED0 = 5, RED1 = 6, RED2 = 7\n  typedef enum {RED[3] = 5} color_set_4;\n  \n  // name[N:M] : First named constant will be nameN and last named\n  // constant nameM, where N and M are integers\n  // YELLOW3 = 0, YELLOW4 = 1, YELLOW5 = 2\n  typedef enum {YELLOW[3:5]} color_set_5;\n\n  // name[N:M] = C : First named constant, nameN will get C and\n  // subsequent ones are associated to consecutive values until nameM\n  // WHITE3 = 4, WHITE4 = 5, WHITE5 = 6\n  typedef enum {WHITE[3:5] = 4} color_set_6;\n  \n  initial begin\n    // Create new variables for each enumeration style\n  \tcolor_set_1 color1;\n    color_set_2 color2;\n    color_set_3 color3;\n    color_set_4 color4;\n    color_set_5 color5;\n    color_set_6 color6;\n  \n    color1 = YELLOW; $display (\"color1 = %0d, name = %s\", color1, color1.name());\n    color2 = PURPLE; $display (\"color2 = %0d, name = %s\", color2, color2.name());\n    color3 = BLACK3; $display (\"color3 = %0d, name = %s\", color3, color3.name());\n    color4 = RED1;   $display (\"color4 = %0d, name = %s\", color4, color4.name());\n    color5 = YELLOW3;$display (\"color5 = %0d, name = %s\", color5, color5.name());\n    color6 = WHITE4; $display (\"color6 = %0d, name = %s\", color6, color6.name());\n  \n  end\nendmodule",
+          "output": "ncsim> run\ncolor1 = 1, name = YELLOW\ncolor2 = 8, name = PURPLE\ncolor3 = 3, name = BLACK3\ncolor4 = 6, name = RED1\ncolor5 = 0, name = YELLOW3\ncolor6 = 5, name = WHITE4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "লক্ষ্য করুন `YELLOW[3:5]`-এ নামগুলো `YELLOW3`, `YELLOW4`, `YELLOW5` হলেও তাদের মান `0`, `1`, `2` (`3, 4, 5` নয়)। আর `WHITE[3:5] = 4`-এ explicit `= 4` থাকায় `WHITE3=4`, `WHITE4=5`, `WHITE5=6` হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`typedef enum {CYAN[2:4]=10} c_set;` হলে `CYAN3`-এর মান কত? — `11` (`CYAN2=10`, `CYAN3=11`, `CYAN4=12`)।"
+      }
+    },
+    {
+      "heading": "Enumerated-Type Methods",
+      "summary": "Enum-এর সদস্যদের ওপর iterate করতে এবং নাম ও সংখ্যা জানতে ছয়টি built-in method আছে।",
+      "table": {
+        "headers": ["Method", "Signature", "Description"],
+        "rows": [
+          ["`first()`", "`function enum first();`", "প্রথম enum member-এর মান রিটার্ন করে"],
+          ["`last()`", "`function enum last();`", "শেষ enum member-এর মান রিটার্ন করে"],
+          ["`next()`", "`function enum next (int unsigned N = 1);`", "বর্তমান মান থেকে `N`-তম পরবর্তী member-এর মান দেয়"],
+          ["`prev()`", "`function enum prev (int unsigned N = 1);`", "বর্তমান মান থেকে `N`-তম পূর্ববর্তী member-এর মান দেয়"],
+          ["`num()`", "`function int num();`", "মোট member সংখ্যা রিটার্ন করে"],
+          ["`name()`", "`function string name();`", "বর্তমান enum মানের string নাম রিটার্ন করে"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Calling enum iteration and inspection methods",
+          "language": "systemverilog",
+          "code": "// GREEN = 0, YELLOW = 1, RED = 2, BLUE = 3\ntypedef enum {GREEN, YELLOW, RED, BLUE} colors;\n\nmodule tb;\n\tinitial begin\n      colors color;\n  \n      // Assign current value of color to YELLOW\n      color = YELLOW;\n  \n      $display (\"color.first() = %0d\", color.first());  // First value is GREEN = 0\n      $display (\"color.last()  = %0d\", color.last());\t// Last value is BLUE = 3\n      $display (\"color.next()  = %0d\", color.next()); \t// Next value is RED = 2\n      $display (\"color.prev()  = %0d\", color.prev()); \t// Previous value is GREEN = 0\n      $display (\"color.num()   = %0d\", color.num()); \t// Total number of enum = 4\n      $display (\"color.name()  = %s\" , color.name()); \t// Name of the current enum\n    end\nendmodule",
+          "output": "ncsim> run\ncolor.first() = 0\ncolor.last()  = 3\ncolor.next()  = 2\ncolor.prev()  = 0\ncolor.num()   = 4\ncolor.name()  = YELLOW\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`color` যখন `YELLOW` (1), তখন `next()` দেয় `RED` (2) এবং `prev()` দেয় `GREEN` (0)। মনে রাখবেন `next()`/`prev()` **declaration order** অনুসরণ করে, numeric order নয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`typedef enum {GREEN=5, YELLOW=1, RED=9, BLUE=2} colors;` এবং `color = YELLOW;` হলে `color.next()` কী দেবে? — `RED` (মান `9`), কারণ declaration-এ `YELLOW`-এর ঠিক পরেই `RED` লেখা আছে।"
+      }
+    },
+    {
+      "heading": "Strong Type Checking",
+      "summary": "Enum strongly typed হওয়ায় explicit cast ছাড়া plain integer assign করা যায় না; তবে comparison expression-এ enum নিজে থেকে integer-এ auto-cast হয়।",
+      "codeExamples": [
+        {
+          "title": "Invalid raw assignment vs explicit cast and auto-cast comparison",
+          "language": "systemverilog",
+          "code": "typedef enum bit [1:0] {RED, YELLOW, GREEN} e_light;\n\nmodule tb;\n  e_light light;\n\n  initial begin\n  \tlight = GREEN;  \n  \t$display (\"light = %s\", light.name());\n  \n  \t// Invalid because of strict typing rules\n  \tlight = 0;  \n  \t$display (\"light = %s\", light.name());\n  \n  \t// OK when explicitly cast\n    light = e_light'(1);  \n  \t$display (\"light = %s\", light.name());\n\n  \t// OK. light is auto-cast to integer\n    if (light == RED | light == 2)\n    \t$display (\"light is now %s\", light.name());\n  \n  end  \nendmodule",
+          "output": "ERROR VCP2694 \"Assignment to enum variable from expression of different type.\" \"testbench.sv\" 11  1\nFAILURE \"Compile failure 1 Errors 0 Warnings  Analysis time: 0[s].\"",
+          "explanation": "Aldec Riviera Pro-তে `light = 0;` সরাসরি compile error দেয়। অন্যদিকে Cadence `ncsim`-এ এটি শুধু warning (`*W,ENUMERR`) দিয়ে simulation চালায়—তখন প্রিন্ট হয়:\n`light = GREEN`\n`light = RED`\n`light = YELLOW`\nচতুর্থ `if` লাইন প্রিন্ট হয় না কারণ তখন `light` হলো `YELLOW` (1), যা `RED` (0) বা `2` কোনোটিরই সমান নয়।"
+        }
+      ]
+    },
+    {
+      "heading": "What It Synthesizes Into",
+      "summary": "FSM-এ `enum`-এর base type সরাসরি state register-এর width ঠিক করে—default `int` রেখে দিলে অপ্রয়োজনীয় extra flip-flop ও logic যোগ হতে পারে।",
+      "codeExamples": [
+        {
+          "title": "FSM with default int enum vs explicit logic [1:0] enum",
+          "language": "systemverilog",
+          "code": "module handshake (\n  input  logic clk, rst_n, start, ack,\n  output logic req, done\n);\n  typedef enum  {IDLE, REQ, WAIT, DONE} state_t;\n  state_t state, next;\n\n  always_ff @(posedge clk or negedge rst_n)\n    if (!rst_n) state <= IDLE;\n    else        state <= next;\n\n  always_comb begin\n    next = state;\n    case (state)\n      IDLE: if (start) next = REQ;\n      REQ:             next = WAIT;\n      WAIT: if (ack)   next = DONE;\n      DONE:            next = IDLE;\n    endcase\n  end\n\n  assign req  = (state == REQ) || (state == WAIT);\n  assign done = (state == DONE);\nendmodule",
+          "explanation": "ChipVerify Lab-এ (Yosys + SkyWater 130 nm HD library) `typedef enum logic [1:0]` দিলে তৈরি হয় **2 flip-flop + 6 logic cell = 8 cells**। কিন্তু উপরের default `int` version-এ তৈরি হয় **3 flip-flop + 10 logic cell = 13 cells**, কারণ উপরের 30টি bit সবসময় `0` তা tool নিশ্চিত প্রমাণ করতে না পেরে একটি merged FF ও অতিরিক্ত gate রাখে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Explicit base type নিজে থেকে widen হবে ধরে নেওয়া**: `bit[0:0]`-এ ৩টি member দিলে compile error হয়; সব distinct মানের জন্য যথেষ্ট width দিতে হবে।",
+    "**Implicit ও explicit value মেশাতে গিয়ে collision তৈরি করা**: auto-incremented মান পরবর্তী কোনো explicit মানের সমান হয়ে গেলে compile error হয়।",
+    "**`next()`/`prev()` numeric order-এ কাজ করবে ভাবা**: এগুলো **declaration order** অনুসরণ করে—non-sequential মান হলে দুটো আলাদা হয়।",
+    "**Cast ছাড়া plain integer assign করা**: কিছু simulator compile error দেয়, কিছু শুধু warning দিয়ে চলে; portability-র জন্য সবসময় `e_light'(val)` cast ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "`typedef enum {YELLOW[3:5]} c_set;` হলে `YELLOW3`-এর মান কত? — `0` (`[3:5]` শুধু নামের suffix, মান `0` থেকেই শুরু হয়)।",
+    "Non-sequential enum-এ `next()` কীভাবে কাজ করে? — declaration-এ ঠিক পরের member-টি রিটার্ন করে, `+1` মানেরটি নয়।",
+    "RTL FSM-এ `typedef enum {IDLE, RUN, DONE} state_t;` (base type ছাড়া) দিলে কী সমস্যা হতে পারে? — default 32-bit `int` হওয়ায় synthesis-এ অপ্রয়োজনীয় extra FF ও combinational gate যোগ হতে পারে; `typedef enum logic [1:0]` দেওয়া ভালো।",
+    "Enum variable-এ cast ছাড়া integer assign করলে সব simulator-এ কি compile error হয়? — না; strict typing লঙ্ঘন হলেও কোনো tool error দেয় (যেমন Riviera Pro) আবার কোনোটি শুধু warning দেয় (যেমন ncsim)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a command-decoder FSM (`cmd_fsm`) and its verification monitor for a memory controller that tracks named operational states, auto-generated channel command codes, and non-sequential protocol opcode encodings.",
+    "tasks": [
+      "Define reusable `typedef enum` types with explicitly sized base types suitable for synthesis (justifying the cell/flip-flop overhead of leaving the default `int` base type in an FSM).",
+      "Exercise all six range-declaration forms (including `name[N]`, `name[N]=C`, `name[N:M]`, and `name[N:M]=C`) and verify the exact value assigned to a ranged member whose suffix does not start at zero.",
+      "Trigger and resolve all three declaration errors: value collision between auto-increment and explicit assignment, an undersized base type, and an identifier beginning with a digit.",
+      "Walk a non-sequential opcode enum using `first()`, `last()`, `next()`, `prev()`, `num()`, and `name()`, proving that traversal follows declaration order rather than numeric value.",
+      "Demonstrate strong typing violations when assigning a raw integer without a cast, fix it with an explicit cast, and contrast that with auto-casting during integer comparison expressions."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Enumeration",
+      "url": "https://chipverify.com/systemverilog/systemverilog-enumeration",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "id": "systemverilog-associative-array",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Associative Array",
+  "summary": "Collection-এর size অজানা থাকলে বা data space **sparse** হলে **associative array** সেরা পছন্দ। কোনো index ব্যবহার না করা পর্যন্ত এটি কোনো memory allocate করে না এবং lookup key হিসেবে integer ছাড়াও যেকোনো data type (যেমন `string`) ব্যবহার করা যায়।",
+  "difficulty": "intermediate",
+  "tags": ["associative array", "sparse", "lookup table", "exists", "first", "last", "next", "prev", "nested"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "Square bracket-এর ভেতর **key data type** থাকে: `data_type array_identifier [index_type];` (যেমন `int m_data [string];`)।",
+    "কেবল কোনো index-এ write করলেই (বা ref দিয়ে pass করলে) storage allocate হয়; অস্তিত্বহীন key শুধু read করলে নতুন entry তৈরি হয় না (default value + warning দেয়)।",
+    "`foreach`, `%p`, এবং `first()`/`last()`/`next()`/`prev()` সবসময় **sorted key order**-এ (int-এর জন্য ascending numeric, string-এর জন্য alphabetical) কাজ করে—insertion order নয়।",
+    "`first()`, `last()`, `next()`, এবং `prev()` **success/failure (`int`)** রিটার্ন করে; আসল key পাওয়া যায় **`ref index`** argument-এ।",
+    "`typedef` ব্যবহার করে associative array ও dynamic array-কে যেকোনো দিকে nest করা যায়।"
+  ],
+  "usage": "Sparse memory model (যেখানে প্রতিটি populated address-এ variable-length burst থাকে), register name lookup, transaction-ID scoreboard, এবং sparse data থেকে sorted report তৈরিতে এটি ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Initialization",
+      "summary": "Dynamic array-এর `[]` ও queue-এর `[$]`-এর বিপরীতে associative array-এ `[index_type]` থাকে। Assignment order যা-ই হোক, print ও iteration সবসময় sorted key order-এ হয়।",
+      "bullets": [
+        "**`data_type`**: প্রতিটি key-এর বিপরীতে সংরক্ষিত মানের type।",
+        "**`array_identifier`**: array variable-এর নাম।",
+        "**`index_type`**: lookup key-এর type (সাধারণত `int` বা `string`, তবে যেকোনো type হতে পারে)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Associative array syntax",
+          "language": "systemverilog",
+          "code": "// Value     Array_Name          [ key ];\ndata_type    array_identifier    [ index_type ];",
+          "explanation": "Bracket-এর ভেতরের `index_type` lookup key নির্ধারণ করে এবং সেটিই iteration order ঠিক করে।"
+        },
+        {
+          "title": "Initialization with int and string keys",
+          "language": "systemverilog",
+          "code": "module tb;\n\n\tint   \tarray1 [int]; \t\t\t// An integer array with integer index\n\tint   \tarray2 [string]; \t\t// An integer array with string index\n\tstring  array3 [string]; \t\t// A string array with string index\n  \n  \tinitial begin\n      \t// Initialize each dynamic array with some values\n    \tarray1 = '{ 1 : 22,\n\t            \t6 : 34 };\n  \n\t\tarray2 = '{ \"Ross\" : 100,\n\t            \t\"Joey\" : 60 };\n  \n\t\tarray3 = '{ \"Apples\" : \"Oranges\",\n\t            \t\"Pears\" : \"44\" };\n  \n      \t// Print each array\n      $display (\"array1 = %p\", array1);\n      $display (\"array2 = %p\", array2);\n      $display (\"array3 = %p\", array3);\n    end\nendmodule",
+          "output": "ncsim> run\narray1 = '{1:22, 6:34}\narray2 = '{\"Joey\":60, \"Ross\":100}\narray3 = '{\"Apples\":\"Oranges\", \"Pears\":\"44\"}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`\"Ross\"` আগে assign করলেও `array2` প্রিন্ট হয়েছে `\"Joey\"` আগে—কারণ string key alphabetical এবং int key ascending numeric ক্রমে সাজানো থাকে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`array1[6]` আগে আর `array1[1]` পরে assign করলে `$display(\"%p\", array1)` কি `6` আগে দেখাবে? — **না**, integer key সবসময় ascending numeric ক্রমে (`1`, তারপর `6`) প্রিন্ট হয়।"
+      }
+    },
+    {
+      "heading": "Associative Array Methods",
+      "summary": "Entry count, existence check, deletion এবং sorted traversal-এর জন্য নিচের built-in method-গুলো আছে।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`function int num ();`", "Returns the number of entries in the associative array"],
+          ["`function int size ();`", "Also returns the number of entries; `0` if empty"],
+          ["`function void delete ( [input index] );`", "Deletes entry at `index` if specified; otherwise deletes the entire array"],
+          ["`function int exists (input index);`", "Returns `1` if an element exists at `index`, else `0`"],
+          ["`function int first (ref index);`", "Assigns the first (smallest) key to `index`; returns `0` if empty"],
+          ["`function int last (ref index);`", "Assigns the last (largest) key to `index`; returns `0` if empty"],
+          ["`function int next (ref index);`", "Finds the smallest key greater than the given `index`"],
+          ["`function int prev (ref index);`", "Finds the largest key smaller than the given `index`"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Traversing non-consecutive integer keys with next() and prev()",
+          "language": "systemverilog",
+          "code": "module tb;\n  int aa_array [int];\n  \n  initial begin\n    int idx;\n  \n    // Initialized indices in a mixed order, not 1,2,5,8\n    aa_array[5] = 20;\n    aa_array[8] = 10;\n    aa_array[1] = 50;\n    aa_array[2] = 100;\n  \n    // Finds the smallest index whose value is greater than the given index\n    // Current index is 0, the next smallest value out of 1,2,5,8 is 1\n    aa_array.next(idx);\n    $display(\"aa_array[%0d]=%0d\", idx, aa_array[idx]);\n  \n    // Current index is 1, the next smallest value out of 2,5,8 is 2\n    aa_array.next(idx);\n    $display(\"aa_array[%0d]=%0d\", idx, aa_array[idx]);\n  \n    // Finds the largest index whose value is smaller than the given index\n    // Current index is 5, the next largest value out of 1,2 is 2\n    idx = 5;\n    aa_array.prev(idx);\n    $display(\"aa_array[%0d]=%0d\", idx, aa_array[idx]);\n  end\nendmodule",
+          "output": "xcelium> run\naa_array[1]=50\naa_array[2]=100\naa_array[2]=100\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`idx` শুরুতে default `0` থাকে। প্রতিটি `next(idx)` call `idx`-কে in-place update করে (`0 → 1 → 2`)। `idx = 5` সেট করে `prev(idx)` কল করলে `5`-এর ঠিক আগের সবচেয়ে বড় key `2` পাওয়া যায়।"
+        },
+        {
+          "title": "Complete methods example with string keys",
+          "language": "systemverilog",
+          "code": "module tb;\n    int      fruits_l0 [string];\n\n    initial begin\n      fruits_l0 = '{ \"apple\"  : 4,\n                     \"orange\" : 10,\n                     \"plum\"   : 9,\n                     \"guava\"  : 1 };\n  \n  \n      // size() : Print the number of items in the given associative array\n      $display (\"fruits_l0.size() = %0d\", fruits_l0.size());\n  \n  \n      // num() : Another function to print number of items in given array\n      $display (\"fruits_l0.num() = %0d\", fruits_l0.num());\n  \n  \n      // exists() : Check if a particular key exists in this dynamic array\n      if (fruits_l0.exists (\"orange\"))\n        $display (\"Found %0d orange !\", fruits_l0[\"orange\"]);\n  \n      if (!fruits_l0.exists (\"apricots\"))\n        $display (\"Sorry, season for apricots is over ...\");\n  \n      // Note: String indices are taken in alphabetical order\n      // Correct order: apple, guava, orange, plum\n      // first() : Get the first element in the array\n      begin\n      \tstring f;\n        // This function returns true if it succeeded and first key is stored\n        // in the provided string \"f\"\n        if (fruits_l0.first (f))\n          $display (\"fruits_l0.first [%s] = %0d\", f, fruits_l0[f]);\n      end\n  \n      // last() : Get the last element in the array\n      begin\n        string f;\n        if (fruits_l0.last (f))\n          $display (\"fruits_l0.last [%s] = %0d\", f, fruits_l0[f]);\n      end\n  \n      // prev() : Get the previous element in the array\n      begin\n        string f = \"orange\";\n        if (fruits_l0.prev (f))\n          $display (\"fruits_l0.prev [%s] = %0d\", f, fruits_l0[f]);\n      end\n  \n      // next() : Get the next item in the array\n      begin\n        string f = \"orange\";\n        if (fruits_l0.next (f))\n          $display (\"fruits_l0.next [%s] = %0d\", f, fruits_l0[f]);\n      end\n    end\nendmodule",
+          "output": "ncsim> run\nfruits_l0.size() = 4\nfruits_l0.num() = 4\nFound 10 orange !\nSorry, season for apricots is over ...\nfruits_l0.first [apple] = 4\nfruits_l0.last [plum] = 9\nfruits_l0.prev [guava] = 1\nfruits_l0.next [plum] = 9\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Alphabetical ক্রম হলো `apple, guava, orange, plum`। তাই `prev(\"orange\")` পায় `guava` এবং `next(\"orange\")` পায় `plum`। প্রতিটি `begin...end` block স্বাধীনভাবে `f` declare করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`first()` ও `last()` যে `int` রিটার্ন করে তার অর্থ কী? — **Call-টি সফল হয়েছে কি না**। Array খালি হলে `0` রিটার্ন করে, আর আসল key আসে `ref` argument-এ।"
+      }
+    },
+    {
+      "heading": "Nesting with Dynamic Arrays (Both Directions)",
+      "summary": "Dynamic array ও associative array যেকোনো ক্রমে একে অপরের ভেতর nest করা যায়—sparse, variable-length data মডেল করার জন্য এটি অত্যন্ত কার্যকর।",
+      "codeExamples": [
+        {
+          "title": "Dynamic array of associative arrays",
+          "language": "systemverilog",
+          "code": "module tb;\n  // Create an associative array with key of type string and value of type int\n  // for each index in a dynamic array\n  int fruits [] [string];\n  \n  initial begin\n    // Create a dynamic array with size 2\n    fruits = new [2];\n  \n    // Initialize the associative array inside each dynamic array index\n    fruits [0] = '{ \"apple\" : 1, \"grape\" : 2 };\n    fruits [1] = '{ \"melon\" : 3, \"cherry\" : 4 };\n  \n    // Iterate through each index of dynamic array\n    foreach (fruits[i])\n      // Iterate through each key of the current index in dynamic array\n      foreach (fruits[i][fruit])\n        $display (\"fruits[%0d][%s] = %0d\", i, fruit, fruits[i][fruit]);\n  \n  end\nendmodule",
+          "output": "ncsim> run\nfruits[0][apple] = 1\nfruits[0][grape] = 2\nfruits[1][cherry] = 4\nfruits[1][melon] = 3\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Outer `foreach` dynamic array-এর index (`0`, `1`) এবং inner `foreach` প্রতিটি entry-এর string key alphabetical ক্রমে (`cherry`-এর পর `melon`) traverse করে।"
+        },
+        {
+          "title": "Associative array of dynamic arrays (requires typedef)",
+          "language": "systemverilog",
+          "code": "// Create a new typedef that represents a dynamic array\ntypedef int int_da [];\n\nmodule tb;\n  // Create an associative array where key is a string\n  // and value is a dynamic array\n  int_da fruits [string];\n\n  initial begin\n    // For key \"apple\", create a dynamic array that can hold 2 items\n    fruits [\"apple\"] = new [2];\n  \n    // Initialize the dynamic array with some values\n    fruits [\"apple\"] = '{ 4, 5};\n\n    // Iterate through each key, where key represented by str1\n    foreach (fruits[str1])\n      // Iterate through each item inside the current dynamic array ie.fruits[str1]\n      foreach (fruits[str1][i])\n        $display (\"fruits[%s][%0d] = %0d\", str1, i, fruits[str1][i]);\n\n  end\nendmodule",
+          "output": "ncsim> run\nfruits[apple][0] = 4\nfruits[apple][1] = 5\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Dynamic array-কে অন্য array-এর value type করতে আগে `typedef int int_da [];` দিতে হয়। Sparse memory model-এ প্রতিটি populated address-এ variable-length burst রাখতে এই প্যাটার্ন ব্যবহৃত হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Register Name Lookup",
+      "summary": "`exists()` চেক এবং `first()`/`next()` `while` loop দিয়ে register name → address table traverse করা।",
+      "codeExamples": [
+        {
+          "title": "Register name-to-address associative lookup",
+          "language": "systemverilog",
+          "code": "module tb;\n  int reg_addr [string];\n\n  initial begin\n    reg_addr[\"CTRL\"]   = 'h10;\n    reg_addr[\"STATUS\"] = 'h14;\n    reg_addr[\"DATA\"]   = 'h18;\n\n    if (reg_addr.exists(\"CTRL\"))\n      $display(\"CTRL is at 0x%0h\", reg_addr[\"CTRL\"]);\n\n    begin\n      string name;\n      if (reg_addr.first(name)) begin\n        $display(\"%s = 0x%0h\", name, reg_addr[name]);\n        while (reg_addr.next(name))\n          $display(\"%s = 0x%0h\", name, reg_addr[name]);\n      end\n    end\n  end\nendmodule",
+          "explanation": "`first(name)` ও `next(name)` যখন আর key থাকে না তখন `0` রিটার্ন করে, তাই `if` + `while` প্যাটার্নে sorted alphabetical ক্রমে (`CTRL`, `DATA`, `STATUS`) সব entry প্রিন্ট হয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Insertion order বজায় থাকবে মনে করা**: `foreach`, `first()`/`next()`, এবং `%p` সবসময় sorted key order অনুসরণ করে।",
+    "**`exists()` ছাড়া অস্তিত্বহীন key read করা**: Default value ও warning দেয় (তবে plain read নতুন entry তৈরি করে না; কেবল write বা ref pass করলে allocate হয়)। \"নেই\" বনাম \"default মান আছে\" আলাদা করতে `exists()` ব্যবহার করুন।",
+    "**`first()`/`last()`/`next()`/`prev()`-এর return value-কে key মনে করা**: এগুলো শুধু success/failure (`int`) রিটার্ন করে; আসল key `ref` argument-এ লেখা হয়।",
+    "**Queue-এর বদলে associative array ব্যবহার**: Strict insertion order বা দুই প্রান্তে push/pop দরকার হলে queue ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "অস্তিত্বহীন key read করলে কি associative array-তে নতুন entry তৈরি হয়? — না; এটি default value ও warning দেয়, কেবল write (বা ref pass) করলে allocate হয়।",
+    "`first()`/`next()` কী রিটার্ন করে? — Success/failure status (`0` হলে শেষ বা খালি); আসল key আসে `ref` argument-এ।",
+    "Associative array-এর ভেতর dynamic array রাখতে গেলে কোন অতিরিক্ত ধাপ লাগে? — আগে `typedef` দিয়ে dynamic array type নামকরণ করতে হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are implementing a sparse register-and-burst memory tracker (`SparseMemTracker`) that maps human-readable register names to addresses and independently stores variable-length burst payloads against sparse memory addresses across a large address space.",
+    "tasks": [
+      "Create both a string-keyed lookup table and nested combinations with dynamic arrays in both directions (using `typedef` where required).",
+      "Populate keys in deliberately unsorted order, verify entry count with both counting methods, and prove sorted traversal forward and backward using `first()`, `last()`, `next()`, and `prev()`—correctly interpreting their return values versus their `ref` key arguments.",
+      "Safely guard lookups against missing keys using `exists()` so absent entries cannot be confused with stored default values, and explain what happens on a plain read of an unallocated key.",
+      "Support single-entry removal as well as full clearing, and justify when this structure should be replaced by a queue."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Associative Array",
+      "url": "https://chipverify.com/systemverilog/systemverilog-associative-array",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

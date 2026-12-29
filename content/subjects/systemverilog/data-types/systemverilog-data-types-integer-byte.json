@@ -1,0 +1,186 @@
+{
+  "id": "systemverilog-data-types-integer-byte",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog bit, byte and int",
+  "summary": "Testbench-এর packet length, loop counter বা array index-এর মতো data-তে `X` বা `Z`-এর দরকার হয় না। SystemVerilog-এর **2-state data types** (`bit`, `byte`, `shortint`, `int`, `longint`) কেবল `0` ও `1` সংরক্ষণ করে—ফলে simulator memory অর্ধেক লাগে এবং simulation দ্রুত চলে।",
+  "difficulty": "basic",
+  "tags": ["2-state", "bit", "byte", "shortint", "int", "longint", "signed", "unsigned", "truncation", "casting"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "2-state type-গুলোর default মান `0`; শুধুমাত্র `0` ও `1` ধরে রাখতে পারে—`X` বা `Z` নেই।",
+    "4-state value (`logic`, `reg`) কোনো 2-state variable-এ assign করলে প্রতিটি `X` এবং `Z` bit **নীরবে (silently) `0` হয়ে যায়**।",
+    "`bit` default-এ **unsigned**; বাকি চারটি (`byte`, `shortint`, `int`, `longint`) default-এ **signed** (two's complement)।",
+    "Declared width-এর চেয়ে বড় মান assign করলে উপরের বিটগুলো **silently truncate** হয়, এবং signed overflow wrap around হয়—কোনো default warning ছাড়াই।",
+    "`signed'(...)` ও `unsigned'(...)` cast underlying bit পরিবর্তন করে না—শুধু ওই expression-এর জন্য interpretation বদলায়।"
+  ],
+  "usage": "System-level বা transaction-level modeling এবং testbench-এর counter, loop index, packet length ও array size-এ 2-state type ব্যবহৃত হয়। RTL-এ যেখানে `X`/`Z` reset বা undriven bug ধরা দরকার, সেখানে 4-state `logic` ব্যবহার করা উচিত।",
+  "sections": [
+    {
+      "heading": "2-State Data Types Overview & 4-State Conversion",
+      "summary": "প্রতিটি 2-state bit-এর জন্য simulator-এ ২ বিটের বদলে মাত্র ১ বিট storage লাগে। নিচে পাঁচটি 2-state integer type-এর তুলনা দেওয়া হলো।",
+      "table": {
+        "headers": ["Data Type", "Size", "Signed Range", "Unsigned Range", "Description"],
+        "rows": [
+          ["`bit`", "1-bit", "—", "0 and 1", "2-state variable"],
+          ["`byte`", "8-bit", "`-2^7` to `2^7-1`", "0 to `2^8-1`", "2-state variable, similar to C `char`"],
+          ["`shortint`", "16-bit", "`-2^15` to `2^15-1`", "0 to `2^16-1`", "2-state variable, similar to C `short int`"],
+          ["`int`", "32-bit", "`-2^31` to `2^31-1`", "0 to `2^32-1`", "2-state variable, similar to C `int`"],
+          ["`longint`", "64-bit", "`-2^63` to `2^63-1`", "0 to `2^64-1`", "2-state variable, similar to C `long int`"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Assigning a 4-state logic value to a 2-state bit vector",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit   [3:0] var_b;      // Declare a 4-bit variable of type \"bit\"  \n  logic [3:0] x_val;     // Declare a 4-bit variable of type \"logic\"\n  \n  initial begin  \n    x_val = 4'b01zx;\n  \n    // If a logic type or any 4-state variable assigns its value to a \"bit\" type\n    // variable, then X and Z get converted to zero\n    var_b = x_val;\n    $display (\"x_val=%b var_b = %b\", x_val, var_b);\n  end\nendmodule",
+          "output": "xcelium> run\nx_val=01zx var_b = 0100\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`x_val`-এর `z` ও `x` বিট দুটি `var_b`-তে assign হতেই কোনো warning ছাড়াই `0` হয়ে গেছে (`0100`)। তাই RTL reset/undriven bug ধরার জন্য 2-state type অনুপযুক্ত।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "একটি 4-state signal-এ `Z` থাকলে তা 2-state variable-এ assign করলে কী পড়বে? — `0`। যেকোনো `X` বা `Z` bit default-এ কোনো error/warning ছাড়াই `0` হয়ে যায়।"
+      }
+    },
+    {
+      "heading": "bit (1-bit or Vector) & Silent Truncation",
+      "summary": "`bit` সবচেয়ে বেশি ব্যবহৃত 2-state type যার default মান `0`। `[msb:lsb]` range দিয়ে multi-bit vector বানানো যায়।",
+      "codeExamples": [
+        {
+          "title": "bit syntax",
+          "language": "systemverilog",
+          "code": "bit             signal_name;   // single-bit\nbit [msb:lsb]   signal_name;   // multi-bit vector",
+          "explanation": "Single-bit বা multi-bit উভয় 2-state vector-ই `[msb:lsb]` দিয়ে declare করা যায়।"
+        },
+        {
+          "title": "Default value and silent MSB truncation on bit vector",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit       var_a;       // Declare a 1 bit variable of type \"bit\"\n  bit [3:0] var_b;       // Declare a 4 bit variable of type \"bit\"\n  \n  logic [3:0] x_val;     // Declare a 4 bit variable of type \"logic\"\n  \n  initial begin\n  \n    // Initial value of \"bit\" data type is 0\n    $display (\"Initial value var_a=%0b var_b=0x%0h\", var_a, var_b);\n  \n    // Assign new values and display the variable to see that it gets the new values\n    var_a = 1;\n    var_b = 4'hF;\n    $display (\"New values    var_a=%0b var_b=0x%0h\", var_a, var_b);\n  \n    // If a \"bit\" type variable is assigned with a value greater than it can hold\n    // the left most bits are truncated. In this case, var_b can hold only 4 bits\n    // and hence 'h481 gets truncated leaving var_b with only 'ha;\n    var_b = 16'h481a;\n    $display (\"Truncated value: var_b=0x%0h\", var_b);  \n  end\nendmodule",
+          "output": "ncsim> run\nInitial value var_a=0 var_b=0x0\nNew values    var_a=1 var_b=0xf\nTruncated value: var_b=0xa\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`var_b` মাত্র 4 bit-এর হওয়ায় `16'h481a` assign করলে বামপাশের `'h481` নীরবে বাদ পড়ে যায় এবং শুধু নিচের 4 bit (`0xa`) থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "byte (8-bit Signed)",
+      "summary": "`byte` হলো 8-bit 2-state signed integer (`-128` থেকে `127`, two's complement)। ছোট মানের বড় array-তে memory সাশ্রয়ের জন্য উপযোগী।",
+      "codeExamples": [
+        {
+          "title": "Signed 8-bit rollover in byte",
+          "language": "systemverilog",
+          "code": "module tb;\n   byte           m_var_s;      // By default signed, and can represent positive and negative numbers\n  \n  initial begin\n  \n    #10 m_var_s  = 0;           // assign 0\n    #20 m_var_s  = 2**7 - 1; \t// assign 127\n    #30 m_var_s  = 2**7;        // assign 128\n    #40 m_var_s  = 2**8 - 1;    // assign 255\n  end\n  \n  initial\n    $monitor(\"[%0t] m_var_s = 'd%0d  (0x%0h)\", $time, m_var_s, m_var_s);\nendmodule",
+          "output": "xcelium> run\n[0] m_var_s = 'd0  (0x0)\n[30] m_var_s = 'd127  (0x7f)\n[60] m_var_s = 'd-128  (0x80)\n[100] m_var_s = 'd-1  (0xff)\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Signed maximum `127` পার হলে `128` wrap হয়ে `-128` (`0x80`) এবং `255` wrap হয়ে `-1` (`0xff`) হয়—C-এর signed `char`-এর মতোই।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Signed `byte`-এ `255` assign করলে `-1` দেখায় কেন? — `255` হলো `8'hFF` (সব বিট `1`), যা two's complement signed interpretation-এ `-1` বোঝায়।"
+      }
+    },
+    {
+      "heading": "shortint (16-bit Signed)",
+      "summary": "`shortint` হলো `byte`-এর মতোই 2-state signed integer, তবে 16-bit wide (`-32768` থেকে `32767`)।",
+      "codeExamples": [
+        {
+          "title": "Signed 16-bit rollover in shortint",
+          "language": "systemverilog",
+          "code": "module tb;\n   shortint            m_var_s;      // By default signed, and can represent positive and negative numbers\n  \n  initial begin\n  \n    #10 m_var_s  = 0;             // assign 0\n    #20 m_var_s  = 2**15 - 1;     // assign 32767\n    #30 m_var_s  = 2**15;         // assign 32768 (wraps to -32768, signed 16-bit)\n    #40 m_var_s  = 2**16 - 1;     // assign 65535 (wraps to -1, signed 16-bit)\n  end\n  \n  initial\n    $monitor(\"[%0t] m_var_s = 'd%0d  (0x%0h)\", $time, m_var_s, m_var_s);\nendmodule",
+          "output": "xcelium> run\n[0] m_var_s = 'd0  (0x0)\n[30] m_var_s = 'd32767  (0x7fff)\n[60] m_var_s = 'd-32768  (0x8000)\n[100] m_var_s = 'd-1  (0xffff)\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`32768` overflow হয়ে `-32768` (`0x8000`) এবং `65535` wrap হয়ে `-1` (`0xffff`) প্রিন্ট হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "int (32-bit Signed)",
+      "summary": "`int` হলো 32-bit 2-state signed integer—testbench-এর loop variable, transaction count ও array index-এর জন্য default পছন্দ।",
+      "codeExamples": [
+        {
+          "title": "Signed 32-bit rollover in int",
+          "language": "systemverilog",
+          "code": "module tb;\n   int            m_var_s;      // By default signed, and can represent positive and negative numbers\n  \n  initial begin\n  \n    #10 m_var_s  = 0;  \n    #20 m_var_s  = 2**31 - 1;  \n    #30 m_var_s  = 2**31;  \n    #40 m_var_s  = 2**32 - 1;  \n  end\n  \n  initial\n    $monitor(\"[%0t] m_var_s = 'd%0d  (0x%0h)\", $time, m_var_s, m_var_s);\nendmodule",
+          "output": "xcelium> run\n[0] m_var_s = 'd0  (0x0)\n[30] m_var_s = 'd2147483647  (0x7fffffff)\n[60] m_var_s = 'd-2147483648  (0x80000000)\n[100] m_var_s = 'd-1  (0xffffffff)\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Signed 32-bit limit `2147483647`-এর পর `2**31` wrap হয়ে `-2147483648` এবং `2**32 - 1` হয়ে যায় `-1`।"
+        }
+      ]
+    },
+    {
+      "heading": "longint (64-bit Signed)",
+      "summary": "`longint` হলো 64-bit 2-state signed integer—যেসব counter বা address 32-bit `int`-এর সীমা ছাড়িয়ে যেতে পারে সেখানে ব্যবহৃত হয়।",
+      "codeExamples": [
+        {
+          "title": "Signed 64-bit rollover in longint",
+          "language": "systemverilog",
+          "code": "module tb;\n   longint            m_var_s;      // By default signed, and can represent positive and negative numbers\n  \n  initial begin\n  \n    #10 m_var_s  = 0;  \n    #20 m_var_s  = 2**63 - 1;  \n    #30 m_var_s  = 2**63;  \n    #40 m_var_s  = 2**64 - 1;  \n  end\n  \n  initial\n    $monitor(\"[%0t] m_var_s = 'd%0d  (0x%0h)\", $time, m_var_s, m_var_s);\nendmodule",
+          "output": "xcelium> run\n[0] m_var_s = 'd0  (0x0)\n[30] m_var_s = 'd9223372036854775807  (0x7fffffffffffffff)\n[60] m_var_s = 'd-9223372036854775808  (0x8000000000000000)\n[100] m_var_s = 'd-1  (0xffffffffffffffff)\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "64-bit-এও একই two's complement rollover ঘটে: `2**63` হয়ে যায় `-9223372036854775808` এবং সব `1` (`0xffffffffffffffff`) হয় `-1`।"
+        }
+      ]
+    },
+    {
+      "heading": "Signed vs Unsigned & Sign Cast",
+      "summary": "`signed` ও `unsigned` keyword দিয়ে sign স্পষ্টভাবে সেট করা যায়। Unsigned-এ কোনো sign bit না থাকায় সমান bit width-এ সর্বোচ্চ ধনাত্মক মান দ্বিগুণ হয় এবং index/count-এর জন্য কিছু tool-এ সামান্য দ্রুত হতে পারে।",
+      "codeExamples": [
+        {
+          "title": "byte (signed) vs byte unsigned rollover and $bits()",
+          "language": "systemverilog",
+          "code": "module tb;\n  byte    \t\t\ts_byte;   // By default byte is signed\n  byte unsigned  \tu_byte;   // Byte is set to unsigned\n  \n  initial begin\n    $display (\"Size s_byte=%0d, u_byte=%0d\", $bits(s_byte), $bits(u_byte));\n  \n    // Assign the \"assumed\" maximum value to both variables\n    #1 s_byte = 'h7F;\n       u_byte = 'h7F;\n  \n    // Increment by 1, and see that s_byte rolled over to negative because\n    // byte is signed by default. u_byte keeps increasing because it is\n    // unsigned and can go upto 255\n    #1 s_byte += 1;\n       u_byte += 1;\n  \n    // Assign 255 (8'hFF) to u_byte -> this is the max value it can hold\n    #1 u_byte = 'hFF;\n  \n    // Add 1 and see that it rolls over to 0\n    #1 u_byte += 1;  \n  end\n  \n  initial begin\n    $monitor (\"[%0t ns] s_byte=%0d u_byte=%0d\", $time, s_byte, u_byte);\n  end\nendmodule",
+          "output": "ncsim> run\nSize s_byte=8, u_byte=8\n[0 ns] s_byte=0 u_byte=0\n[1 ns] s_byte=127 u_byte=127\n[2 ns] s_byte=-128 u_byte=128\n[3 ns] s_byte=-128 u_byte=255\n[4 ns] s_byte=-128 u_byte=0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`$bits()` উভয়ের জন্য `8` রিটার্ন করে। `127`-এর পর `1` যোগ করলে `s_byte` হয়ে যায় `-128`, কিন্তু `u_byte` `128` থেকে `255` পর্যন্ত গিয়ে তারপর `0`-এ roll over করে।"
+        },
+        {
+          "title": "Reinterpreting bits with signed'() and unsigned'() casts",
+          "language": "systemverilog",
+          "code": "module tb;\n   shortint            m_var_s;      // By default signed, and can represent positive and negative numbers\n   shortint unsigned   m_var_us;     // Explicitly set to 'unsigned' and represents only positive numbers  \n  \n  initial begin\n    m_var_us = 2**16 - 1;\n    m_var_s  = -1;\n  \n    // Convert an unsigned variable value to a signed variable value by casting  \n    $display(\"m_var_us=%0d m_var_us=%0d\", signed' (m_var_us), m_var_us);\n    $display(\"m_var_s=%0d  m_var_s=%0d\", unsigned' (m_var_s), m_var_s);\n  end\nendmodule",
+          "output": "xcelium> run\nm_var_us=-1 m_var_us=65535\nm_var_s=65535  m_var_s=-1\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`m_var_us` ও `m_var_s`-এ একই 16-bit pattern (সব `1`) আছে। `signed'(m_var_us)` শুধু ওই expression-এর জন্য `-1` দেখায়, আর `unsigned'(m_var_s)` দেখায় `65535`—মূল variable-এর stored bit বা type বদলায় না। (প্রথম `$display`-এ label হিসেবে `m_var_us` দুবার লেখা আছে—সেটি শুধু format string quirk।)"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "2-State vs 4-State Data Types",
+    "headers": ["Feature", "2-State (`bit`, `byte`, `shortint`, `int`, `longint`)", "4-State (`logic`, `reg`, `wire`)"],
+    "rows": [
+      ["Possible values", "`0`, `1` only", "`0`, `1`, `X`, `Z`"],
+      ["Default uninitialized value", "`0`", "`X` (variable) / `Z` (net)"],
+      ["Simulator memory per bit", "1 bit (smaller & faster)", "2 bits"],
+      ["Best suited for", "Testbench counters, indices, TLM/packet fields", "RTL signals, reset & undriven bug detection"]
+    ]
+  },
+  "commonMistakes": [
+    "**Truncation বা overflow-এ warning আসবে ধরে নেওয়া**: বড় মান assign করলে উপরের বিট কেটে যায় এবং signed overflow wrap around হয়—default-এ কোনো warning আসে না।",
+    "**`X`/`Z` detection দরকার এমন জায়গায় 2-state type ব্যবহার করা**: 4-state `X`/`Z` assign করলে তা নীরবে `0` হয়ে যায়; RTL signal-এর জন্য `logic` ব্যবহার করুন।",
+    "**`signed` ও `unsigned`-এর bit width আলাদা ভাবা**: `byte` এবং `byte unsigned` দুটিই 8-bit (`$bits()` = 8)—`unsigned` অতিরিক্ত বিট দেয় না, শুধু range shift করে (`0` থেকে `255`)।",
+    "**Sign cast করলে মূল variable বদলে যাবে মনে করা**: `signed'(x)` ও `unsigned'(x)` কেবল ওই expression-এর interpretation বদলায়।"
+  ],
+  "interviewNotes": [
+    "পাঁচটি 2-state type-এর মধ্যে কোনটি default-এ unsigned? — শুধু `bit` unsigned; `byte`, `shortint`, `int`, `longint` সবই default-এ signed।",
+    "`logic [3:0] a = 4'b1xz0; bit [3:0] b = a;` হলে `b`-এর মান কী হবে? — `4'b1000` (`x` ও `z` উভয়ই `0` হয়ে যাবে)।",
+    "`byte unsigned` আর `byte`-এর `$bits()` কত? — দুটোই `8`।",
+    "Unsigned type testbench-এ কখন পছন্দনীয়? — যখন মান কখনো negative হবে না (যেমন counter, index, size)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a transaction statistics tracker (`StatsTracker`) for a high-speed packet switch testbench that captures 4-state DUT status buses alongside packet counts, signed temperature deltas, 16-bit sequence numbers, and 64-bit byte totals.",
+    "tasks": [
+      "Pick the smallest appropriate 2-state integer type for each metric—plain flags, small signed deltas, unsigned rollover counters, loop indices, and wide byte totals—and justify avoiding 4-state storage for non-RTL fields.",
+      "Capture a 4-state bus sample containing unknown and high-impedance bits into a 2-state vector and prove how silent zero-collapsing hides uninitialized RTL bugs.",
+      "Trigger silent MSB truncation on a narrow `bit` vector and signed two's-complement rollover on every integer width (`byte`, `shortint`, `int`, `longint`) while confirming no default warnings appear.",
+      "Compare signed and unsigned versions of the same width using `$bits()` and verify their different rollover boundaries when incrementing past the signed maximum and unsigned maximum.",
+      "Apply `signed'()` and `unsigned'()` casts on matching all-ones bit patterns and verify that the underlying variables remain unchanged after casting."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog bit, byte and int",
+      "url": "https://chipverify.com/systemverilog/systemverilog-data-types-integer-byte",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

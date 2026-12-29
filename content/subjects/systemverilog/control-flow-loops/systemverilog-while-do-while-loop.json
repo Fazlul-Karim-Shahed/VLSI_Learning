@@ -1,0 +1,135 @@
+{
+  "id": "systemverilog-while-do-while-loop",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog while and do-while loop",
+  "summary": "`while` ও `do while` উভয়ই condition true (non-zero) থাকা পর্যন্ত চলে; পার্থক্য কেবল condition কখন চেক হয়। `while` প্রতি pass-এর **আগে** চেক করায় 0 বারও চলতে পারে, আর `do while` প্রতি pass-এর **পরে** চেক করায় অন্তত **1 বার** চলে।",
+  "difficulty": "basic",
+  "tags": ["while", "do-while", "polling", "timeout", "loops", "verification"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Condition non-zero হলে true; **`X` বা `Z` হলে false** ধরা হয়।",
+    "`do while` statement-এর শেষে `while (<condition>);`-এ **semicolon বাধ্যতামূলক**।",
+    "Testbench-এ signal poll করার সময় body-তে timing control (`@(posedge clk)`) এবং hang ঠেকাতে cycle timeout রাখুন।",
+    "Data-dependent `while` / `do while` loop synthesizable নয়—RTL-এ constant-bound `for` loop ব্যবহার করুন।"
+  ],
+  "usage": "AXI-এর মতো valid/ready handshake-এ DUT transfer accept না করা পর্যন্ত অপেক্ষা করতে driver-এ `while` ব্যবহৃত হয়; আর status register read করে busy bit clear হওয়া পর্যন্ত retry করার মতো \"অন্তত একবার চালাতে হবে\" কাজে `do while` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax",
+      "summary": "একাধিক statement হলে `begin ... end` লাগে; `do while`-এর শেষে semicolon ছাড়া compile error হয়।",
+      "codeExamples": [
+        {
+          "title": "while and do-while syntax",
+          "language": "systemverilog",
+          "code": "while (<condition>) begin\n\t// Multiple statements\nend\n\ndo begin\n\t// Multiple statements\nend while (<condition>);",
+          "explanation": "`while` শুরুতেই false হলে body skip করে; `do while` একবার চালিয়ে তারপর condition যাচাই করে।"
+        }
+      ]
+    },
+    {
+      "heading": "while Loop Behavior",
+      "summary": "শুরুতে condition true হলে loop চলে; false হলে body একবারও চলে না।",
+      "codeExamples": [
+        {
+          "title": "Example #1: Standard while loop (0 to 4)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tint cnt = 0;\n\t\twhile (cnt < 5) begin\n\t\t\t$display(\"cnt = %0d\", cnt);\n\t\t\tcnt++;\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\ncnt = 0\ncnt = 1\ncnt = 2\ncnt = 3\ncnt = 4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Condition মোট ৬ বার চেক হয় (`0..4`-এ true, `5`-এ false), তাই body চলে ৫ বার।"
+        },
+        {
+          "title": "Example #2: while loop that never runs",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tint cnt;\n\n\t\twhile (cnt != 0) begin\n\t\t\t$display (\"cnt = %0d\", cnt);\n\t\t\tcnt++;\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "2-state `int cnt`-এর default মান `0`; প্রথম চেকই `cnt != 0` false হওয়ায় কিছুই প্রিন্ট হয় না।"
+        }
+      ]
+    },
+    {
+      "heading": "do while Loop Behavior",
+      "summary": "Entry-তে condition true হলে `while`-এর মতোই ফল দেয়, কিন্তু false হলেও body অন্তত একবার চলে।",
+      "codeExamples": [
+        {
+          "title": "Example #3: Standard do while loop (0 to 4)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tint cnt = 0;\n\t\tdo begin\n\t\t\t$display(\"cnt = %0d\", cnt);\n\t\t\tcnt++;\n\t\tend while (cnt < 5);\n\tend\nendmodule",
+          "output": "ncsim> run\ncnt = 0\ncnt = 1\ncnt = 2\ncnt = 3\ncnt = 4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "শুরুতে `cnt < 5` true হওয়ায় এটি `Example #1`-এর মতোই `0` থেকে `4` প্রিন্ট করে।"
+        },
+        {
+          "title": "Example #4: do while executes at least once",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\tint cnt = 0;\n\t\tdo begin\n\t\t\t$display(\"cnt = %0d\", cnt);\n\t\t\tcnt++;\n\t\tend while (cnt == 0);\n\tend\nendmodule",
+          "output": "ncsim> run\ncnt = 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "আগে `cnt = 0` প্রিন্ট ও increment হয়ে `cnt = 1` হয়; পরে `cnt == 0` false হওয়ায় ঠিক ১ বার চলেই loop থামে।"
+        }
+      ]
+    },
+    {
+      "heading": "Verification Patterns: Polling with Timeout & Retry",
+      "summary": "DUT signal-এর জন্য wait করতে `while` + clock edge + timeout এবং আগে মান তৈরি/পড়ে তারপর চেক করতে `do while` ব্যবহৃত হয়।",
+      "codeExamples": [
+        {
+          "title": "Safe polling with timeout in testbench",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit clk, ready;\n  int cycles = 0;\n\n  always #5 clk = ~clk;              // rising edges at 5, 15, 25 ... ns\n  initial #42 ready = 1;             // stands in for the DUT raising ready\n\n  initial begin\n    // Check once per clock; give up after 100 cycles\n    while (!ready && cycles < 100) begin\n      @(posedge clk);                // advances time, so ready can change\n      cycles++;\n    end\n\n    if (ready) $display (\"[%0t] ready after %0d cycles\", $time, cycles);  // [45] ready after 5 cycles\n    else       $display (\"[%0t] TIMEOUT waiting for ready\", $time);\n    $finish;\n  end\nendmodule",
+          "explanation": "`@(posedge clk)` time এগিয়ে দেয় বলে অন্য process `ready = 1` করার সুযোগ পায়, আর `cycles < 100` DUT hang করলেও loop থামানো নিশ্চিত করে।"
+        },
+        {
+          "title": "Retry loop with do while (aligned address generation)",
+          "language": "systemverilog",
+          "code": "module tb;\n  int unsigned addr;\n  int          tries;\n\n  initial begin\n    do begin\n      addr = $urandom_range(0, 63);   // pick a candidate\n      tries++;\n    end while (addr % 4 != 0);        // try again until 4-byte aligned\n\n    $display (\"addr = %0d after %0d tries\", addr, tries);\n  end\nendmodule",
+          "explanation": "চেক করার আগে `addr` generate করা জরুরি, তাই `do while` উপযুক্ত (class-based TB-এ constraint `addr % 4 == 0` আরও কার্যকর)।"
+        }
+      ]
+    },
+    {
+      "heading": "while and do while in Digital Design",
+      "summary": "Synthesis কেবল elaboration time-এ জানা iteration count unroll করতে পারে।",
+      "bullets": [
+        "Signal-dependent `while` loop synthesize হবে না।",
+        "Constant start/step/limit-সহ `while` কিছু tool নিলেও, সব tool-এ পরিষ্কার ও portable হওয়ায় RTL-এ `for` ব্যবহার করুন।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "while vs do while",
+    "headers": ["Feature", "`while`", "`do while`"],
+    "rows": [
+      ["Condition checked", "Before each pass (entry-controlled)", "After each pass (exit-controlled)"],
+      ["Minimum iterations", "0 (may never run)", "1 (always runs at least once)"],
+      ["Trailing semicolon", "Not after `while (cond)` (causes empty body bug)", "Required after `while (cond);`"],
+      ["Typical DV use", "Wait/poll `ready` flag with timeout", "Read status / generate candidate before checking"]
+    ]
+  },
+  "commonMistakes": [
+    "**`while (condition);`-এ ভুল semicolon**: `while (cnt < 5); begin cnt++; end` লিখলে `;` empty loop body হয়ে infinite loop তৈরি করে এবং `begin ... end` কখনো চলে না।",
+    "**`do while`-এর শেষে semicolon ভুলে যাওয়া**: `end while (cnt < 5);`-এ `;` না দিলে পরের লাইনে syntax error দেখায়।",
+    "**Timing control ছাড়া signal poll করা**: `while (!ready) cycles++;` লিখলে অন্য process রান করার সুযোগ পায় না এবং একই timestamp-এ hang হয়।"
+  ],
+  "interviewNotes": [
+    "`Example #2`-এ `while (cnt != 0)`-এর বদলে `do while (cnt != 0)` হলে কী হতো? — Body একবার `0` প্রিন্ট করে `cnt = 1` করত; এরপর `cnt != 0` true থেকে গিয়ে প্রায় 4 billion pass ঘুরে wraparound না হওয়া পর্যন্ত চলত।",
+    "Condition `X` বা `Z` হলে `while` কী করে? — `X` ও `Z`-কে **false** হিসেবে গণ্য করে loop বন্ধ করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a bus handshake and register-polling helper (`tb_bus_poll`) that waits for a DUT ready response with hang protection and retries randomized request generation until alignment criteria are met.",
+    "tasks": [
+      "Wait for a DUT-driven ready signal safely on clock edges while protecting against a permanently stalled DUT with a bounded retry/cycle timeout.",
+      "Implement a status-check or candidate-generation retry flow where the first action must run before evaluating the stop condition, and justify why `do while` avoids duplicate setup code.",
+      "Check how `X`/`Z` conditions behave in both loops and demonstrate how a stray semicolon after `while (...)` or a missing semicolon after `do ... while (...)` breaks compilation or simulation.",
+      "Analyze the wraparound trap when converting a zero-trip `while` loop into a `do while` loop with the same condition."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog while and do-while loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-while-do-while-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

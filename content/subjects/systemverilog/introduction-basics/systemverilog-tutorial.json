@@ -1,0 +1,141 @@
+{
+  "id": "systemverilog-tutorial",
+  "subjectId": "systemverilog",
+  "categoryId": "introduction-basics",
+  "title": "SystemVerilog Tutorial",
+  "summary": "**SystemVerilog** হলো **Verilog**-এর একটি superset, যা আধুনিক কোটি-বিলিয়ন transistor-যুক্ত chip-এর **RTL design** (HDL) এবং **verification** (HVL)—উভয় প্রয়োজন এক ভাষাতেই পূরণ করে। প্রতিটি legal Verilog ফাইলই legal SystemVerilog, তবে `class`-এর মতো verification construct-গুলো synthesizable নয় এবং শুধু testbench-এর জন্য ব্যবহৃত হয়।",
+  "difficulty": "basic",
+  "tags": ["systemverilog", "verilog", "rtl", "verification", "hdl", "hvl", "enum", "always_ff", "respin", "uvm"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "SystemVerilog হলো Verilog-এর superset: প্রতিটি বৈধ Verilog ফাইলই বৈধ SystemVerilog, তবে সব SystemVerilog construct synthesizable নয়।",
+    "**Design construct** পড়ার সময় জিজ্ঞাসা করুন এটি **কী hardware তৈরি করে**—যেমন packed `struct` মানেই named slice-সহ bit vector, `enum` FSM মানেই state register, আর `interface` মানেই wire-এর bundle।",
+    "**Verification construct** পড়ার সময় জিজ্ঞাসা করুন এটি **testbench-কে কী করতে দেয়**—যেমন `class` (reuse), constrained randomization (stimulus), coverage (completeness), এবং assertions (per-cycle rule check)।",
+    "সহজ rule of thumb: যে construct clock ছাড়াই state রাখতে পারে, dynamically memory allocate করে, অথবা random value তৈরি করে—তা প্রায় নিশ্চিতভাবেই verification-only।",
+    "**Testbench** কখনো final chip-এর অংশ হয় না; এটি কেবল simulation-এ design drive ও check করতে ব্যবহৃত হয় এবং কোনো অংশই synthesize হয় না।"
+  ],
+  "usage": "Design-এর ক্ষেত্রে processors, GPUs, memory controllers ও SoC sub-block-এর synthesizable RTL লিখতে SystemVerilog ব্যবহৃত হয়। Verification-এর ক্ষেত্রে এটি **UVM (Universal Verification Methodology)**-এর মূল ভাষা, যা দিয়ে reusable test environment তৈরি করা হয়।",
+  "sections": [
+    {
+      "heading": "Getting the Most Out of This Tutorial",
+      "summary": "Syntax সহজেই দেখে নেওয়া বা editor/AI দিয়ে লেখা যায়, কিন্তু code আসলেই আপনার উদ্দেশ্য অনুযায়ী কাজ করছে কিনা তা বিচার করতে প্রতিটি construct-এর ক্ষেত্রে সঠিক প্রশ্ন করা জরুরি।",
+      "bullets": [
+        "**Design construct-এর জন্য প্রশ্ন**: এটি কী hardware তৈরি করে? একটি **packed struct** একই width-এর সাধারণ vector-এর মতোই wire বা flip-flop বানায়, **enum** state register তৈরি করে (নামগুলো code ও waveform পড়ার জন্য), আর **interface** module-গুলোর মধ্যকার wire bundle করে।",
+        "**Verification construct-এর জন্য প্রশ্ন**: এটি testbench-কে কী সুবিধা দেয়? **Classes** component একবার বানিয়ে বারবার reuse করতে দেয়, **randomization with constraints** হাতে না লিখেই হাজারো বৈধ stimulus তৈরি করে, **functional coverage** কোন pattern-গুলো আসলেই ঘটেছে তা মাপে, আর **assertions** test-এ আলাদা checker না লিখেই প্রতি clock cycle-এ নিয়ম যাচাই করে।"
+      ]
+    },
+    {
+      "heading": "What Is SystemVerilog & Why Wasn't Verilog Enough?",
+      "summary": "Verilog ও VHDL-এর মতো HDL শুধু hardware describe করে, কিন্তু ১৯৯০-এর দশকের তুলনায় আধুনিক million-gate design-এর জটিলতা সামলাতে plain Verilog দুই দিকেই সীমাবদ্ধ হয়ে পড়ে।",
+      "bullets": [
+        "**RTL design-এ সীমাবদ্ধতা**: Verilog-এর `always` block ভুলভাবে লিখলে ভুল করে **latch** infer হতে পারে, আর enumerated state বা bundled signal প্রকাশ করার built-in উপায় ছিল না। SystemVerilog এখানে `always_comb`, `always_ff`, `enum`, `struct`, `interface` ইত্যাদি নিরাপদ ও synthesizable construct যোগ করে।",
+        "**Verification-এ সীমাবদ্ধতা**: Verilog-এ **classes**, **constrained randomization**, এবং built-in **functional coverage** না থাকায় বড় design-এর জন্য scalable stimulus generator ও checker বানানো কঠিন ছিল। SystemVerilog এতে OOP, randomization, coverage এবং assertions যোগ করে এটিকে পূর্ণাঙ্গ HVL-এ রূপান্তর করে।"
+      ]
+    },
+    {
+      "heading": "Why Do Chips Need Verification & Unified Language",
+      "summary": "Chip fabrication অত্যন্ত ধীর ও ব্যয়বহুল; তাই simulation-এ bug ধরা fabrication-এর পর bug ধরার চেয়ে অনেক সস্তা। আগে HDL ও HVL আলাদা ভাষা হওয়ায় যে ঘর্ষণ তৈরি হতো, SystemVerilog তা দূর করেছে।",
+      "bullets": [
+        "**Respin ঝুঁকি**: fabrication-এর পর বড় bug ধরা পড়লে chip পুনরায় বানাতে হয়, যাকে **respin** বলে—এতে কয়েক মাস সময় এবং বিপুল অর্থ নষ্ট হয়। Block আলাদাভাবে pass করার পর পুরো chip একসাথে যাচাই করে **SoC verification**।",
+        "**Common misconception**: একটি testbench কখনোই final chip-এ synthesize হয় না—এটি কেবল simulation-এ design drive ও verify করতে থাকে।",
+        "**From separate languages to one**: আগে RTL লেখা হতো Verilog/VHDL-এ আর testbench লেখা হতো Vera বা e-এর মতো আলাদা ভাষায়, ফলে আলাদা syntax, tool ও type system সামলাতে হতো। SystemVerilog সরাসরি Verilog-কে extend করায় design ও testbench একই ভাষা ও type system share করে।"
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Simulation-এ bug ধরা fabrication-এর পরের চেয়ে সস্তা কেন? — Simulation-এ bug ঠিক করতে কেবল engineering time লাগে; কিন্তু fabrication-এর পর bug ধরা পড়লে ব্যয়বহুল ও সময়সাপেক্ষ **respin** লাগতে পারে।"
+      }
+    },
+    {
+      "heading": "Design and Verification Working Together",
+      "summary": "একটি hardware design-এ একাধিক Verilog/SystemVerilog ফাইল এবং একটি top module থাকে, যা সব sub-module instantiate করে। Testbench সাধারণত SystemVerilog-এ লিখে এই design-টিকে চারপাশ থেকে ঘিরে যাচাই করা হয়।",
+      "bullets": [
+        "Design-কে testbench-এর ভেতরে instantiate করে এর input/output port গুলো testbench signal-এর সাথে যুক্ত করা হয়।",
+        "Design-এর input-এ নির্দিষ্ট মান drive করা হয় এবং প্রাপ্ত output-কে expected মানের সাথে তুলনা করে correctness যাচাই করা হয়।"
+      ]
+    },
+    {
+      "heading": "Example: Traffic Light Controller (Verilog vs. SystemVerilog)",
+      "summary": "একটি সাধারণ FSM (`RED → GREEN → YELLOW → RED`) দিয়ে দেখা যায় `typedef enum` ও `always_ff` কীভাবে maintenance সমস্যা কমায়, waveform পড়তে সুবিধা দেয় এবং type safety নিশ্চিত করে।",
+      "bullets": [
+        "**No hand-picked encoding**: `typedef enum` প্রতিটি member-কে স্বয়ংক্রিয়ভাবে unique value দেয়, তাই বড় FSM-এ দুই state-এর value collide করার সুযোগ থাকে না।",
+        "**Readable waveforms & `.name()`**: waveform viewer-এ `2'b00`-এর বদলে সরাসরি `RED`, `GREEN`, `YELLOW` দেখায়। এছাড়া built-in `.name()` method string হিসেবে state নাম ফেরত দেয়, যা `$display`-এ lookup logic ছাড়াই ব্যবহারযোগ্য।",
+        "**Real type safety**: `state_t` type হওয়ায় `{RED, GREEN, YELLOW}`-এর বাইরের কোনো raw মান (যেমন `state = 2'b11;`) assign করতে explicit cast লাগে—compiler অবৈধ assignment আগেই ধরে ফেলে।",
+        "**Sequential intent (`always_ff`)**: block-টি শুধু sequential হওয়ার উদ্দেশ্য স্পষ্ট করে, ফলে tool ভুল (যেমন stray blocking assignment) flag করার সম্ভাবনা বাড়ায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Plain Verilog traffic light controller",
+          "language": "verilog",
+          "code": "// File : traffic_light.v\nmodule traffic_light (\n    input clk, rst,\n    output reg [1:0] state\n);\n    parameter RED = 2'b00, GREEN = 2'b01, YELLOW = 2'b10;\n\n    always @ (posedge clk) begin\n        if (rst)\n            state <= RED;\n        else case (state)\n            RED    : state <= GREEN;\n            GREEN  : state <= YELLOW;\n            YELLOW : state <= RED;\n        endcase\n    end\nendmodule",
+          "explanation": "Plain Verilog-এ `parameter` দিয়ে হাতে binary encoding দিতে হয়। এতে বড় FSM-এ দুটো state-এ ভুল করে একই মান বসতে পারে এবং waveform-এ নামের বদলে শুধু `2'b00`, `2'b01`, `2'b10` দেখা যায়।"
+        },
+        {
+          "title": "SystemVerilog traffic light controller",
+          "language": "systemverilog",
+          "code": "// File : traffic_light_sv.sv\ntypedef enum logic [1:0] {RED, GREEN, YELLOW} state_t;\n\nmodule traffic_light_sv (\n    input  logic  clk, rst,\n    output state_t state\n);\n    always_ff @ (posedge clk) begin\n        if (rst)\n            state <= RED;\n        else case (state)\n            RED    : state <= GREEN;\n            GREEN  : state <= YELLOW;\n            YELLOW : state <= RED;\n        endcase\n    end\nendmodule",
+          "explanation": "Functional behavior একই থাকলেও `typedef enum` স্বয়ংক্রিয় unique encoding, type safety ও readable waveform দেয়, আর `always_ff` sequential intent স্পষ্ট করে। Port list-এ `state_t` ব্যবহার করতে হওয়ায় এটি module-এর আগে declare করা হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Extending the Example: Safety State & Simple Testbench",
+      "summary": "নতুন state যোগ করা এবং একটি সহজ testbench লিখে `.name()` দিয়ে state print করার মাধ্যমে `enum`-এর বাস্তব সুবিধা দেখা যায়।",
+      "codeExamples": [
+        {
+          "title": "Adding ALL_RED safety state without renumbering",
+          "language": "systemverilog",
+          "code": "typedef enum logic [1:0] {RED, GREEN, YELLOW, ALL_RED} state_t;\n\n// Rest of the module is unchanged - only the case statement below differs\nelse case (state)\n    RED     : state <= GREEN;\n    GREEN   : state <= YELLOW;\n    YELLOW  : state <= ALL_RED;\n    ALL_RED : state <= RED;\nendcase",
+          "explanation": "`YELLOW` ও `RED`-এর মাঝে `ALL_RED` যোগ করতে শুধু enum তালিকা ও `case` statement বদলাতে হয়েছে—কোনো parameter encoding হাতে নতুন করে number করতে হয়নি।"
+        },
+        {
+          "title": "Simple testbench using enum .name()",
+          "language": "systemverilog",
+          "code": "module tb_traffic_light ();\n    logic clk, rst;\n    state_t state;\n\n    traffic_light_sv dut (.clk(clk), .rst(rst), .state(state));\n\n    always #10 clk = ~clk;\n\n    initial begin\n        clk = 0; rst = 1;\n        #20 rst = 0;\n        repeat (4) begin\n            @ (posedge clk);\n            $display(\"time=%0t state=%s\", $time, state.name());\n        end\n    end\nendmodule",
+          "explanation": "এটি design-verification-এর মূল কাঠামো অনুসরণ করে—`dut` instantiate, `clk`/`rst` drive, এবং `state` observe। Built-in `state.name()` raw bit-এর বদলে সরাসরি readable state নাম print করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "SystemVerilog for Design vs. Verification",
+    "headers": ["Used for RTL Design (synthesizable)", "Used for Verification only"],
+    "rows": [
+      ["`always_comb`, `always_ff`, `always_latch`", "`class`, `constraint`, `randomize`"],
+      ["`logic` data type", "`mailbox`, `semaphore`, `event`"],
+      ["`enum`, `struct`, `typedef`", "`covergroup`, `coverpoint`"],
+      ["`interface`, `modport`", "Virtual interfaces, virtual methods"]
+    ]
+  },
+  "commonMistakes": [
+    "**বড় design-এ হাতে state encoding দেওয়া**: `traffic_light.v`-এর মতো manual `parameter` numbering করলে নতুন state যোগের সময় একই মান দুইবার ব্যবহার হওয়ার ঝুঁকি থাকে—`typedef enum` এই সমস্যা দূর করে।",
+    "**Module-এর ভেতরে `enum` define করে তার নিজের port list-এ ব্যবহার করা**: port declaration-এ custom type আগে থেকেই visible থাকতে হয়। তাই `state_t` module-এর আগে বা বাস্তব প্রজেক্টে একটি shared `package`-এ রাখতে হয়।",
+    "**SystemVerilog শুধু verification language ধরে নেওয়া**: `always_ff`, `logic`, এবং `enum`-এর মতো construct পুরোপুরি synthesizable এবং আধুনিক RTL design-এও ব্যাপকভাবে ব্যবহৃত হয়।"
+  ],
+  "interviewNotes": [
+    "SystemVerilog কি Verilog-এর superset? — হ্যাঁ, প্রতিটি legal Verilog ফাইলই legal SystemVerilog; তবে `class`, `constraint`, `covergroup`-এর মতো verification construct synthesizable নয়।",
+    "একটি construct RTL নাকি verification-এর জন্য তা দ্রুত কীভাবে বুঝবেন? — যদি এটি clock ছাড়াই state ধরে রাখে, dynamically memory allocate করে, অথবা random value তৈরি করে, তবে তা verification-only।",
+    "Verilog FSM-এর তুলনায় `typedef enum` + `always_ff`-এর প্রধান সুবিধা কী? — Automatic unique encoding, readable waveform, compile-time type safety (explicit cast ছাড়া invalid assignment ধরে), `.name()` দিয়ে সহজ logging, এবং `always_ff`-এ sequential intent check।",
+    "Chip respin কী এবং verification কেন এত গুরুত্বপূর্ণ? — Fabrication-এর পর bug পাওয়া গেলে chip পুনরায় বানাতে হয় (respin), যা অত্যন্ত ব্যয়বহুল ও সময়সাপেক্ষ; simulation-এ আগেই bug ধরলে শুধু engineering time লাগে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your team is upgrading a legacy Verilog intersection controller (`traffic_ctrl`) into a modern SystemVerilog RTL module with a companion simulation testbench. The goal is to eliminate manual state-encoding mistakes, make waveform debugging readable, safely insert an extra safety phase, and keep the design cleanly separated from non-synthesizable verification code.",
+    "tasks": [
+      "Refactor the controller's state tracking and sequential logic using synthesizable SystemVerilog constructs so state encodings are never hand-picked, invalid raw-bit assignments are caught by the compiler, and sequential intent is explicitly enforced.",
+      "Ensure the custom state type is visible to the module's port list and explain how you would share it cleanly across multiple design files in a multi-file project.",
+      "Extend the controller with an intermediate safety state between existing phases without manually renumbering any prior state encodings, and confirm how the RTL remains strictly distinct from verification-only features.",
+      "Build a minimal testbench that instantiates the upgraded controller, drives clock and reset stimulus, and logs human-readable state names on each clock edge without writing a manual lookup table.",
+      "Classify the constructs used across both the controller and testbench into synthesizable RTL versus verification-only, and explain why simulation-time checks prevent costly post-fabrication respins."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Tutorial",
+      "url": "https://chipverify.com/systemverilog/systemverilog-tutorial",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

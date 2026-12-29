@@ -1,0 +1,123 @@
+{
+  "id": "systemverilog-break-continue",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog 'break' and 'continue'",
+  "summary": "SystemVerilog C-style `break` ও `continue` দিয়ে loop-এর ভেতর থেকে flow নিয়ন্ত্রণ করে—`break` তাৎক্ষণিক loop থেকে বের হয় এবং `continue` বর্তমান iteration-এর বাকি অংশ skip করে পরের pass-এ যায়। Plain Verilog-2001-এ এগুলো ছিল না (সেখানে named block-এ `disable` লাগতো)।",
+  "difficulty": "intermediate",
+  "tags": ["break", "continue", "loops", "find-first", "control-flow", "rtl"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "`break` ও `continue` ছয়টি SystemVerilog loop-এ (`for`, `foreach`, `while`, `do while`, `repeat`, `forever`) কাজ করে।",
+    "দুটোই কেবল **innermost** enclosing loop-এর ওপর প্রভাব ফেলে।",
+    "`for` loop-এ `continue` সরাসরি step expression-এ (`i++`) যায় এবং তারপর condition চেক করে; `while`/`do while`-এ step না থাকায় সরাসরি condition চেক-এ যায়।",
+    "Loop-এর বাইরে বা `fork ... join` boundary পার হয়ে `break`/`continue` ব্যবহার করা যায় না; task/function থেকে বেরোতে `return` ব্যবহার করুন।"
+  ],
+  "usage": "RTL-এ constant-bound loop-এ `break` দিয়ে compact leading-one detector, free-slot finder ও first-match lookup বানানো হয়। Testbench-এ idle transaction skip করতে `continue` এবং completion/timeout-এ `forever` polling থামাতে `break` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & break",
+      "summary": "`break;` কোনো অপেক্ষা ছাড়াই innermost loop বন্ধ করে loop-এর পরের statement-এ চলে যায়; `break`-এর পর step expression (`i++`) run করে না।",
+      "codeExamples": [
+        {
+          "title": "break and continue syntax",
+          "language": "systemverilog",
+          "code": "break;       // exit the innermost enclosing loop now\ncontinue;    // skip to the next pass of the innermost enclosing loop",
+          "explanation": "দুটো statement-ই কেবল loop-এর ভেতরে বৈধ।"
+        },
+        {
+          "title": "Exiting a for loop early with break",
+          "language": "systemverilog",
+          "code": "module tb;\n  \tinitial begin\n\n      // This for loop increments i from 0 to 9 and exit\n      for (int i = 0 ; i < 10; i++) begin\n        $display (\"Iteration [%0d]\", i);\n\n        // Let's create a condition such that the\n        // for loop exits when i becomes 7\n        if (i == 7)\n          break;\n      end\n    end\nendmodule",
+          "output": "ncsim> run\nIteration [0]\nIteration [1]\nIteration [2]\nIteration [3]\nIteration [4]\nIteration [5]\nIteration [6]\nIteration [7]\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`$display` আগে থাকায় `Iteration [7]` প্রিন্ট হয়; এরপর `if (i == 7)` true হয়ে `break` loop শেষ করে দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "continue",
+      "summary": "`continue;` কেবল বর্তমান iteration-এর বাকি অংশ skip করে—loop-টি পরের iteration দিয়ে চলতে থাকে।",
+      "codeExamples": [
+        {
+          "title": "Skipping iteration 7 with continue",
+          "language": "systemverilog",
+          "code": "module tb;\n  \tinitial begin\n\n      // This for loop increments i from 0 to 9 and exit\n      for (int i = 0 ; i < 10; i++) begin\n\n        // Let's create a condition such that the\n        // for loop\n        if (i == 7)\n          continue;\n\n        $display (\"Iteration [%0d]\", i);\n      end\n    end\nendmodule",
+          "output": "ncsim> run\nIteration [0]\nIteration [1]\nIteration [2]\nIteration [3]\nIteration [4]\nIteration [5]\nIteration [6]\nIteration [8]\nIteration [9]\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`i == 7` হলে `$display` বাদ পড়ে এবং `for`-এর step `i++` চলে পরের pass (`8`, `9`) execute হয়। এখানে `continue`-এর বদলে `break` দিলে কেবল `0..6` প্রিন্ট হতো।"
+        }
+      ]
+    },
+    {
+      "heading": "break in Nested Loops",
+      "summary": "`break` কেবল সরাসরি যে loop-এর ভেতরে আছে সেটিই বন্ধ করে—outer loop চলতে থাকে।",
+      "codeExamples": [
+        {
+          "title": "break exits only the inner col loop",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    for (int row = 0; row < 3; row++) begin\n      for (int col = 0; col < 3; col++) begin\n        if (col == 1)\n          break;                          // leaves the inner (col) loop only\n        $display (\"row %0d col %0d\", row, col);\n      end\n    end\n  end\nendmodule\n// Prints: row 0 col 0, row 1 col 0, row 2 col 0",
+          "explanation": "প্রতি row-এ `col == 1`-এ কেবল inner loop ভাঙে। দুটি loop একসাথে ছাড়তে flag variable অথবা named block-এর ওপর `disable` ব্যবহার করুন।"
+        }
+      ]
+    },
+    {
+      "heading": "Using break in Digital Design (Find First)",
+      "summary": "Constant-bound loop-এর ভেতরে `break`/`continue` অধিকাংশ synthesis tool accept করে; loop unroll-ই হয় এবং exit condition মিললে বাকি iteration-গুলোর logic gate-off হয়।",
+      "codeExamples": [
+        {
+          "title": "Synthesizable find-first-one priority circuit",
+          "language": "systemverilog",
+          "code": "module find_first_one (\n  input  logic [7:0] req,\n  output logic [2:0] idx,\n  output logic       found\n);\n  always_comb begin\n    idx   = '0;                 // defaults when no bit is set\n    found = 1'b0;\n    for (int i = 0; i < 8; i++) begin\n      if (req[i]) begin\n        idx   = i;              // lowest set bit wins\n        found = 1'b1;\n        break;                  // stop scanning after the first match\n      end\n    end\n  end\nendmodule",
+          "explanation": "`req = 8'b0010_0110` হলে `idx = 1` (lowest set bit)। `break` না থাকলে পরের match-গুলো overwrite করে highest set bit (`5`) দিয়ে দিত।"
+        }
+      ]
+    },
+    {
+      "heading": "Combining break and continue",
+      "summary": "একই loop-এ marker চেক ও filter চেক একসাথে থাকলে তাদের ক্রম গুরুত্বপূর্ণ।",
+      "codeExamples": [
+        {
+          "title": "Sum even values and stop at -1 marker",
+          "language": "systemverilog",
+          "code": "module tb;\n  int data[6] = '{4, 7, 10, 3, -1, 8};\n  int sum;\n\n  initial begin\n    foreach (data[i]) begin\n      if (data[i] == -1) break;       // end-of-data marker: stop scanning\n      if (data[i] % 2 != 0) continue; // skip odd values\n      sum += data[i];\n    end\n    $display (\"sum = %0d\", sum);      // sum = 14 (4 + 10); 8 is never reached\n  end\nendmodule",
+          "explanation": "`-1` marker চেক আগে থাকায় তা odd-data হিসেবে skip না হয়ে আগেই loop থামিয়ে দেয়, ফলে `sum = 14` (`4 + 10`); `8`-এ আর পৌঁছায় না।"
+        }
+      ]
+    },
+    {
+      "heading": "Where break and continue Are Not Allowed",
+      "summary": "Compiler কিছু scope boundary-তে `break`/`continue` অনুমোদন করে না।",
+      "bullets": [
+        "**Loop-এর বাইরে**: শুধু `if` বা `begin ... end` block ছাড়তে `break` দিলে compile error; task/function থেকে বেরোতে `return` ব্যবহার করুন।",
+        "**`fork` boundary-এর ওপারে**: `fork ... join`-এর ভেতরে লেখা `break` বাইরের enclosing loop ভাঙতে পারে না, কারণ প্রতিটি forked branch আলাদা process।"
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`while` loop-এ increment-এর আগে `continue`**: `while (i < 10)`-এর ভেতর `i++`-এর আগে `continue` দিলে `i` আর বাড়ে না এবং infinite loop হয়—`continue`-এর আগে increment করুন বা `for` ব্যবহার করুন।",
+    "**`break` সব nested loop বন্ধ করবে ভাবা**: এটি কেবল innermost loop ছাড়ে; একাধিক লেভেল ছাড়তে flag বা named-block `disable` দরকার।",
+    "**`return`-এর জায়গায় `break` দেওয়া**: Loop-এর বাইরে `if (error) break;` compile error; task/function-এ `return;` ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "`while` loop-এ `continue` দিলে কী ঝুঁকি থাকে? — `while`-এ আলাদা step না থাকায় `continue` সরাসরি condition চেক-এ যায়; increment নিচে থাকলে variable আপডেট না হয়ে infinite loop হয়।",
+    "Verilog-2001-এ `break`/`continue`-এর বিকল্প কী ছিল? — Named block-এর ওপর `disable` statement।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are implementing both an RTL free-slot allocator (`slot_finder`) and a verification stream filter (`tb_stream_filter`) that rely on early loop exits and iteration skipping without triggering infinite loops or scope errors.",
+    "tasks": [
+      "Build a synthesizable constant-bound first-match finder using `break` and contrast its result with the same loop without `break`.",
+      "Filter a data array using `foreach` by combining an end-of-stream marker exit (`break`) and an ignore filter (`continue`), proving why the check ordering matters.",
+      "Exit both levels of a nested loop safely, and demonstrate the `while`-loop `continue` infinite-loop trap alongside its safe fix.",
+      "Identify illegal placements of `break`/`continue` (outside loops and across `fork` boundaries) and show the proper alternatives (`return`, `disable`)."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog 'break' and 'continue'",
+      "url": "https://chipverify.com/systemverilog/systemverilog-break-continue",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

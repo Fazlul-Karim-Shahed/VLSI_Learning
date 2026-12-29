@@ -1,0 +1,136 @@
+{
+  "id": "systemverilog-dynamic-array",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Dynamic Array",
+  "summary": "**Dynamic array** হলো এমন একটি unpacked array যার size runtime-এ নির্ধারণ ও পরিবর্তন করা যায়। খালি square bracket `[]` দিয়ে declare করা হয় এবং `new[]` constructor দিয়ে allocate না করা পর্যন্ত এর default size থাকে `0`।",
+  "difficulty": "intermediate",
+  "tags": ["dynamic array", "new[]", "size", "delete", "resize", "copy", "unpacked"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "Declaration-এ খালি `[]` থাকে; `new[]` কল করার আগে `size()` সবসময় `0` রিটার্ন করে।",
+    "Array literal বা অন্য array সরাসরি assign করলেও (IEEE 1800-2012 §7.6) dynamic array স্বয়ংক্রিয়ভাবে resize হয়ে যায়।",
+    "পুরোনো element রেখে size বাড়াতে **`array = new [new_size] (array);`** লিখতে হয়; `(array)` বাদ দিলে সব element default মান-এ reset হয়ে যায়।",
+    "Dynamic array-এর **`delete()`** কোনো index argument নেয় না—এটি পুরো array মুছে size `0` করে দেয়।",
+    "একটি dynamic array অন্যটিতে assign করলে (`id = array;`) element-wise **copy** হয়; class handle-এর মতো shared reference তৈরি হয় না।"
+  ],
+  "usage": "যখন একই ধরনের element রাখতে হবে কিন্তু মোট সংখ্যা runtime-এ (যেমন কোনো test scenario-র packet count) জানা যাবে, তখন dynamic array ব্যবহার করুন। এক এক করে push/pop দরকার হলে queue বেশি সহজ।",
+  "sections": [
+    {
+      "heading": "Syntax & Basic Example",
+      "summary": "খালি `[]` দেখে dynamic array চেনা যায়। `new[N]` দিয়ে N সংখ্যক default-initialized element allocate করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Dynamic array syntax",
+          "language": "systemverilog",
+          "code": "[data_type] [identifier_name]  [];\n\nbit [7:0] \tstack []; \t\t// A dynamic array of 8-bit vector\nstring \t\tnames []; \t\t// A dynamic array that can contain strings",
+          "explanation": "`[]`-এর ভেতর কোনো size বা range থাকে না কারণ size runtime-এ `new[]` চালিয়ে ঠিক করা হয়।"
+        },
+        {
+          "title": "Allocating and initializing a dynamic array",
+          "language": "systemverilog",
+          "code": "module tb;\n\t// Create a dynamic array that can hold elements of type int\n\tint \tarray [];\n\n\tinitial begin\n\t\t// Create a size for the dynamic array -> size here is 5\n\t\t// so that it can hold 5 values\n\t\tarray = new [5];\n  \n\t\t// Initialize the array with five values\n\t\tarray = '{31, 67, 10, 4, 99};\n  \n\t\t// Loop through the array and print their values\n\t\tforeach (array[i])\n\t\t\t$display (\"array[%0d] = %0d\", i, array[i]);\n\tend\nendmodule",
+          "output": "ncsim> run\narray[0] = 31\narray[1] = 67\narray[2] = 10\narray[3] = 4\narray[4] = 99\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`array = new [5];` ৫টি default-initialized (`0`) slot তৈরি করে এবং পরের লাইন তাতে ৫টি মান বসায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`int array [];` declare করার ঠিক পর (`new[]`-এর আগে) `array.size()` কত? — **`0`**, কারণ তখনো কোনো storage allocate হয়নি।"
+      }
+    },
+    {
+      "heading": "Built-in Methods: size() and delete()",
+      "summary": "Dynamic array-এর দুটি built-in method হলো `size()` (বর্তমান দৈর্ঘ্য) এবং `delete()` (পুরো array খালি করা)।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`function int size ();`", "Returns the current size of the array, `0` if the array has not been created"],
+          ["`function void delete ();`", "Empties the array, resulting in a zero-sized array"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Using size() and delete() on a string dynamic array",
+          "language": "systemverilog",
+          "code": "module tb;\n\t// Create a dynamic array that can hold elements of type string\n\tstring \tfruits [];\n\n\tinitial begin\n\t\t// Create a size for the dynamic array -> size here is 3\n\t\t// so that it can hold 3 values\n      \tfruits = new [3];\n  \n\t\t// Initialize the array with three values\n      \tfruits = '{\"apple\", \"orange\", \"mango\"};\n  \n      \t// Print size of the dynamic array\n\t\t$display (\"fruits.size() = %0d\", fruits.size());\n  \n\t\t// Empty the dynamic array by deleting all items\n\t\tfruits.delete();\n\t\t$display (\"fruits.size() = %0d\", fruits.size());\n\tend\nendmodule",
+          "output": "ncsim> run\nfruits.size() = 3\nfruits.size() = 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Queue-এর `delete(index)`-এর মতো নয়—dynamic array-এর `delete()` কোনো argument নেয় না এবং সব element একসাথে মুছে ফেলে।"
+        }
+      ]
+    },
+    {
+      "heading": "Resizing & Preserving Existing Contents",
+      "summary": "নতুন storage allocate করার সময় পুরোনো মান ধরে রাখতে `new[]`-এর পর `(array)` copy argument দিতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Growing a dynamic array without losing data",
+          "language": "systemverilog",
+          "code": "int array [];\narray = new [10];\n\n// This creates one more slot in the array, while keeping old contents\narray = new [array.size() + 1] (array);",
+          "explanation": "`(array)` pass না করলে নতুন block-এর সব element default value-তে reset হয়ে যেত এবং আগের মান হারিয়ে যেত।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`array = new [array.size() + 1];` (trailing `(array)` ছাড়া) করলে কী হবে? — Size ১ বাড়বে ঠিকই, কিন্তু **পুরোনো সব element হারিয়ে গিয়ে** প্রতিটি slot default মান পাবে।"
+      }
+    },
+    {
+      "heading": "Copying Dynamic Arrays (Independent Storage)",
+      "summary": "একটি dynamic array অন্যটিতে assign করলে প্রতিটি element নতুন আলাদা memory-তে copy হয়—একটি resize করলে অন্যটিতে কোনো প্রভাব পড়ে না।",
+      "codeExamples": [
+        {
+          "title": "Copying and independently growing a dynamic array",
+          "language": "systemverilog",
+          "code": "module tb;\n\t// Create two dynamic arrays of type int\n\tint array [];\n\tint id [];\n  \n\tinitial begin\n\t\t// Allocate 5 memory locations to \"array\" and initialize with values\n\t\tarray = new [5];\n\t\tarray = '{1, 2, 3, 4, 5};\n  \n\t\t// Copy \"array\" to \"id\"\n\t\tid = array;\n  \n\t\t// Display contents of \"id\"\n\t\t$display (\"id = %p\", id);\n  \n\t\t// Grow size by 1 and copy existing elements to the new dyn.Array \"id\"\n\t\tid = new [id.size() + 1] (id);\n  \n\t\t// Assign value 6 to the newly added location [index 5]\n\t\tid [id.size() - 1] = 6;\n  \n\t\t// Display contents of new \"id\"\n\t\t$display (\"New id = %p\", id);\n  \n\t\t// Display size of both arrays\n\t\t$display (\"array.size() = %0d, id.size() = %0d\", array.size(), id.size());\n\tend\nendmodule",
+          "output": "run -all;\nncsim> run\nid = '{1, 2, 3, 4, 5}\nNew id = '{1, 2, 3, 4, 5, 6}\narray.size() = 5, id.size() = 6\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`id = array;` shared alias তৈরি না করে element copy করে। তাই শেষে `id.size()` 6 হলেও `array.size()` 5-ই থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Growing a Score Array",
+      "summary": "বিদ্যমান মান ধরে রেখে একটি score array ১ slot বড় করে নতুন মান যোগ করার প্যাটার্ন।",
+      "codeExamples": [
+        {
+          "title": "Appending to a dynamic array",
+          "language": "systemverilog",
+          "code": "module tb;\n  int scores [];\n\n  initial begin\n    scores = new [3];\n    scores = '{10, 20, 30};\n\n    scores = new [scores.size() + 1] (scores);\n    scores [scores.size() - 1] = 40;\n\n    $display (\"scores = %p, size = %0d\", scores, scores.size());\n  end\nendmodule",
+          "explanation": "`new [scores.size() + 1] (scores)` দিয়ে আগের মান রেখে নতুন slot তৈরি করা হয়েছে, তারপর `scores.size() - 1` (নতুন শেষ index)-এ মান বসানো হয়েছে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**সব assignment-এর আগে `new[]` বাধ্যতামূলক ভাবা**: `array = '{1, 2, 3};` সরাসরি করলেও IEEE 1800-2012 §7.6 অনুযায়ী auto-resize হয়। `new[]` কেবল নির্দিষ্ট size pre-allocate করতে বা resize করে পুরোনো মান রাখতে লাগে।",
+    "**Resize-এ `(array)` copy argument ভুলে যাওয়া**: বাদ দিলে size বাড়লেও সব পুরোনো element default value-তে reset হয়ে যায়।",
+    "**Array-to-array assignment-কে reference sharing মনে করা**: `id = array;` আলাদা copy তৈরি করে (class handle-এর মতো alias নয়)।",
+    "**`delete(idx)` দিয়ে একটি element মোছার চেষ্টা**: Dynamic array-এর `delete()` কোনো index নেয় না—পুরো array মুছে ফেলে; single-element removal-এর জন্য queue ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "`a = new[10](a);` এবং `a = new[10];` এর পার্থক্য কী? — প্রথমটি পুরোনো মান copy করে রাখে; দ্বিতীয়টি পুরোনো মান ফেলে দিয়ে সব element default মান-এ reset করে।",
+    "`id = array;` করার পর `id` modify বা resize করলে `array`-এ কি পরিবর্তন হবে? — না, কারণ dynamic array assignment element-wise copy করে, shared reference নয়।",
+    "Dynamic array-এর `delete()` এবং queue-এর `delete()`-এর পার্থক্য কী? — Dynamic array-এর `delete()` কেবল পুরো array মুছতে পারে (no argument), queue-এর `delete([idx])` নির্দিষ্ট একটি element-ও মুছতে পারে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are writing a configurable burst-result collector (`BurstCollector`) in a testbench where the number of beats per burst is only known at runtime, and you must preserve a golden snapshot of collected results before expanding the working buffer for extra diagnostic entries.",
+    "tasks": [
+      "Confirm the collector's initial size before allocation, then allocate and populate the dynamic buffer for a runtime-determined beat count (also contrasting explicit pre-allocation with direct literal assignment).",
+      "Create a separate snapshot copy from the active buffer, grow only the active buffer while preserving existing beats, append a new trailing beat, and prove the snapshot remains completely unchanged in both content and size.",
+      "Demonstrate the destructive data-loss bug that occurs if resizing omits the existing-array copy argument.",
+      "Reset the buffer using the dynamic-array clear method and explain why attempting to remove a single beat by index requires switching to a different unpacked array type."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Dynamic Array",
+      "url": "https://chipverify.com/systemverilog/systemverilog-dynamic-array",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "id": "systemverilog-packed-arrays",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Packed Arrays",
+  "summary": "Variable name-এর **আগে** declare করা যেকোনো `[msb:lsb]` dimension হলো **packed array**। এটি কোনো gap বা padding ছাড়া একটি একক **contiguous set of bits** হিসেবে memory-তে থাকে এবং শুধুমাত্র single-bit types (`bit`, `logic`, `reg`), enum, অথবা অন্য packed array/struct দিয়ে তৈরি করা যায়।",
+  "difficulty": "basic",
+  "tags": ["packed array", "vector", "multidimensional", "contiguous bits", "synthesis", "rtl"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Packed dimension সবসময় variable name-এর **আগে** `[msb:lsb]` আকারে লেখা হয় এবং contiguous bit vector তৈরি করে।",
+    "Base type অবশ্যই single-bit (`bit`, `logic`, `reg`), enum, অথবা অন্য packed array/struct হতে হবে; `int`, `string`, বা class handle pack করা যায় না।",
+    "1D packed array (vector)-এ `m_data[i]` একটি bit দেয়; multidimensional packed array-তে `m_data[i]` পুরো inner segment-টি দেয়।",
+    "Packed dimension-এর ক্ষেত্রে **নামের সবচেয়ে কাছের dimension সবচেয়ে দ্রুত (fastest)** পরিবর্তিত হয়, আর সবচেয়ে বাইরের (leftmost) dimension সবচেয়ে ধীরে।",
+    "সব packed dimension-এর size compile time-এ fixed থাকে; runtime-এ resize করা যায় না।"
+  ],
+  "usage": "RTL-এ bus width, register field, ALU operand, byte-lane সহ memory/word access, এবং address/data signal মডেল করতে packed array ব্যবহৃত হয় কারণ এটি সরাসরি hardware wire-এ map হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Packed vs Unpacked Placement",
+      "summary": "Dimension নামের আগে থাকলে তা packed (contiguous bits); পরে থাকলে তা unpacked (আলাদা element)।",
+      "bullets": [
+        "**`data_type`**: অবশ্যই single-bit type (`bit`, `logic`, `reg`), enum, অথবা অন্য packed array/struct।",
+        "**`array_name`**: array-এর identifier।",
+        "**`[msb:lsb]`**: নামের আগে প্রতিটি bracket জোড়া একটি নতুন packed dimension যোগ করে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Packed vs unpacked placement",
+          "language": "systemverilog",
+          "code": "bit [3:0] \tdata; \t\t\t// Packed array or vector\nlogic \t\tqueue [9:0]; \t// Unpacked array",
+          "explanation": "`data` একটি 4-bit contiguous vector (packed), কিন্তু `queue` হলো 10টি আলাদা 1-bit element (unpacked)।"
+        },
+        {
+          "title": "General packed array declaration syntax",
+          "language": "systemverilog",
+          "code": "data_type [msb:lsb] array_name;                       // single-dimensional packed (vector)\ndata_type [msb1:lsb1] [msb2:lsb2] array_name;          // multidimensional packed array",
+          "explanation": "একাধিক `[msb:lsb]` নামের আগে দিলে তা contiguous bit vector-কে ছোট addressable segment-এ ভাগ করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Single Dimensional Packed Arrays (Vector)",
+      "summary": "1D packed array-কে **vector** বলে। এখানে প্রতিটি index একটি মাত্র bit নির্বাচন করে।",
+      "codeExamples": [
+        {
+          "title": "Iterating through a 1D packed vector",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit [7:0] \tm_data; \t// A vector or 1D packed array\n\n\tinitial begin\n\t\t// 1. Assign a value to the vector\n\t\tm_data = 8'hA2;\n\n\t\t// 2. Iterate through each bit of the vector and print value\n\t\tfor (int i = 0; i < $size(m_data); i++) begin\n\t\t\t$display (\"m_data[%0d] = %b\", i, m_data[i]);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nm_data[0] = 0\nm_data[1] = 1\nm_data[2] = 0\nm_data[3] = 0\nm_data[4] = 0\nm_data[5] = 1\nm_data[6] = 0\nm_data[7] = 1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`$size(m_data)` 8 রিটার্ন করে (vector-এর bit সংখ্যা)। প্রতিটি `m_data[i]` একটি single bit দেয়, কোনো byte বা word নয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`bit [7:0] m_data;`-এ `m_data[3]` কী রিটার্ন করে—একটি bit নাকি একটি byte? — **একটি single bit** (bit position 3)।"
+      }
+    },
+    {
+      "heading": "Multidimensional Packed Arrays & Dimension Order",
+      "summary": "Multidimensional packed array এখনো একটি একক contiguous bit vector, তবে declaration এটিকে ছোট addressable chunk-এ ভাগ করে।",
+      "codeExamples": [
+        {
+          "title": "2D packed array (4 bytes = 32 bits)",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [3:0][7:0] \tm_data; \t// A MDA, 4 bytes\n\n\tinitial begin\n\t\t// 1. Assign a value to the MDA\n\t\tm_data = 32'hface_cafe;\n  \n      $display (\"m_data = 0x%0h\", m_data);\n\n\t\t// 2. Iterate through each segment of the MDA and print value\n      for (int i = 0; i < $size(m_data); i++) begin\n        $display (\"m_data[%0d] = %b (0x%0h)\", i, m_data[i], m_data[i]);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nm_data = 0xfacecafe\nm_data[0] = 11111110 (0xfe)\nm_data[1] = 11001010 (0xca)\nm_data[2] = 11001110 (0xce)\nm_data[3] = 11111010 (0xfa)\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`[3:0]` outer ও `[7:0]` inner packed dimension। তাই `m_data[i]` একটি bit না দিয়ে পুরো 1-byte (`[7:0]`) segment দেয় এবং `$size(m_data)` এখানে 4 (outer segment সংখ্যা)।"
+        },
+        {
+          "title": "3D packed array (12 bytes = 96 bits)",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [2:0][3:0][7:0] \tm_data; \t// An MDA, 12 bytes\n\n\tinitial begin\n\t\t// 1. Assign a value to the MDA\n      m_data[0] = 32'hface_cafe;\n      m_data[1] = 32'h1234_5678;\n      m_data[2] = 32'hc0de_fade;\n  \n      // m_data gets a packed value\n      $display (\"m_data = 0x%0h\", m_data);\n\n\t\t// 2. Iterate through each segment of the MDA and print value\n      foreach (m_data[i]) begin\n        $display (\"m_data[%0d] = 0x%0h\", i, m_data[i]);\n        foreach (m_data[i][j]) begin\n          $display (\"m_data[%0d][%0d] = 0x%0h\", i, j, m_data[i][j]);\n        end\n      end\n\tend\nendmodule",
+          "output": "ncsim> run\nm_data = 0xc0defade12345678facecafe\nm_data[2] = 0xc0defade\nm_data[2][3] = 0xc0\nm_data[2][2] = 0xde\nm_data[2][1] = 0xfa\nm_data[2][0] = 0xde\nm_data[1] = 0x12345678\nm_data[1][3] = 0x12\nm_data[1][2] = 0x34\nm_data[1][1] = 0x56\nm_data[1][0] = 0x78\nm_data[0] = 0xfacecafe\nm_data[0][3] = 0xfa\nm_data[0][2] = 0xce\nm_data[0][1] = 0xca\nm_data[0][0] = 0xfe\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "মোট `3 × 4 × 8 = 96` bit। `m_data[2]` হলো most-significant 32-bit chunk এবং `m_data[0]` least-significant। `[7:0]` (নামের সবচেয়ে কাছের) সবচেয়ে দ্রুত, তারপর `[3:0]`, এবং `[2:0]` সবচেয়ে ধীরে পরিবর্তিত হয়। Unpacked dimension-এ এর উল্টো—নাম থেকে সবচেয়ে দূরেরটি সবচেয়ে দ্রুত বদলায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`bit [2:0][3:0][7:0] m_data;`-এ `[3:0]` নাকি `[2:0]` দ্রুত পরিবর্তিত হয়? — **`[3:0]`**, কারণ এটি নামের বেশি কাছে। সবচেয়ে বাইরের `[2:0]` সবচেয়ে ধীরে বদলায়।"
+      }
+    },
+    {
+      "heading": "What It Synthesizes Into",
+      "summary": "Multidimensional packed array এখনো একটি single contiguous vector হওয়ায় extra dimension কেবল indexing সহজ করে—hardware structure বাড়ায় না।",
+      "codeExamples": [
+        {
+          "title": "Byte-enabled 32-bit register using 2D packed array",
+          "language": "systemverilog",
+          "code": "module byte_reg (\n  input  logic            clk, we,\n  input  logic [3:0]      be,\n  input  logic [3:0][7:0] wdata,\n  output logic [3:0][7:0] q\n);\n  always_ff @(posedge clk)\n    if (we)\n      for (int i = 0; i < 4; i++)\n        if (be[i]) q[i] <= wdata[i];\nendmodule",
+          "explanation": "Yosys + SkyWater 130 nm default flow-তে এটি 32টি enable-যুক্ত flip-flop এবং প্রতি byte-এ 1টি করে 4টি AND gate (মোট 36 cells) তৈরি করে। Flat `logic [31:0]` ও `q[i*8 +: 8]` লিখলেও ঠিক একই 36টি cell তৈরি হয়; `q[i]` শুধু wire select (`i*8+7` down to `i*8`)।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: 2-Channel Data Bus",
+      "summary": "একটি single packed variable-এ 2টি 8-bit channel রেখে channel-level ও bit-level উভয় access দেখানো হয়েছে।",
+      "codeExamples": [
+        {
+          "title": "2-channel 8-bit packed bus",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [1:0][7:0] channel_data;   // 2 channels, 8 bits each\n\n  initial begin\n    channel_data = 16'hA53C;\n\n    for (int i = 0; i < $size(channel_data); i++) begin\n      $display(\"channel_data[%0d] = %b (0x%0h)\", i, channel_data[i], channel_data[i]);\n    end\n\n    $display(\"channel_data[0] bit 3 = %b\", channel_data[0][3]);\n  end\nendmodule",
+          "explanation": "`channel_data[0]` কম তাৎপর্যপূর্ণ byte (`8'h3C`) এবং `channel_data[1]` বেশি তাৎপর্যপূর্ণ byte (`8'hA5`) নির্বাচন করে; `channel_data[0][3]` সরাসরি channel 0-এর bit 3 দেখায়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Multi-bit বা non-bit type pack করার চেষ্টা**: `int [3:0] data;` বা `string [3:0] data;` ভুল। সঠিক: `bit [3:0][31:0] data;` (single-bit base type ব্যবহার করতে হবে)।",
+    "**`array[i]` সবসময় একটি bit দেয় ধরে নেওয়া**: 1D vector-এ একটি bit দেয়, কিন্তু `bit [3:0][7:0] m_data;`-এ `m_data[i]` পুরো 1 byte দেয়।",
+    "**Packed array-কে resizable মনে করা**: সব packed dimension compile time-এ fixed; runtime-এ size বদলাতে packed element দিয়ে dynamic array বানাতে হয়।",
+    "**`[msb:lsb]` উল্টে `[0:3]` লিখে ফেলা**: `[0:3]` legal হলেও MSB/LSB convention উল্টে যায়, ফলে অন্য signal-এর সাথে connect করতে off-by-one bug হয়।"
+  ],
+  "interviewNotes": [
+    "`bit [2:0][3:0][7:0] m_data;` মোট কত bit দখল করে? — `3 × 4 × 8 = 96` bit (contiguous)।",
+    "Packed array-তে কোন type allow নয়? — `int`, `string`, class handle ইত্যাদি (শুধু `bit`, `logic`, `reg`, enum, packed struct/array অনুমোদিত)।",
+    "`logic [3:0][7:0] q` আর flat `logic [31:0] q` এর synthesis result-এ কি পার্থক্য আছে? — না, দুটোই একই hardware (enable-যুক্ত FF + byte-enable logic) তৈরি করে; extra dimension শুধু slicing wiring।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a synthesizable multi-lane byte-enabled register interface (`lane_reg`) where software can update either an entire contiguous bus word or individual byte lanes within specific channels, and DV needs to inspect both full words and single control bits from the same variable.",
+    "tasks": [
+      "Declare a single contiguous multidimensional packed structure representing multiple channels segmented into addressable bytes, ensuring only packable base types and consistent MSB-to-LSB bit ordering are used.",
+      "Demonstrate whole-word assignment alongside segment-level (`channel`) and single-bit indexing, verifying how `$size()` behaves on the outer dimension and which segment maps to the most-significant bits.",
+      "Explain the dimension-variation speed rule across all declared packed dimensions and confirm why writing a flat vector with indexed part-selects produces equivalent synthesized hardware.",
+      "Identify why attempting to pack non-bit types (like integers or strings) or expecting runtime resizing fails for packed arrays, and implement per-lane synchronous write-enable logic for the register."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Packed Arrays",
+      "url": "https://chipverify.com/systemverilog/systemverilog-packed-arrays",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

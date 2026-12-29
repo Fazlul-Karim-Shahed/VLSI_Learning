@@ -1,0 +1,108 @@
+{
+  "id": "systemverilog-typedef-alias",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog typedef and alias",
+  "summary": "বড় বা বারবার ব্যবহৃত data-type specification-কে একটি সংক্ষিপ্ত reusable নাম দিতে `typedef` ব্যবহৃত হয়—যাতে পরে width বা type বদলালে শুধু এক জায়গায় edit করলেই চলে। অন্যদিকে `alias` একই **physical net**-এর জন্য একাধিক নাম declare করে এবং এটি কখনো variable-এ কাজ করে না।",
+  "difficulty": "intermediate",
+  "tags": ["typedef", "alias", "user-defined-type", "net-aliasing", "wire", "truncation", "package"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "`typedef` শুধুমাত্র একটি existing **type**-এর নতুন নাম দেয়—মূল type-এর width বা behavior (যেমন silent truncation) একটুও বদলায় না।",
+    "`alias` একই existing **physical net**-এর জন্য একাধিক নাম দেয় এবং কোনো নতুন storage তৈরি করে না।",
+    "IEEE 1800 §10.11 অনুযায়ী `alias`-এ **variable** বা **hierarchical reference** ব্যবহার করা সম্পূর্ণ অবৈধ—শুধু net (`wire`) বৈধ।",
+    "`alias` মূলত bidirectional short-circuit connection মডেল করতে `module`, `interface` ও `generate` block-এ ব্যবহৃত হয়।",
+    "একাধিক ফাইলে একই `typedef` লাগলে বারবার redeclare না করে একটি shared **package**-এ রেখে import করা উচিত।"
+  ],
+  "usage": "Testbench ও RTL-এ project-specific custom width (যেমন 21-bit address বা 4-bit opcode) এক জায়গা থেকে control করতে `typedef` ব্যাপকভাবে ব্যবহৃত হয়। আর `alias` মূলত low-level net modeling-এ (যেমন bidirectional pad/pin connection) ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "typedef: Reusable Type Name",
+      "summary": "`typedef` ব্যবহার করে লম্বা `shortint unsigned`, `enum`, বা `bit [7:0]` declaration-কে একটি পরিষ্কার নামে পুনর্ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Syntax",
+          "language": "systemverilog",
+          "code": "typedef data_type type_name [range];",
+          "explanation": "যেকোনো existing data type-এর জন্য নতুন `type_name` তৈরি করে।"
+        },
+        {
+          "title": "Normal declarations vs typedef equivalents",
+          "language": "systemverilog",
+          "code": "// Normal declaration may turn out to be quite long\nshortint unsigned  \t\t\tmy_data;\nenum {RED, YELLOW, GREEN} \te_light;\nbit [7:0]  \t\t\t\t\tmy_byte;\n\n// Declare an alias for this long definition\ntypedef shortint unsigned \t\t\tu_shorti;\ntypedef enum {RED, YELLOW, GREEN} \te_light;\ntypedef bit [7:0]  \t\t\t\t\tubyte;\n\n// Use these new data-types to create variables\nu_shorti    my_data;\ne_light     light1;\nubyte       my_byte;",
+          "explanation": "একবার `u_shorti`, `e_light`, `ubyte` define করলে কোডের যেকোনো জায়গায় সরাসরি সেগুলো দিয়ে variable declare করা যায়।"
+        },
+        {
+          "title": "Using typedef'd types and silent truncation",
+          "language": "systemverilog",
+          "code": "module tb;\n  typedef shortint unsigned u_shorti;\n  typedef enum {RED, YELLOW, GREEN} e_light;\n  typedef bit [7:0] ubyte;\n\n  initial begin\n    u_shorti \tdata = 32'hface_cafe;\n    e_light \tlight = GREEN;\n    ubyte \t\tcnt = 8'hFF;\n  \n    $display (\"light=%s data=0x%0h cnt=%0d\", light.name(), data, cnt);\n  end\nendmodule",
+          "output": "ncsim> run\nlight=GREEN data=0xcafe cnt=255\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`u_shorti` মূলত 16-bit `shortint unsigned`, তাই 32-bit `32'hface_cafe` assign করলে উপরের `face` বাদ পড়ে নিচের 16 bit (`0xcafe`) থাকে। `typedef` শুধু নাম বদলায়, width বদলায় না।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`data` কেন `0xcafe` হলো? — কারণ narrowing truncation সবসময় lower bits রাখে এবং upper bits ফেলে দেয়; `32'hface_cafe`-এর নিচের 16 bit হলো `cafe`।"
+      }
+    },
+    {
+      "heading": "alias: Multiple Names for the Same Net",
+      "summary": "`alias` statement একই physical net-কে একাধিক নাম দেয়। Per IEEE 1800 §10.11 (\"Net aliasing\"): \"Variables and hierarchical references cannot be used in alias statements.\"",
+      "codeExamples": [
+        {
+          "title": "Aliasing two wire nets together",
+          "language": "systemverilog",
+          "code": "wire [7:0] data;\nwire [7:0] mydata;\nalias mydata = data; // \"mydata\" and \"data\" now name the same physical net\n\nassign data = 8'hFF; // drives the shared net -- mydata reads back 8'hFF too",
+          "explanation": "`data` ও `mydata` একই physical net-এর দুটি নাম—কোনো নতুন storage তৈরি হয়নি। `wire`-কে `assign` (বা `force`) দিয়ে drive করলে দুটি নাম থেকেই `8'hFF` পড়া যায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`always` block-এ procedurally driven একটি `logic` variable-এ কি `alias` ব্যবহার করা যায়? — না। `alias` কেবল net-এর জন্য; variable ও hierarchical reference সম্পূর্ণ নিষিদ্ধ।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "typedef vs alias",
+    "headers": ["Feature", "`typedef`", "`alias`"],
+    "rows": [
+      ["What it names", "A **data type**", "An existing **physical net**"],
+      ["Creates new storage?", "No (used to declare variables later)", "No (shares the exact same net)"],
+      ["Works on variables?", "Yes (defines types for variables)", "No (nets only, IEEE 1800 §10.11)"],
+      ["Allows hierarchical reference?", "N/A", "No"],
+      ["Where commonly used", "Testbenches, RTL, shared packages", "Modules, interfaces, generate blocks (e.g. bidirectional pins)"]
+    ]
+  },
+  "commonMistakes": [
+    "**`typedef`'d type-এর width ভুলে যাওয়া**: `typedef` মূল type-এর width বা behavior বদলায় না—বড় মান assign করলে নীরবে truncate হয়।",
+    "**Net-এর বদলে variable-এ `alias` ব্যবহার করা**: LRM অনুযায়ী `logic` variable বা hierarchical reference-এ `alias` অবৈধ।",
+    "**`typedef` ও `alias` একই কাজ করে মনে করা**: `typedef` নতুন variable declare করার জন্য **type** rename করে; `alias` দুটি বিদ্যমান **net** যুক্ত করে।",
+    "**একাধিক ফাইলে একই `typedef` বারবার লেখা**: আলাদা copy সময়ের সাথে out-of-sync হয়ে যেতে পারে—সবসময় shared `package`-এ রেখে import করুন।"
+  ],
+  "interviewNotes": [
+    "`typedef bit [11:0] u_addr;` দিয়ে variable declare করে `16'hABCD` assign করলে কী থাকবে? — `12'hBCD` (উপরের nibble `A` truncate হয়ে যাবে)।",
+    "`typedef` ও `alias`-এর মূল পার্থক্য কী? — `typedef` একটি type-এর নতুন নাম দেয়; `alias` একটি physical net-এর একাধিক নাম দেয়।",
+    "`alias` কি `logic` variable বা `top.sub.sig` hierarchical path-এ কাজ করে? — না, IEEE 1800 §10.11 অনুযায়ী দুটোই অবৈধ।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are refactoring a multi-file SoC interface package and pad-ring wrapper where custom address widths, unsigned counters, and protocol enums are repeated across modules, while two bidirectional IO pad nets must act as a single physical short-circuit connection.",
+    "tasks": [
+      "Centralize custom unsigned integer, bit-vector width, and enum definitions using `typedef` in a way that prevents definition drift across multiple files.",
+      "Assign an oversized literal into a narrow `typedef`'d variable and verify silent lower-bit truncation to prove `typedef` only renames a type without altering width or rules.",
+      "Short two physical `wire` nets together with `alias` inside a module or interface, drive one side continuously, and confirm both names observe the exact same net value with zero extra storage.",
+      "Show why applying `alias` to a procedurally driven `logic` variable or a hierarchical reference fails under IEEE 1800 rules, and contrast precisely when to pick `typedef` versus `alias`."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog typedef and alias",
+      "url": "https://chipverify.com/systemverilog/systemverilog-typedef-alias",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

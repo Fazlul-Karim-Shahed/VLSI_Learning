@@ -1,0 +1,107 @@
+{
+  "id": "systemverilog-delta-cycles",
+  "subjectId": "systemverilog",
+  "categoryId": "scheduling-semantics",
+  "title": "SystemVerilog Delta Cycles",
+  "summary": "**Delta cycle** হলো **Active–Inactive–NBA** region cluster-এর মধ্য দিয়ে একটি অভ্যন্তরীণ pass, যা simulation time (`$time`) মোটেও বাড়ায় না। Multi-level combinational logic এভাবেই এক সময়-বিন্দুতে settle হয়; তবে odd সংখ্যক inversion-সহ combinational feedback loop থাকলে delta cycle কখনো থামে না এবং simulation hang হয়ে যায়।",
+  "difficulty": "intermediate",
+  "tags": ["delta-cycle", "active", "inactive", "nba", "combinational-loop", "simulation-hang", "time-0"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "একটি **delta cycle** = Active–Inactive–NBA cluster-এর একবার pass; এতে `$time` কখনো অগ্রসর হয় না।",
+    "Multi-level combinational logic-এ একটি change যতগুলো level পার করে, ততগুলো delta cycle-এর মাধ্যমে একই time value-তে settle হয়।",
+    "Clocked element ছাড়া **odd** সংখ্যক inversion-যুক্ত combinational feedback loop কখনো স্থিতিশীল অবস্থায় পৌঁছায় না—ফলে অসীম delta cycle তৈরি হয়ে simulation hang করে।",
+    "Clocked element ছাড়া **even** সংখ্যক inversion-যুক্ত feedback loop স্থিতিশীল fixed point-এ settle করতে পারে।",
+    "`$time` একেবারেই না এগোনো হলো delta-cycle hang-এর সবচেয়ে স্পষ্ট লক্ষণ।"
+  ],
+  "usage": "RTL simulation time `0`-এ আটকে যাওয়া বা `too many iterations without advancing time` error দেখা দিলে তা সাধারণত simulator bug নয়, বরং accidental combinational feedback path (যেমন mux বা gate-এর output ঘুরে আবার নিজের input-এ আসা) থেকে সৃষ্ট delta-cycle hang।",
+  "sections": [
+    {
+      "heading": "What Is a Delta Cycle?",
+      "summary": "যখন একটি event execute হয়ে কোনো signal বদলায় এবং সেই পরিবর্তন অন্য কোনো sensitive logic-কে সক্রিয় করে, তখন নতুন logic-টি একই simulation time-এ পরের **delta cycle**-এ চলে।",
+      "bullets": [
+        "Simulator অভ্যন্তরীণভাবে এই sequence track করে, কিন্তু `$time`-এ তার কোনো প্রতিফলন থাকে না।",
+        "যতক্ষণ নতুন event তৈরি হয়ে কোনো stable state-এ পৌঁছায় না, ততক্ষণ delta cycle চলতেই থাকে।"
+      ]
+    },
+    {
+      "heading": "Multi-Level Combinational Logic Settlement",
+      "summary": "একটি signal পরিবর্তন একাধিক combinational stage পার করতে প্রতি stage-এ একটি করে delta cycle নেয়—সবই একই time value-তে।",
+      "codeExamples": [
+        {
+          "title": "3-level combinational chain settling via delta cycles",
+          "language": "systemverilog",
+          "code": "module tb;\n  reg a;\n  wire b, c, d;\n\n  assign b = a;\n  assign c = b;\n  assign d = c;\n\n  initial begin\n    a = 0;\n    #10 a = 1;\n    #1 $display (\"[%0t] a=%b b=%b c=%b d=%b\", $time, a, b, c, d);\n  end\nendmodule",
+          "explanation": "`10ns`-এ `a = 1` হলে তা একে একে `assign b = a`, `assign c = b`, এবং `assign d = c`-কে trigger করে—তিনটি আলাদা delta cycle-এ, কিন্তু সবই `10ns`-এই। `$time` একটুও বাড়ে না; তাই `11ns`-এ `$display` চলার সময় সব signal-ই settled (`a=1 b=1 c=1 d=1`) থাকে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Adding a 4th Combinational Level",
+        "content": "`assign e = d;` যোগ করলে simulation time কি আরও বাড়বে? — না। এটি কেবল একটি অতিরিক্ত delta cycle নেবে; সব propagation একই simulation time value-তেই settle হবে।"
+      }
+    },
+    {
+      "heading": "Combinational Feedback Loop (Infinite Delta Cycles)",
+      "summary": "কোনো clocked element ছাড়া odd সংখ্যক inversion-সহ combinational loop কখনো stable state-এ পৌঁছাতে পারে না, ফলে simulation একই সময়ে আটকে যায়।",
+      "codeExamples": [
+        {
+          "title": "Zero-time infinite loop with nonblocking self-inversion",
+          "language": "systemverilog",
+          "code": "module tb;\n  reg a;\n\n  always @ (a)\n    a <= ~a;     // nonblocking: the update lands after the block is back at @(a)\n\n  initial begin\n    #1 a = 0;\n    #10 $display (\"[%0t] a=%b\", $time, a);\n  end\nendmodule",
+          "explanation": "`1ns`-এ `a = 0` হলে `always @(a)` trigger হয়ে NBA-তে `a <= 1` schedule করে আবার `@(a)`-তে ফিরে অপেক্ষা করে। NBA update apply হলে block-টি আবার জেগে `a <= 0` schedule করে—এভাবে অসীম delta cycle চলে এবং `$time` কখনো `1ns` পার করে না। ফলে `11ns`-এর `$display` কখনো চলে না; simulator hang হয় অথবা `too many iterations without advancing time` error দেয়।"
+        }
+      ],
+      "bullets": [
+        "**গুরুত্বপূর্ণ পার্থক্য (`=` বনাম `<=`)**: একই block-এ blocking `a = ~a;` লিখলে সেটি **hang করে না**, কারণ block `@(a)`-তে ফেরার আগেই `a` বদলে যায় এবং block নিজের change নিজে দেখে না।",
+        "**Odd বনাম Even inversion ring**: `assign a = ~c; assign b = ~a; assign c = ~b;` (৩টি inversion, **odd**) hang করবে; কিন্তু `assign a = ~b; assign b = ~a;` (২টি inversion, **even**) দুটি সম্ভাব্য stable state (`a=0, b=1` বা `a=1, b=0`)-এর একটিতে settle করবে।"
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Quick Check: Clocked Toggle Flip-Flop",
+        "content": "`always @(a) a <= ~a;`-এর বদলে `always @(posedge clk) a <= ~a;` লিখলে hang হবে না—কারণ এটি সাধারণ toggle flip-flop এবং প্রতিটি toggle-এর মাঝে clock edge-এর জন্য simulation time এগোতে হয়।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Delta-Cycle Hang vs Slow Simulation & Loop Types",
+    "headers": ["Case", "Behavior", "Simulation Time ($time)", "Root Cause / Outcome"],
+    "rows": [
+      ["**Delta-Cycle Hang**", "অসীম Active–Inactive–NBA looping", "একই মানের ওপর পুরোপুরি স্থির (frozen)", "Accidental combinational feedback (odd inversions)"],
+      ["**Slow Simulation**", "ভারী কিন্তু স্বাভাবিক execution", "ধীরে ধীরে এগোতে থাকে", "বড় design / বেশি event load"],
+      ["**Odd-Inversion Ring**", "কোনো stable fixed point নেই", "স্থির হয়ে hang বা iteration-limit error", "যেমন 3-inverter ring"],
+      ["**Even-Inversion Ring**", "দুটি stable fixed point আছে", "স্বাভাবিকভাবে settle হয়ে এগোয়", "যেমন 2-inverter ring"]
+    ]
+  },
+  "commonMistakes": [
+    "**Delta cycle simulation time খরচ করে ধরে নেওয়া**: যত বেশি combinational level-ই থাকুক, delta cycle কখনো `$time` বাড়ায় না।",
+    "**আটকে যাওয়া simulation-কে simulator bug ভাবা**: time `0`-এ আটকে যাওয়া বেশিরভাগ ক্ষেত্রেই accidental combinational loop-এর ফল, tool problem নয়।",
+    "**Clocked element ছাড়া feedback loop-এ odd সংখ্যক inversion তৈরি করা**: প্রতিটি pass-এ মান উল্টে গিয়ে অসীম delta cycle তৈরি হয়; বাস্তব sequential feedback-এ তাই register থাকে।",
+    "**Delta-cycle hang ও slow simulation গুলিয়ে ফেলা**: slow simulation-এ `$time` ধীরে ধীরে বাড়ে, আর delta-cycle hang-এ `$time` সম্পূর্ণ স্থির থাকে।"
+  ],
+  "interviewNotes": [
+    "Delta cycle কী এবং `$time`-এর ওপর এর প্রভাব কী? — Active–Inactive–NBA cluster-এর এক pass; এতে `$time` কখনো বাড়ে না।",
+    "`always @(a) a <= ~a;` hang করে কিন্তু `always @(a) a = ~a;` কেন hang করে না? — Nonblocking update block `@(a)`-তে ফেরার পর NBA-তে apply হয় বলে পুনরায় trigger হয়; blocking update block চলার সময়ই শেষ হয় বলে নিজের change নিজে দেখে না।",
+    "3-inverter ring বনাম 2-inverter ring-এর মধ্যে কোনটি hang করবে? — 3-inverter ring (odd inversion) hang করবে; 2-inverter ring (even inversion) stable state-এ settle করবে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A newly integrated combinational routing block (`CombRouter`) causes your RTL simulation to freeze without printing later scheduled checks, and on another simulator it aborts with an iteration-limit error. Suspecting a zero-time loop, your lead asks you to diagnose the behavior across chained stages and feedback paths before modifying the RTL.",
+    "tasks": [
+      "Trace how a single input change ripples through a multi-stage continuous-assignment chain and verify how simulation time behaves as extra combinational stages are appended.",
+      "Compare a zero-time hang with a genuinely slow simulation by specifying the exact runtime indicator that separates them.",
+      "Reproduce and contrast an unclocked self-inverting procedural feedback block using nonblocking versus blocking assignment, explaining precisely why one triggers endless delta cycles while the other completes normally.",
+      "Evaluate how inserting a clock edge into the feedback path eliminates the hang and classify multi-stage unclocked inverter rings by whether they stabilize or oscillate infinitely.",
+      "Explain why simulator iteration-limit errors point to accidental combinational feedback (e.g., mux/gate loops) rather than a simulator defect."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Delta Cycles",
+      "url": "https://chipverify.com/systemverilog/systemverilog-delta-cycles",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

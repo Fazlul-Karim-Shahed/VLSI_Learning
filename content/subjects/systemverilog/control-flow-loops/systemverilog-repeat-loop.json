@@ -1,0 +1,129 @@
+{
+  "id": "systemverilog-repeat-loop",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog repeat",
+  "summary": "`repeat` loop কোনো loop variable বা condition ছাড়াই একটি statement বা block নির্দিষ্ট `N` বার চালায়। Testbench-এ নির্দিষ্ট সংখ্যক transaction পাঠানো বা clock cycle অপেক্ষা করার সবচেয়ে সংক্ষিপ্ত উপায় এটি।",
+  "difficulty": "basic",
+  "tags": ["repeat", "loops", "event-control", "verification", "testbench"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "`repeat (<number>)` expression-টি loop শুরু হওয়ার সময় **একবারই** evaluate হয়; body-এর ভেতরে variable বদলালেও iteration সংখ্যা বদলায় না।",
+    "Count `0` হলে বা তাতে `X` / `Z` bit থাকলে body **একবারও চলে না**।",
+    "একটি statement-এর বেশি হলে `begin ... end` বাধ্যতামূলক।",
+    "Iteration index দরকার না হলে `for`-এর বদলে `repeat` সংক্ষিপ্ত; তবে portable synthesizable RTL-এ constant-bound `for` শ্রেয়।"
+  ],
+  "usage": "Reset sequence-এ নির্দিষ্ট cycle hold করা (`repeat (10) @(posedge clk);`), idle cycle যোগ করা, এবং constrained-random test-এ `num_items` সংখ্যক transaction পাঠানোর কাজে `repeat` বহুল ব্যবহৃত।",
+  "sections": [
+    {
+      "heading": "Syntax & Count Evaluation",
+      "summary": "`<number>` একটি constant, parameter বা variable expression হতে পারে যা শুরুতেই একবার পড়া হয়।",
+      "codeExamples": [
+        {
+          "title": "repeat loop syntax",
+          "language": "systemverilog",
+          "code": "repeat (<number>)\n\t// Single Statement\n\nrepeat (<number>) begin\n\t// Multiple Statements\nend",
+          "explanation": "Count যদি `0`, `X`, বা `Z` হয় তবে body সম্পূর্ণ skip হয়। Loop-এর ভেতরে count variable increment করলেও মোট pass সংখ্যা অপরিবর্তিত থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Example #1: Repeat a Statement (vs for Loop)",
+      "summary": "Iteration index `i` body-তে প্রয়োজন না হলে `for`-এর চেয়ে `repeat` বেশি পরিচ্ছন্ন ও সংক্ষিপ্ত।",
+      "codeExamples": [
+        {
+          "title": "Repeating a display statement 5 times",
+          "language": "systemverilog",
+          "code": "module tb;\n\tinitial begin\n\t\trepeat (5) begin\n\t\t\t$display (\"Repeat this statement\");\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nRepeat this statement\nRepeat this statement\nRepeat this statement\nRepeat this statement\nRepeat this statement\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`$display` ঠিক ৫ বার প্রিন্ট হয়ে simulation শেষ হয়।"
+        },
+        {
+          "title": "Equivalent verbose for loop",
+          "language": "systemverilog",
+          "code": "for (int i = 0; i < number; i++) begin\n\t// Code\nend",
+          "explanation": "যদি body-এর ভেতরে `i` দিয়ে address হিসাব করার মতো কাজ লাগে, তবেই `for` ভালো পছন্দ।"
+        }
+      ]
+    },
+    {
+      "heading": "Example #2: Wait for N Clock Cycles",
+      "summary": "Event control `@(posedge clk)`-কে body করে `repeat` লিখলে নির্দিষ্ট সংখ্যক clock edge পর্যন্ত অপেক্ষা করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Waiting a random number of rising clock edges",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit clk;\n\talways #10 clk = ~clk;\n\n\tinitial begin\n\t\tbit [2:0] num = $random;\n\n\t\t$display (\"[%0t] Repeat loop is going to start with num = %0d\", $time, num);\n\t\trepeat (num) @(posedge clk);\n\t\t$display (\"[%0t] Repeat loop has finished\", $time);\n\t\t$finish;\n\tend\nendmodule",
+          "output": "ncsim> run\n[0] Repeat loop is going to start with num = 4\n[70] Repeat loop has finished\nSimulation complete via $finish(1) at time 70 NS + 0",
+          "explanation": "Clock period 20 ns হওয়ায় ৪টি rising edge হয় 10, 30, 50 ও 70 ns-এ। `$random`-এর নিচের ৩ বিট `num` (0–7) নেয়; অন্য seed-এ `num = 0` হলে loop skip হয়ে দ্বিতীয় লাইন `time 0`-তেই প্রিন্ট হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Quick Check: Modifying Count Inside the Body",
+      "summary": "Loop শুরু হওয়ার পর count variable পরিবর্তন করলে iteration সংখ্যা বাড়ে না।",
+      "codeExamples": [
+        {
+          "title": "Incrementing n inside repeat(n)",
+          "language": "systemverilog",
+          "code": "int n = 3;\ninitial begin\n  repeat (n) begin\n    $display (\"n = %0d\", n);\n    n++;\n  end\nend",
+          "explanation": "প্রিন্ট হবে ঠিক তিনটি লাইন: `n = 3`, `n = 4`, এবং `n = 5`—কারণ entry-তেই count `3` স্থির হয়ে গেছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Using repeat in Verification & Reusable Wait Task",
+      "summary": "Testbench-এ stimulus drive, idle cycle এবং reusable `automatic` wait task বানাতে `repeat` আদর্শ।",
+      "codeExamples": [
+        {
+          "title": "Driving randomized data and inserting idle cycles",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit         clk;\n  logic [7:0] data;\n\n  always #5 clk = ~clk;\n\n  initial begin\n    repeat (4) begin                     // drive 4 random data values\n      @(posedge clk);\n      data <= $urandom_range(0, 255);    // new value on each rising edge\n    end\n    repeat (2) @(posedge clk);           // then 2 idle cycles\n    $finish;\n  end\nendmodule",
+          "explanation": "প্রথম `repeat` ৪টি clock edge-এ ৪টি random মান drive করে, আর পরেরটি ২টি idle cycle অপেক্ষা করে।"
+        },
+        {
+          "title": "Reusable automatic wait_cycles task",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit clk, rstn;\n  always #5 clk = ~clk;\n\n  task automatic wait_cycles (input int n);\n    repeat (n) @(posedge clk);     // one pass per rising edge\n  endtask\n\n  initial begin\n    rstn = 0;                      // assert active-low reset\n    wait_cycles (5);               // hold for 5 clock cycles\n    rstn = 1;                      // release reset at the 5th rising edge (45 ns)\n    wait_cycles (3);\n    $finish;\n  end\nendmodule",
+          "explanation": "`automatic` ঘোষণা করায় একাধিক process একসাথে `wait_cycles` কল করলেও conflict হয় না; ৫ম rising edge (`45 ns`)-এ `rstn` release হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Using repeat in Digital Design",
+      "summary": "RTL-এ কেবল constant count-সহ loop synthesizable; কিন্তু `repeat`-এর tool support সব vendor-এ সমান নয়।",
+      "bullets": [
+        "Portable synthesizable RTL-এর জন্য constant-bound `for` loop ব্যবহার করুন (index-ও পাওয়া যায়)।",
+        "`repeat`-কে মূলত verification construct হিসেবে বিবেচনা করুন।"
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Loop-এর ভেতরে count বদলালে pass বাড়বে ভাবা**: `repeat` কেবল entry-তে count একবার পড়ে; dynamic condition চাইলে `while` ব্যবহার করুন।",
+    "**Event control-এর পর ভুল semicolon**: `repeat (3) @(posedge clk); data <= data + 1;` লিখলে কেবল wait-ই ৩ বার চলে এবং `data` একবার increment হয়—প্রতি pass-এ কাজ চাইলে `begin ... end` দিন।",
+    "**Uninitialized 4-state count**: `logic`/`integer` assign না করলে তা `X` থাকে, ফলে `repeat` নীরবেই **0 বার** চলে। 2-state `int` ব্যবহার করুন বা initialize করে নিন।"
+  ],
+  "interviewNotes": [
+    "`repeat (count)`-এ `count` যদি `X`, `Z` বা `0` হয় তবে কী হয়? — Body একবারও চলে না (IEEE standard `X`/`Z` count-কে `0` ধরে)।",
+    "দুটি concurrent process একই `wait_cycles` task কল করলে কোন keyword দরকার? — `automatic`, যাতে প্রতিটি call-এর নিজস্ব `n` storage থাকে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are writing a reusable clock-and-reset stimulus utility (`tb_ctrl`) for a verification environment that drives bursts of data onto a bus and supports concurrent cycle-delay calls from parallel sequences.",
+    "tasks": [
+      "Implement a re-entrant cycle-waiting task using `repeat` so multiple parallel processes can safely wait different cycle counts without interfering.",
+      "Drive a fixed burst of randomized transactions followed by idle cycles while ensuring every per-cycle action stays inside the loop body rather than executing once afterward.",
+      "Verify edge cases for zero counts, uninitialized 4-state counts, and mutating the count variable inside the loop body.",
+      "Explain why this loop is preferred for testbenches while a constant-bound `for` loop is the portable choice in synthesizable RTL."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog repeat",
+      "url": "https://chipverify.com/systemverilog/systemverilog-repeat-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

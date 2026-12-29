@@ -1,0 +1,96 @@
+{
+  "id": "systemverilog-fsm-enum-modeling",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog FSM Enum Modeling",
+  "summary": "`parameter`/`localparam` দিয়ে FSM বানালেও strong type checking ও missed-state safety net পাওয়া যায় না। Explicit 4-state `typedef enum` এবং `unique case` একসাথে ব্যবহার করাই SystemVerilog RTL-এ FSM modeling-এর standard পদ্ধতি।",
+  "difficulty": "advanced",
+  "tags": ["fsm", "enum", "typedef", "unique-case", "always_comb", "always_ff", "rtl"],
+  "addedDate": "2026-12-29",
+  "order": 11,
+  "keyRules": [
+    "FSM state সবসময় explicit **4-state base type** (`logic [W-1:0]`) এবং explicit bit encoding-সহ `typedef enum` দিয়ে declare করুন।",
+    "Next-state ও output decode-এ `always_comb` + `unique case (state)` ব্যবহার করুন—এতে parallel decode, overlap warning এবং uncovered-state warning একসাথে পাওয়া যায়।",
+    "সব enum label তালিকাভুক্ত থাকলে `unique case`-এ আলাদা `default: x` দরকার হয় না।",
+    "Arithmetic expression দিয়ে next state হিসাব করলে explicit enum cast (`state_t'(state + 1)`) লাগে; `.next` method-এ cast লাগে না।",
+    "Enum variable-এর একক bit সরাসরি modify না করে প্রতিটি branch-এ পূর্ণ enum label assign করুন।"
+  ],
+  "usage": "Industry RTL-এ protocol controller, memory controller ও arbiter FSM-এ encoding দৃশ্যমান রাখতে (pre-synth vs gate-level netlist মিলিয়ে দেখতে), missed state ধরতে এবং time-zero lock-up bug এড়াতে `typedef enum logic [...]` + `unique case` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Declaring States as an Enumerated Type",
+      "summary": "Default `int` (2-state) ও auto-numbering বাদ দিয়ে explicit 4-state `logic` base type এবং explicit bit value দিলে encoding সব tool-এ predictable থাকে।",
+      "codeExamples": [
+        {
+          "title": "4-state explicit typedef enum and state register",
+          "language": "systemverilog",
+          "code": "typedef enum logic [1:0] {\n  IDLE = 2'b00,\n  READ = 2'b01,\n  BUSY = 2'b10,\n  DONE = 2'b11\n} state_t;\n\nstate_t state, next_state;\n\nalways_ff @(posedge clk or negedge rst_n)\n  if (!rst_n) state <= IDLE;\n  else        state <= next_state;",
+          "explanation": "দুটি গুরুত্বপূর্ণ সিদ্ধান্ত: base type হিসেবে 4-state `logic` (default `int` নয়) এবং প্রতিটি label-এর explicit encoding—যা gate-level netlist তুলনা ও reset bug এড়াতে সাহায্য করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Decoding State with unique case",
+      "summary": "`unique case` একসাথে তিনটি কাজ করে: synthesis-কে parallel decode-এর hint (`parallel_case`), overlap-এ runtime warning, এবং uncovered value-এ runtime warning (`full_case` যা simulation-এও চেক হয়)।",
+      "codeExamples": [
+        {
+          "title": "Next-state and output decode using always_comb + unique case",
+          "language": "systemverilog",
+          "code": "always_comb begin\n  next_state = state;               // default: hold current state\n  unique case (state)\n    IDLE: if (start)     next_state = READ;\n    READ:                 next_state = BUSY;\n    BUSY: if (mem_ready) next_state = DONE;\n    DONE:                 next_state = IDLE;\n  endcase\nend\n\nalways_comb begin\n  {mem_req, done} = '0;\n  unique case (state)\n    READ: mem_req = 1'b1;\n    DONE: done     = 1'b1;\n    default: ;                      // IDLE and BUSY drive nothing extra\n  endcase\nend",
+          "explanation": "`state_t`-এর ৪টি label-ই cover থাকায় next-state block-এ `default` দরকার নেই। Time 0-তে reset-এর আগে `state` `X` থাকায় একবার expected warning আসতে পারে—যা assertion control বা `unique0 case` দিয়ে এড়ানো যায়।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "One-Hot Reversed Case Style",
+        "content": "One-hot FSM-এ অনেক codebase `case (1'b1)` লিখে প্রতিটি item-এ bit-select (যেমন `state[READ_BIT]`) ব্যবহার করে—এটি আরও efficient decode logic দিতে পারে; তবে সাধারণ style সব encoding-এ কাজ করে।"
+      }
+    },
+    {
+      "heading": "Casting Into the State Variable",
+      "summary": "Enum strongly typed হওয়ায় ordinary `unique case`-এ cast লাগে না (কারণ প্রতিটি branch পূর্ণ label assign করে)।",
+      "bullets": [
+        "`next_state = state_t'(state + 1);`-এর মতো arithmetic expression থেকে next state বের করতে **explicit cast** দরকার, কারণ arithmetic result হলো integer।",
+        "Built-in `.next` method সরাসরি enum type return করে, তাই সেখানে cast লাগে না।"
+      ]
+    },
+    {
+      "heading": "Extending an Enum FSM (Adding an Error State)",
+      "summary": "নতুন state যোগ করলে encoding width বাড়িয়ে সব branch-এ পূর্ণ label assign করুন।",
+      "codeExamples": [
+        {
+          "title": "5-state FSM extended with ERROR state",
+          "language": "systemverilog",
+          "code": "typedef enum logic [2:0] {\n  IDLE  = 3'b000,\n  READ  = 3'b001,\n  BUSY  = 3'b010,\n  DONE  = 3'b011,\n  ERROR = 3'b100\n} state_t;\n\nalways_comb begin\n  next_state = state;\n  unique case (state)\n    IDLE:  if (start)                next_state = READ;\n    READ:                             next_state = BUSY;\n    BUSY:  if (mem_err)               next_state = ERROR;\n           else if (mem_ready)        next_state = DONE;\n    DONE:                             next_state = IDLE;\n    ERROR: if (clear_err)             next_state = IDLE;\n  endcase\nend",
+          "explanation": "৫ম label `ERROR` রাখতে base type `[1:0]` থেকে `[2:0]`-এ বাড়ানো হয়েছে। `BUSY`-তে `mem_err` চেক `mem_ready`-এর আগে রাখা হয়েছে এবং সব ৫টি label থাকায় আলাদা `default` লাগেনি।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Default `int` enum base type + `always @(state)` দিয়ে time-zero lock-up**: Default `int` (2-state) simulation শুরু করে `0` (প্রথম label) দিয়ে; `always @(state)` reset-এ একই মান assign হলে কোনো change দেখে না বলে FSM আটকে থাকে। সমাধান: **4-state `logic` base type** ব্যবহার করুন (শুরু হয় `X` থেকে), **`always_comb`** ব্যবহার করুন (time 0-তে একবার চলে), অথবা দুটোই।",
+    "**One-hot enum state-এ bit-select দিয়ে সরাসরি assign করা**: Enum-এ bare `'0` বৈধ label নয় এবং একক bit সেট করলে অঘোষিত মান তৈরি হতে পারে; সব branch-এ পূর্ণ label assign করুন এবং `next_state = state;` default রাখুন।"
+  ],
+  "interviewNotes": [
+    "এই FSM-এর `unique case`-এ `default` branch কেন দরকার নেই? — Reset-এর পর `state_t` কেবল তার ঘোষিত label-গুলোই নিতে পারে (আগে 4-state `X`); সব label list করলেই exhaustive হয় এবং ব্যতিক্রম হলে `unique case` warning দেয়।",
+    "Enum FSM-এ classic time-zero lock-up bug কীভাবে হয় ও ২টি সমাধান কী? — Default 2-state `int` `0` দিয়ে শুরু হয় বলে `always @(state)` fire করে না; সমাধান: explicit 4-state `logic` base type এবং/অথবা `always_comb`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a memory transaction controller FSM (`mem_ctrl_fsm`) that must support clean recovery from memory errors, strict type safety, and predictable synthesis encoding without time-zero lock-up bugs.",
+    "tasks": [
+      "Define the FSM states with an explicit 4-state base type and explicit encoding values, sizing the width cleanly when adding error/recovery states.",
+      "Implement next-state and output decoding using `always_comb` and `unique case` without redundant `default: X` branches, and explain expected pre-reset `X` warnings versus `unique0 case`.",
+      "Demonstrate when an explicit enum cast is required versus when built-in enum stepping methods avoid casting, and avoid direct bit-select assignments on enum state variables.",
+      "Reproduce and explain the classic default-`int` enum + `always @(state)` time-zero lock-up bug and apply both independent fixes."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog FSM Enum Modeling",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fsm-enum-modeling",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

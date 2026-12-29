@@ -1,0 +1,205 @@
+{
+  "id": "systemverilog-array-manipulation",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Array Manipulation",
+  "summary": "SystemVerilog-এ নিজে হাতে loop না লিখেই array search, filter, sort, reverse, shuffle, এবং reduce করার জন্য built-in **array manipulation methods** আছে। এগুলো প্রতিটি element-এ `with (expression)` evaluate করে, যেখানে default iterator হলো `item`।",
+  "difficulty": "advanced",
+  "tags": ["array manipulation", "locator", "ordering", "reduction", "with clause", "find", "sort", "unique", "sum", "xor"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "Custom iterator name না দিলে default iterator **`item`** ব্যবহৃত হয়। `with` clause ছাড়া iterator argument দেওয়া **illegal**।",
+    "**Locator methods** (`find`, `find_index`, `find_first`, `find_first_index`, `find_last`, `find_last_index`)-এ **`with` clause বাধ্যতামূলক**; মূল array অপরিবর্তিত থাকে।",
+    "`min()`, `max()`, `unique()`, `unique_index()`-এ **`with` clause ঐচ্ছিক**।",
+    "**Ordering methods** (`reverse`, `sort`, `rsort`, `shuffle`) array-কে **in-place mutate** করে (নতুন array রিটার্ন করে না)। `reverse()` ও `shuffle()`-এ `with` clause নিষিদ্ধ।",
+    "**Reduction methods** (`sum`, `product`, `and`, `or`, `xor`) পুরো array-কে একটি একক মান-এ collapse করে।"
+  ],
+  "usage": "Scoreboard ও reference model-এ matching packet খোঁজা (`find_first`), class object queue-কে একাধিক field দিয়ে সাজানো (`sort with ({x.prio, x.ts})`), এবং parity/checksum (`xor()`, `sum()`) যাচাই করতে এই method-গুলো ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "General Syntax",
+      "summary": "সব array manipulation method একই call pattern মেনে চলে—method ভেদে `with` clause বাধ্যতামূলক, ঐচ্ছিক, বা নিষিদ্ধ।",
+      "bullets": [
+        "**`method_name`**: locator, ordering, বা reduction method-এর নাম।",
+        "**`iterator_name`**: বর্তমান element বোঝানো optional local variable (default: `item`)।",
+        "**`with (expression)`**: প্রতিটি element-এর ওপর evaluate হওয়া boolean বা value expression।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Array manipulation call patterns",
+          "language": "systemverilog",
+          "code": "array_name.method_name(iterator_name) with (expression);   // custom iterator\narray_name.method_name with (expression);                   // default iterator: item\narray_name.method_name();                                   // no expression needed",
+          "explanation": "Custom iterator (যেমন `x`) দিলে অবশ্যই `with` clause থাকতে হবে; আর expression না লাগলে সরাসরি `method_name()` লেখা যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Array Locator Methods (Mandatory 'with' Clause)",
+      "summary": "এই ৬টি method মূল array পরিবর্তন না করে শর্ত পূরণকারী element বা তাদের index রিটার্ন করে; এগুলোতে `with` clause বাধ্যতামূলক।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`find()`", "Returns all elements satisfying the given expression"],
+          ["`find_index()`", "Returns the indices of all elements satisfying the given expression"],
+          ["`find_first()`", "Returns the first element satisfying the given expression"],
+          ["`find_first_index()`", "Returns the index of the first element satisfying the given expression"],
+          ["`find_last()`", "Returns the last element satisfying the given expression"],
+          ["`find_last_index()`", "Returns the index of the last element satisfying the given expression"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Filtering elements and indices with mandatory with clause",
+          "language": "systemverilog",
+          "code": "module tb;\n  int array[9] = '{4, 7, 2, 5, 7, 1, 6, 3, 1};\n  int res[$];\n  \n  initial begin\n    res = array.find(x) with (x > 3);\n    $display (\"find(x)         : %p\", res);\n  \n    res = array.find_index with (item == 4);\n    $display (\"find_index      : res[%0d] = 4\", res[0]);\n  \n    res = array.find_first with (item < 5 & item >= 3);\n    $display (\"find_first      : %p\", res);\n  \n    res = array.find_first_index(x) with (x > 5);\n    $display (\"find_first_index: %p\", res);\n  \n    res = array.find_last with (item <= 7 & item > 3);\n    $display (\"find_last       : %p\", res);\n  \n    res = array.find_last_index(x) with (x < 3);\n    $display (\"find_last_index : %p\", res);\n  end\nendmodule",
+          "output": "ncsim> run\nfind(x)         : '{4, 7, 5, 7, 6}\nfind_index      : res[0] = 4\nfind_first      : '{4}\nfind_first_index: '{1}\nfind_last       : '{6}\nfind_last_index : '{8}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "কাস্টম iterator `x` এবং default iterator `item` দুটোই ব্যবহার করা হয়েছে। `find_index` রিটার্ন করে match হওয়া index (`0`), তাই `res[0]` হলো `0` এবং সেই অবস্থানের মান `4`।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`array.find_index()` কোনো `with` clause ছাড়া কল করা কি legal? — **না**, উপরের ৬টি method-এ `with` clause বাধ্যতামূলক; না দিলে compile-time error হয়।"
+      }
+    },
+    {
+      "heading": "Array Locator Methods (Optional 'with' Clause)",
+      "summary": "`min()`, `max()`, `unique()`, এবং `unique_index()` সরাসরি raw value-তে অথবা `with` expression-এর ফলাফলের ওপর কাজ করে।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`min()`", "Returns the element with minimum value, or whose expression evaluates to a minimum"],
+          ["`max()`", "Returns the element with maximum value, or whose expression evaluates to a maximum"],
+          ["`unique()`", "Returns all elements with unique values, or whose expression evaluates to a unique value"],
+          ["`unique_index()`", "Returns the indices of all elements with unique values, or whose expression evaluates to a unique value"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Using min(), max(), unique(), and unique_index()",
+          "language": "systemverilog",
+          "code": "module tb;\n  int array[9] = '{4, 7, 2, 5, 7, 1, 6, 3, 1};\n  int res[$];\n  \n  initial begin  \n    res = array.min();\n    $display (\"min          : %p\", res);\n  \n    res = array.max();\n    $display (\"max          : %p\", res);\n  \n    res = array.unique();\n    $display (\"unique       : %p\", res);\n  \n    res = array.unique(x) with (x < 3);\n    $display (\"unique       : %p\", res);\n  \n    res = array.unique_index;\n    $display (\"unique_index : %p\", res);\n  end\nendmodule",
+          "output": "ncsim> run\nmin          : '{1}\nmax          : '{7}\nunique       : '{4, 7, 2, 5, 1, 6, 3}\nunique       : '{4, 2}\nunique_index : '{0, 1, 2, 3, 5, 6, 7}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`array.unique(x) with (x < 3)` boolean ফলাফল (`false`/`true`) দিয়ে group করে প্রতিটি distinct ফলাফলের একটি representative element রাখে (`'{4, 2}`)। তবে কোন element রাখা হবে বা কোন order-এ রিটার্ন হবে তা IEEE standard নির্ধারণ করে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Array Ordering Methods (In-Place Mutation)",
+      "summary": "Ordering method-গুলো সরাসরি মূল array-কে পরিবর্তন করে—আলাদা ফলাফল রিটার্ন করে না।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`reverse()`", "Reverses the order of elements in the array; `with` clause not allowed"],
+          ["`sort()`", "Sorts the array in ascending order, optionally using a `with` clause"],
+          ["`rsort()`", "Sorts the array in descending order, optionally using a `with` clause"],
+          ["`shuffle()`", "Randomizes the order of the elements in the array; `with` clause not allowed"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "reverse(), sort(), rsort(), and shuffle()",
+          "language": "systemverilog",
+          "code": "module tb;\n  int array[9] = '{4, 7, 2, 5, 7, 1, 6, 3, 1};\n  \n  initial begin  \n    array.reverse();\n    $display (\"reverse  : %p\", array);\n  \n    array.sort();\n    $display (\"sort     : %p\", array);\n  \n    array.rsort();\n    $display (\"rsort    : %p\", array);\n  \n    for (int i = 0; i < 5; i++) begin\n    \tarray.shuffle();\n      $display (\"shuffle Iter:%0d  = %p\", i, array);\n    end\n  end\nendmodule",
+          "output": "ncsim> run\nreverse  : '{1, 3, 6, 1, 7, 5, 2, 7, 4}\nsort     : '{1, 1, 2, 3, 4, 5, 6, 7, 7}\nrsort    : '{7, 7, 6, 5, 4, 3, 2, 1, 1}\nshuffle Iter:0  = '{6, 7, 1, 7, 3, 2, 1, 4, 5}\nshuffle Iter:1  = '{5, 1, 3, 4, 2, 7, 1, 7, 6}\nshuffle Iter:2  = '{3, 1, 7, 4, 6, 7, 1, 2, 5}\nshuffle Iter:3  = '{6, 4, 7, 3, 1, 7, 5, 2, 1}\nshuffle Iter:4  = '{3, 6, 2, 5, 4, 7, 7, 1, 1}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রতিটি call আগের অবস্থার ওপর সরাসরি `array`-কে modify করে—value set অপরিবর্তিত রেখে কেবল order বদলায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`reverse()`, `sort()`, `rsort()`, `shuffle()` এর মধ্যে কোনগুলোতে `with` clause allow নয়? — **`reverse()` ও `shuffle()`**; এগুলো কোনো মান অনুযায়ী সাজায় না বলে `with` দেওয়া compile error।"
+      }
+    },
+    {
+      "heading": "Ordering Arrays of Class Objects",
+      "summary": "`with` clause দিয়ে `sort()`/`rsort()` ব্যবহার করে class object-এর array-কে এক বা একাধিক property দিয়ে সাজানো যায়।",
+      "codeExamples": [
+        {
+          "title": "Sorting Register objects by name and by {rank, pages}",
+          "language": "systemverilog",
+          "code": "class Register;\n  string name;\n  rand bit [3:0] rank;\n  rand bit [3:0] pages;\n  \n  function new (string name);\n    this.name = name;\n  endfunction\n  \n  function void print();\n    $display(\"name=%s rank=%0d pages=%0d\", name, rank, pages);\n  endfunction\n  \nendclass\n\nmodule tb;\n  Register rt[4];\n  string name_arr[4] = '{\"alexa\", \"siri\", \"google home\", \"cortana\"};\n  \n  initial begin\n    $display (\"\\n-------- Initial Values --------\");\n    foreach (rt[i]) begin\n      rt[i] = new (name_arr[i]);\n      rt[i].randomize();\n      rt[i].print();\n    end\n  \n    $display (\"\\n--------- Sort by name ------------\");\n  \n    rt.sort(x) with (x.name);\n    foreach (rt[i]) rt[i].print();\n  \n    $display (\"\\n--------- Sort by rank, pages -----------\");\n  \n    rt.sort(x) with ( {x.rank, x.pages});\n    foreach (rt[i]) rt[i].print();\n  end\nendmodule",
+          "output": "ncsim> run\n\n-------- Initial Values --------\nname=alexa rank=12 pages=13\nname=siri rank=6 pages=12\nname=google home rank=12 pages=13\nname=cortana rank=7 pages=11\n\n--------- Sort by name ------------\nname=alexa rank=12 pages=13\nname=cortana rank=7 pages=11\nname=google home rank=12 pages=13\nname=siri rank=6 pages=12\n\n--------- Sort by rank, pages -----------\nname=siri rank=6 pages=12\nname=cortana rank=7 pages=11\nname=alexa rank=12 pages=13\nname=google home rank=12 pages=13\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`{x.rank, x.pages}` concatenate করে sort করায় আগে `rank` এবং সমান হলে `pages` দিয়ে tie-break হয়। `alexa` ও `google home`-এর দুটো মানই সমান হওয়ায় তাদের আপেক্ষিক ক্রম বজায় থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "Array Reduction Methods",
+      "summary": "Reduction method-গুলো array-এর সব element-কে collapse করে একটি একক মান তৈরি করে।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`sum()`", "Returns the sum of all array elements"],
+          ["`product()`", "Returns the product of all array elements"],
+          ["`and()`", "Returns the bitwise AND (`&`) of all array elements"],
+          ["`or()`", "Returns the bitwise OR (`|`) of all array elements"],
+          ["`xor()`", "Returns the bitwise XOR (`^`) of all array elements"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Computing sum, product, and, or, and xor",
+          "language": "systemverilog",
+          "code": "module tb;\n  int array[4] = '{1, 2, 3, 4};\n  int res[$];\n  \n  initial begin\n    $display (\"sum     = %0d\", array.sum());  \n    $display (\"product = %0d\", array.product());  \n    $display (\"and     = 0x%0h\", array.and());\n    $display (\"or      = 0x%0h\", array.or());  \n    $display (\"xor     = 0x%0h\", array.xor());  \n  end\nendmodule",
+          "output": "ncsim> run\nsum     = 10\nproduct = 24\nand     = 0x0\nor      = 0x7\nxor     = 0x4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`xor()` দ্রুত parity check মডেল করতে এবং `sum()` counter/accumulator-এর running total self-check করতে অত্যন্ত কার্যকর।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Filter, Sort Copy, and Reduce",
+      "summary": "মূল array অক্ষুণ্ণ রেখে filter করা, copy করে descending sort করা, ও sum বের করার সমন্বিত উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "Preserving original array while sorting a copy",
+          "language": "systemverilog",
+          "code": "module tb;\n  int vals[6] = '{12, 5, 9, 5, 20, 9};\n  int above8[$];\n  int sorted_copy[6];\n\n  initial begin\n    above8 = vals.find(x) with (x > 8);\n    $display(\"above8 = %p\", above8);\n\n    sorted_copy = vals;\n    sorted_copy.rsort();\n    $display(\"sorted_copy (desc) = %p\", sorted_copy);\n\n    $display(\"sum of vals = %0d\", vals.sum());\n  end\nendmodule",
+          "explanation": "`rsort()` in-place modify করে বলে আগে `sorted_copy = vals;` করে copy নেওয়া হয়েছে, যাতে মূল `vals` অপরিবর্তিত থাকে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "'with' Clause Rules Across Array Manipulation Methods",
+    "headers": ["Category", "Methods", "'with' Clause", "Mutates Original?"],
+    "rows": [
+      ["Locator (conditional)", "`find`, `find_index`, `find_first`, `find_first_index`, `find_last`, `find_last_index`", "Mandatory", "No"],
+      ["Locator (extrema/unique)", "`min`, `max`, `unique`, `unique_index`", "Optional", "No"],
+      ["Ordering (sortable)", "`sort`, `rsort`", "Optional", "Yes (in-place)"],
+      ["Ordering (non-keyed)", "`reverse`, `shuffle`", "Not allowed", "Yes (in-place)"],
+      ["Reduction", "`sum`, `product`, `and`, `or`, `xor`", "Optional", "No"]
+    ]
+  },
+  "commonMistakes": [
+    "**বাধ্যতামূলক `with` clause বাদ দেওয়া**: `array.find()` বা `array.find_first_index()` `with` ছাড়া compile error।",
+    "**`shuffle()` বা `reverse()`-এ `with` clause দেওয়া**: এগুলোতে `with` clause সম্পূর্ণ illegal।",
+    "**`find()` ও `find_index()` গুলিয়ে ফেলা**: `find()` value রিটার্ন করে, `find_index()` index রিটার্ন করে।",
+    "**Ordering method নতুন array রিটার্ন করে ধরে নেওয়া**: `sorted = array.sort();` ভুল কারণ `sort()` in-place mutate করে; মূল ক্রম রাখতে আগে copy করুন।"
+  ],
+  "interviewNotes": [
+    "Array manipulation-এ default iterator নাম কী? — `item`। `with` clause ছাড়া custom iterator লেখা illegal।",
+    "কোন ordering method-গুলোতে `with` clause দেওয়া যায় না? — `reverse()` এবং `shuffle()`।",
+    "Class object array-কে একাধিক field দিয়ে (যেমন priority, তারপর arrival time) কীভাবে sort করা যায়? — `arr.sort(x) with ({x.prio, x.arrival_time});`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a scoreboard analytics helper for a priority-aware packet scheduler where captured `SchedTxn` objects (with fields like `prio`, `seq_id`, `byte_len`, and `name`) must be searched, deduplicated, ranked, and checksummed without hand-written loops or corrupting the original capture order.",
+    "tasks": [
+      "Extract matching values, first/last hits, and their positions from captured length metrics using locator methods with both default and custom iterators, keeping track of where `with` clauses are mandatory versus optional.",
+      "Compute extrema and deduplicated results both directly on raw values and grouped by a boolean `with` expression, noting why element choice/order inside expression-based `unique()` is non-deterministic.",
+      "Produce sorted, reverse-sorted, reversed, and shuffled views without losing the original arrival order, and explain which ordering methods reject `with` clauses.",
+      "Sort an array of `SchedTxn` class handles first by name and then by a concatenated multi-field tie-breaker key.",
+      "Derive checksum-style metrics across packet lengths using all five reduction methods (`sum`, `product`, `and`, `or`, `xor`), and flag why assigning an ordering method's return value fails."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Array Manipulation",
+      "url": "https://chipverify.com/systemverilog/systemverilog-array-manipulation",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

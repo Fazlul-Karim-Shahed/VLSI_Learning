@@ -1,0 +1,92 @@
+{
+  "id": "systemverilog-0-delay",
+  "subjectId": "systemverilog",
+  "categoryId": "scheduling-semantics",
+  "title": "SystemVerilog #0 Delay",
+  "summary": "অনেকের ধারণা `#0` মানে ওই time step-এর সব কাজ শেষ হওয়ার পর statement-টি চলবে—কিন্তু তা ভুল। `#0` statement-কে কেবল **Active** থেকে **Inactive** region-এ সরায়, যা **NBA** region-এর **আগেই** execute হয়; ফলে nonblocking assignment-এর update-এর বিপরীতে এটি এখনো stale মানই দেখে।",
+  "difficulty": "intermediate",
+  "tags": ["zero-delay", "#0", "inactive", "active", "nba", "postponed", "strobe", "scheduling-semantics"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "`#0` execution-কে **Active** থেকে **Inactive** region-এ defer করে—একই time step-এর ভেতরেই।",
+    "**Inactive** সবসময় **NBA** region-এর **আগে** চলে, তাই `#0`-delayed read nonblocking update হওয়ার আগেই run করে।",
+    "`#0` এবং `#1` (nonzero delay) সম্পূর্ণ ভিন্ন mechanism: `#0` একই time step-এ থাকে, কিন্তু `#1` নতুন একটি time step-এ এগিয়ে যায়।",
+    "একটি time step-এর সব update (NBA-সহ) শেষ হওয়ার পর চূড়ান্ত settled মান পড়ার নির্ভরযোগ্য উপায় হলো **`$strobe`** বা **`$monitor`** (**Postponed** region) অথবা পরের clock edge পর্যন্ত অপেক্ষা করা।"
+  ],
+  "usage": "Active region-এর ভেতর একাধিক event-এর আপেক্ষিক ক্রম নিয়ন্ত্রণের মতো সীমিত কাজে `#0` ব্যবহৃত হতে পারে। তবে race condition (বিশেষত nonblocking assignment সংক্রান্ত) ঠিক করার সাধারণ সমাধান হিসেবে `#0` ব্যবহার করা উচিত নয়।",
+  "sections": [
+    {
+      "heading": "What #0 Actually Does",
+      "summary": "`#0` কোনো statement-কে সবকিছু শেষ হওয়া পর্যন্ত পিছিয়ে দেয় না; এটি শুধু **Active** থেকে **Inactive** region-এ পাঠায়।",
+      "bullets": [
+        "Region ক্রম অনুযায়ী **Inactive** এখনো **NBA**-এর আগেই চলে।",
+        "তাই একই time step-এ কোনো `<=` (nonblocking) assignment থাকলে `#0`-এর পরের read সেই update-টি **দেখতে পাবে না**।"
+      ]
+    },
+    {
+      "heading": "The Gotcha: #0 Still Runs Before NBA",
+      "summary": "নিচের উদাহরণে একই `posedge clk`-এ চারটি block একই `a` signal-কে যথাক্রমে update ও তিনটি ভিন্ন region-এ read করছে।",
+      "codeExamples": [
+        {
+          "title": "Comparing Active, Inactive (#0), and Postponed ($strobe) reads against NBA",
+          "language": "systemverilog",
+          "code": "module tb;\n  reg clk = 0;\n  reg [7:0] a;\n\n  always #10 clk = ~clk;\n\n  initial a = 0;\n\n  // Updates a - the actual write is deferred to NBA\n  always @ (posedge clk) begin\n    a <= 5;\n  end\n\n  // Reads immediately, in Active\n  always @ (posedge clk) begin\n    $display (\"[%0t] immediate read (Active):    a=%0d\", $time, a);\n  end\n\n  // Reads after a #0 delay, in Inactive - still before NBA!\n  always @ (posedge clk) begin\n    #0;\n    $display (\"[%0t] #0-delayed read (Inactive): a=%0d\", $time, a);\n  end\n\n  // Reads via $strobe, deferred to Postponed - after NBA has settled\n  always @ (posedge clk) begin\n    $strobe (\"[%0t] strobe read (Postponed):    a=%0d\", $time, a);\n  end\n\n  initial begin\n    #100 $finish;\n  end\nendmodule",
+          "explanation": "প্রথম `posedge`-এ `a` শুরুতে `0` থাকায়: immediate `$display` (Active) ও `#0`-delayed `$display` (Inactive) দুটোই NBA-এর আগে চলে বলে stale মান `a=0` দেখায়। শুধুমাত্র `$strobe` (Postponed) NBA update শেষ হওয়ার পর চলে বলে সঠিক মান `a=5` দেখায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: #1 vs #0 & Self-Increment Trace",
+        "content": "`#0`-এর বদলে `#1` লিখলে updated মান দেখা যাবে—তবে তা ভিন্ন কারণে: `#1` একটি nonzero delay, যা simulation-কে সম্পূর্ণ **নতুন time step**-এ নিয়ে যায় (তখন আগের edge-এর NBA শেষ)। আর `a` শুরুতে `10` রেখে `a <= a + 1;` করলে Active ও `#0` (Inactive) দুটোই `a=10` দেখাবে, কেবল `$strobe` দেখাবে `a=11`।"
+      }
+    },
+    {
+      "heading": "Correctly Waiting for a Settled Value",
+      "summary": "Nonblocking update-সহ একটি time step-এর সব কাজ শেষ হওয়ার পর মান পড়তে `#0` নয়, বরং সঠিক scheduling mechanism ব্যবহার করতে হবে।",
+      "bullets": [
+        "**`$strobe` বা `$monitor`**: এগুলো **Postponed** region-এ চলে, তাই NBA-সহ সব region শেষ হওয়ার পর চূড়ান্ত মান নিশ্চিতভাবে পাওয়া যায়।",
+        "**পরবর্তী clock edge পর্যন্ত অপেক্ষা**: পরের edge আসার আগে আগের edge-এর সব NBA update settle হয়ে যায়।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Reading After an NBA Update: Active vs #0 vs $strobe vs #1",
+    "headers": ["Mechanism", "Region / Time Step", "Runs Relative to NBA", "Sees Updated NBA Value?"],
+    "rows": [
+      ["Immediate `$display`", "Active (same time step)", "Before NBA", "No (stale pre-edge value)"],
+      ["`#0;` then `$display`", "Inactive (same time step)", "Before NBA", "No (same stale value)"],
+      ["`$strobe` / `$monitor`", "Postponed (same time step)", "After NBA (and all other regions)", "Yes (final settled value)"],
+      ["`#1` (nonzero delay)", "New later time step", "After previous time step finishes", "Yes (time advanced)"]
+    ]
+  },
+  "commonMistakes": [
+    "**`#0` nonblocking update শেষ হওয়ার অপেক্ষা করে ধরে নেওয়া**: `#0` শুধু Inactive-এ যায়, যা এখনো NBA-এর আগে চলে—ফলে একই stale মান দেখায়।",
+    "**Race condition-এর সাধারণ fix হিসেবে `#0` ব্যবহার করা**: এটি NBA-এর সাথে race সমাধান করে না; এক simulator-এ সমস্যা লুকিয়ে অন্যটিতে আবার দেখা দিতে পারে।",
+    "**`#0`-কে nonzero delay (যেমন `#1`)-এর মতো ভাবা**: `#0` একই time step-এর ভেতরেই region বদলায়, আর `#1` নতুন time step-এ যায়।",
+    "**Settled মান দরকার হলে `$strobe`-এর বদলে `$display` ব্যবহার করা**: Active-এ চলা `$display` এবং `#0`-delayed read দুটোই stale মান দেখাতে পারে।"
+  ],
+  "interviewNotes": [
+    "`#0` কোন scheduling region-এ যায় এবং NBA-এর আগে নাকি পরে চলে? — **Inactive** region-এ যায়, এবং এটি **NBA-এর আগেই** চলে।",
+    "একই `posedge clk`-এ `a <= 5;` থাকলে immediate `$display`, `#0; $display`, ও `$strobe` কী দেখাবে? — প্রথম দুটি আগের (stale) মান দেখাবে; শুধু `$strobe` `5` দেখাবে।",
+    "`#0` ও `#1`-এর মূল পার্থক্য কী? — `#0` একই time step-এ Active → Inactive-এ সরায়; `#1` simulation time বাড়িয়ে নতুন time step-এ নিয়ে যায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "A testbench monitor checking a synchronous status register (`StatusReg`) keeps flagging stale values at the clock edge. Trying to quick-fix the mismatch, a teammate inserted `#0` before the display check, yet the logged value still disagrees with the expected post-edge increment updated via nonblocking assignment.",
+    "tasks": [
+      "Trace the exact scheduling regions executed by the register's nonblocking update, an immediate read, a `#0`-delayed read, and a postponed read at the same clock edge, showing why `#0` fails to capture the updated value.",
+      "Demonstrate the same region behavior when the register computes its next value from its current value, distinguishing pre-edge versus post-NBA observations.",
+      "Contrast `#0` against a nonzero delay and explain why their underlying simulation mechanisms are fundamentally different even if the nonzero delay happens to show the updated value.",
+      "Replace the `#0` workaround with the two reliable ways to observe a settled post-edge value, and explain why `#0` must not be used as a generic race-condition fix across simulators."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog #0 Delay",
+      "url": "https://chipverify.com/systemverilog/systemverilog-0-delay",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

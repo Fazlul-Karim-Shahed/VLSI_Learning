@@ -1,0 +1,114 @@
+{
+  "id": "systemverilog-union",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog Union",
+  "summary": "`struct` প্রতিটি member-কে আলাদা storage দেয়, কিন্তু `union` ঠিক উল্টো—এর **সব member একই storage share করে**। একটি member দিয়ে লিখে অন্য member দিয়ে পড়লে একই bits নতুন view বা type হিসেবে reinterpret হয়।",
+  "difficulty": "intermediate",
+  "tags": ["union", "packed-union", "tagged-union", "shared-storage", "struct", "reinterpretation", "synthesis"],
+  "addedDate": "2026-12-29",
+  "order": 7,
+  "keyRules": [
+    "`union`-এর সব member একই memory/bit share করে—তাই এর মোট size সব member-এর যোগফল নয়, বরং **সবচেয়ে বড় member-টির সমান**।",
+    "একটি member পরিবর্তন করলে বাকি সব member-এর মান তাৎক্ষণিকভাবে বদলে যায়।",
+    "**Packed, untagged union**-এ প্রতিটি member-এর bit width **ঠিক সমান** হতে হবে (যেমন সবগুলো 32-bit)।",
+    "**Packed, tagged union** (`union tagged`) একটি explicit tag রাখে—ফলে ভিন্ন width-এর member থাকতে পারে এবং ভুল member পড়া থেকে type safety দেয়।",
+    "Untagged union-এ কোনো runtime/type checking নেই—যে member দিয়েই লেখা হোক, অন্য যেকোনো member দিয়ে পড়া যায়।"
+  ],
+  "usage": "Hardware register model-এ একই 32-bit মানকে কখনো flat vector, কখনো named control bitfield হিসেবে (extra storage বা manual shift/mask ছাড়াই) দেখতে `packed union` আদর্শ। Testbench-এ raw byte stream-কে structured header হিসেবে reinterpret করতেও এটি ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Union vs Struct: Shared Storage",
+      "summary": "একটি 16-bit ও একটি 8-bit member নিয়ে `struct` বানালে কমপক্ষে `24 bit` জায়গা লাগে (প্রতিটির নিজস্ব storage)। কিন্তু একই দুটি member নিয়ে `union` বানালে লাগে মাত্র `16 bit`—সবচেয়ে বড় member-টির সমান।",
+      "bullets": [
+        "**Design use**: যেসব hardware bit context অনুযায়ী ভিন্ন অর্থ বহন করে (যেমন shared register field), তা compact-ভাবে মডেল করতে।",
+        "**Verification use**: manual bit-slicing ছাড়াই packet-এর raw bytes-কে structured header হিসেবে reinterpret করতে।"
+      ]
+    },
+    {
+      "heading": "Struct vs Union: Same Fields, Two Behaviors",
+      "summary": "একই `raw`, `high`, `low` field নিয়ে `struct packed` এবং `union packed`-এর আচরণ সম্পূর্ণ বিপরীত।",
+      "codeExamples": [
+        {
+          "title": "Packed struct: separate 64-bit storage",
+          "language": "systemverilog",
+          "code": "typedef struct packed {\n  bit [31:0] raw;\n  bit [15:0] high;\n  bit [15:0] low;\n} data_struct_t;\n\nmodule tb;\n  initial begin\n    data_struct_t d;\n\n    d.raw = 32'hDEAD_BEEF;\n\n    $display (\"raw  = 0x%0h\", d.raw);\n    $display (\"high = 0x%0h\", d.high);\n    $display (\"low  = 0x%0h\", d.low);\n  end\nendmodule",
+          "output": "raw  = 0xdeadbeef\nhigh = 0x0\nlow  = 0x0\n\n- S i m u l a t i o n   R e p o r t: Verilator 5.052 2026-09-05",
+          "explanation": "`data_struct_t` মোট 64-bit wide (`32+16+16`)। শুধু `d.raw` write করায় আলাদা storage-এ থাকা `high` ও `low` দুটোই default `0` রয়ে গেছে।"
+        },
+        {
+          "title": "Packed union: shared 32-bit storage reinterpretation",
+          "language": "systemverilog",
+          "code": "typedef union packed {\n  bit [31:0] raw;\n\n  struct packed {\n    bit [15:0] high;   // declared first - occupies the upper (most significant) half\n    bit [15:0] low;    // declared second - occupies the lower (least significant) half\n  } halves;\n} data_t;\n\nmodule tb;\n  initial begin\n    data_t d;\n\n    d.raw = 32'hDEAD_BEEF;\n\n    $display (\"raw  = 0x%0h\", d.raw);\n    $display (\"high = 0x%0h\", d.halves.high);\n    $display (\"low  = 0x%0h\", d.halves.low);\n  end\nendmodule",
+          "output": "raw  = 0xdeadbeef\nhigh = 0xdead\nlow  = 0xbeef\n\n- S i m u l a t i o n   R e p o r t: Verilator 5.052 2026-09-05",
+          "explanation": "`raw` এবং `halves` একই 32 bit share করে। `d.raw = 32'hDEAD_BEEF;` লেখার পর `d.halves.high` পড়ে `0xdead` এবং `d.halves.low` পড়ে `0xbeef`—কোনো copy বা split ছাড়াই একই bits-এর দুটি view।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "এরপর `d.halves.low = 16'h1234;` লিখলে `d.raw` কী দেখাবে? — `0xdead1234`, কারণ নিচের 16 bit বদলানো সরাসরি `raw`-তেও দেখা যায় (উপরের `0xdead` অক্ষত থাকে)।"
+      }
+    },
+    {
+      "heading": "Equal-Width Rule & Tagged Unions",
+      "summary": "Packed **untagged** union-এর সব member-কে পুরো union-এর width জুড়ে থাকতে হয়, তাই সবার size ঠিক সমান হওয়া বাধ্যতামূলক। কিন্তু `union tagged` একটি tag সংরক্ষণ করায় এতে এই সীমাবদ্ধতা নেই।",
+      "bullets": [
+        "**Packed untagged union**: প্রতিটি member একই bit width-এর হতে হবে (যেমন `bit [31:0] raw` এবং 16+16-bit `halves` দুটোই 32-bit)। এতে \"কোন member বর্তমানে valid\" তার কোনো tag থাকে না।",
+        "**Tagged union (`union tagged {...}`)**: কোন member লেখা হয়েছে তা tag দিয়ে ট্র্যাক করে এবং নিরাপদে শুধু সেই member-ই পড়তে দেয়। তবে এতে untagged union-এর free-form bit reinterpretation সুবিধাটি আর থাকে না।"
+      ]
+    },
+    {
+      "heading": "What It Synthesizes Into",
+      "summary": "Packed union-এর সব member একই bits share করায় synthesis-এ একটি member-এর বাইরে কোনো অতিরিক্ত hardware খরচ হয় না।",
+      "codeExamples": [
+        {
+          "title": "Writing word and reading one byte via packed union",
+          "language": "systemverilog",
+          "code": "module word_reg (\n  input  logic        clk, load,\n  input  logic [31:0] d,\n  output logic [7:0]  b2\n);\n  typedef union packed {\n    logic [31:0]     word;\n    logic [3:0][7:0] bytes;\n  } word_t;\n\n  word_t q;\n\n  always_ff @(posedge clk)\n    if (load) q.word <= d;\n\n  assign b2 = q.bytes[2];\nendmodule",
+          "explanation": "ChipVerify Lab-এ (Yosys + SkyWater 130 nm HD library) এটি শুধু **8টি flip-flop (built-in enable সহ)** তৈরি করে। `q.bytes[2]` পড়া আর `q.word[23:16]` পড়া একই—অন্য 24 bit কোথাও পড়া হয় না বলে tool সেগুলো optimize করে ফেলে দেয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Struct vs Untagged Packed Union vs Tagged Union",
+    "headers": ["Feature", "`struct`", "`union packed` (untagged)", "`union tagged`"],
+    "rows": [
+      ["Storage", "Separate per member", "Shared across all members", "Shared + explicit tag"],
+      ["Total size", "Sum of all members (or more)", "Equal to one member width", "Largest member + tag"],
+      ["Equal member width required?", "No", "Yes (mandatory)", "No (exempt)"],
+      ["Free-form bit reinterpretation", "No", "Yes", "No (type-checked)"],
+      ["Updating one member affects others?", "No", "Yes (immediately)", "Tracked by tag"]
+    ]
+  },
+  "commonMistakes": [
+    "**Union-এর size সব member-এর যোগফল ভাবা**: সেটি `struct`-এর নিয়ম; `union`-এর size সবসময় সবচেয়ে বড় member-টির সমান।",
+    "**Packed untagged union-এ ভিন্ন width-এর member দেওয়া**: সব member-এর size ঠিক সমান হতে হবে; ভিন্ন width লাগলে `tagged union` ব্যবহার করতে হবে।",
+    "**Member-গুলো আলাদা মান রাখে ধরে নেওয়া**: একটিতে write করলে একই storage share করায় বাকি সব view তাৎক্ষণিক বদলে যায়।",
+    "**Untagged union type-safe ভাবা**: এটি ভুল member পড়া আটকায় না; সেই নিরাপত্তা দরকার হলে `tagged union` বেছে নিতে হবে।"
+  ],
+  "interviewNotes": [
+    "`typedef union packed { bit [15:0] word; struct packed { bit [7:0] msb; bit [7:0] lsb; } bytes; } word_t;` এবং `w.word = 16'hA5C3;` হলে `msb` ও `lsb` কত? — `msb = 0xa5` এবং `lsb = 0xc3` (`msb` প্রথমে থাকায় upper byte পায়)।",
+    "একটি 32-bit `word` ও 8-bit `flag` নিয়ে `union packed` (untagged) বানালে compile হবে কি? — না, packed untagged union-এ সব member-এর bit width হুবহু সমান হতে হবে।",
+    "কোন union-এ ভিন্ন width-এর member এবং type safety পাওয়া যায়? — `tagged union`-এ।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are implementing a dual-view bus register (`word_reg`) and a protocol packet decoder where software accesses a fixed-width word as a flat vector while hardware logic slices it into upper/lower halves or individual byte lanes with zero extra registers.",
+    "tasks": [
+      "Implement both a `struct packed` and a `union packed` containing the flat vector alongside a nested `struct packed` view, write through the flat view, and contrast their total sizes and readback values to prove separate versus shared storage.",
+      "Modify a single sub-field through the nested struct view and verify the immediate change visible through the flat vector (confirming the upper/first-declared sub-field maps to the MSB).",
+      "Demonstrate the equal-width requirement for packed untagged unions and explain when and why a `union tagged` must be chosen instead—including the loss of free-form reinterpretation.",
+      "Wrap a packed union with a flat word view and a packed byte-array view inside a clocked load-enabled register where only one byte lane is routed out, and justify how synthesis optimizes away the unread flip-flops."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Union",
+      "url": "https://chipverify.com/systemverilog/systemverilog-union",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

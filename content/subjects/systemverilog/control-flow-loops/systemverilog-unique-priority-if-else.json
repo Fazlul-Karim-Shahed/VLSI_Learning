@@ -1,0 +1,132 @@
+{
+  "id": "systemverilog-unique-priority-if-else",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog 'unique' and 'priority' if-else",
+  "summary": "সাধারণ `if ... else if` chain designer-এর intent প্রকাশ করে না (একাধিক শর্ত একসাথে true হতে পারে কিনা, বা সব false হলে ভুল কিনা)। SystemVerilog তিনটি qualifier যোগ করে—`unique`, `unique0`, এবং `priority`—যা simulation-এ runtime চেক করে এবং synthesis-এ parallel বা simplified logic তৈরি করে।",
+  "difficulty": "intermediate",
+  "tags": ["unique-if", "unique0-if", "priority-if", "if-else", "synthesis", "rtl"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "Qualifier প্রথম `if`-এর আগে বসে এবং পুরো `if ... else if` chain-এর ওপর প্রযোজ্য হয়।",
+    "`unique`: overlap হলে এবং কোনো শর্ত না মিললে (যদি `else` না থাকে)—দুটোতেই violation report করে।",
+    "`unique0`: কেবল **overlap** চেক করে; কোনো শর্ত না মিললেও violation হয় না।",
+    "`priority`: evaluation order বজায় রাখে; overlap অনুমোদিত, কেবল কোনো শর্ত না মিললে (এবং `else` না থাকলে) violation দেয়।",
+    "Check-গুলো time step-এর **শেষে** deferred হয় (`Time: 0 FS + 1`) যাতে zero-delay glitch-এ false warning না আসে; simulation-এ প্রতিটি violation সম্ভাব্য sim-vs-synth mismatch নির্দেশ করে।"
+  ],
+  "usage": "One-hot state vector বা arbiter grant-এর decoder-এ `unique if` ব্যবহার করে parallel AND-OR logic বানানো হয় (critical path কমে); interrupt controller-এ order স্পষ্ট করতে `priority if` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Qualifier Checks",
+      "summary": "Check fail করলে simulator সাধারণত warning (`*W`) দিয়ে violation রিপোর্ট করে এবং simulation চলতে থাকে।",
+      "codeExamples": [
+        {
+          "title": "unique, unique0, and priority if syntax",
+          "language": "systemverilog",
+          "code": "unique   if (cond1) stmt1; else if (cond2) stmt2; [else stmt3;]\nunique0  if (cond1) stmt1; else if (cond2) stmt2; [else stmt3;]\npriority if (cond1) stmt1; else if (cond2) stmt2; [else stmt3;]",
+          "explanation": "প্রথম `if`-এর আগে বসানো qualifier পুরো chain জুড়ে কাজ করে।"
+        }
+      ],
+      "table": {
+        "headers": ["Qualifier", "Violation if >1 condition true", "Violation if no condition true & no `else`"],
+        "rows": [
+          ["`unique`", "Yes", "Yes"],
+          ["`unique0`", "Yes", "No"],
+          ["`priority`", "No", "Yes"]
+        ]
+      }
+    },
+    {
+      "heading": "unique-if and unique0-if",
+      "summary": "`unique` ঘোষণা করে শর্তগুলো mutually exclusive—তাই যেকোনো ক্রমে বা parallel-এ evaluate করা যায়। Final `else` কেবল \"no match\" কেস পূরণ করে, overlap চেক নয়।",
+      "codeExamples": [
+        {
+          "title": "No else block for unique-if (NOCOND violation)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tint x = 4;\n\n  \tinitial begin\n      \t// This if else if construct is declared to be \"unique\"\n\t\t// Error is not reported here because there is a \"else\"\n      \t// clause in the end which will be triggered when none of\n      \t// the conditions match\n    \tunique if (x == 3)\n      \t\t$display (\"x is %0d\", x);\n    \telse if (x == 5)\n      \t\t$display (\"x is %0d\", x);\n    \telse\n      \t\t$display (\"x is neither 3 nor 5\");\n\n      \t// When none of the conditions become true and there\n      \t// is no \"else\" clause, then an error is reported\n    \tunique if (x == 3)\n      \t\t$display (\"x is %0d\", x);\n    \telse if (x == 5)\n      \t\t$display (\"x is %0d\", x);\n  \tend\nendmodule",
+          "output": "ncsim> run\nx is neither 3 nor 5\nncsim: *W,NOCOND: Unique if violation:  Every if clause was false.\n            File: ./testbench.sv, line = 18, pos = 13\n           Scope: tb\n            Time: 0 FS + 1\n\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "প্রথম chain-এ `else` থাকায় কোনো warning নেই; দ্বিতীয় chain-এ `else` না থাকায় `NOCOND` warning আসে। `unique0 if` লিখলে দ্বিতীয় chain নীরবেই চলত।"
+        },
+        {
+          "title": "Multiple matches in unique-if (MCONDE violation)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tint x = 4;\n\n  \tinitial begin\n\n      \t// This if else if construct is declared to be \"unique\"\n\t\t// When multiple if blocks match, then error is reported\n      \tunique if (x == 4)\n          $display (\"1. x is %0d\", x);\n      \telse if (x == 4)\n          $display (\"2. x is %0d\", x);\n      \telse\n          $display (\"x is not 4\");\n  \tend\nendmodule",
+          "output": "ncsim> run\n1. x is 4\nncsim: *W,MCONDE: Unique if violation:  Multiple true if clauses at {line=8:pos=15 and line=10:pos=13}.\n            File: ./testbench.sv, line = 8, pos = 15\n           Scope: tb\n            Time: 0 FS + 1\n\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`else` থাকা সত্ত্বেও দুটি শর্ত true হওয়ায় `MCONDE` violation আসে এবং প্রথম branch-টি execute হয়। `Time: 0 FS + 1` দেখায় যে চেকটি time step শেষে (glitch settle হওয়ার পর) চলে।"
+        }
+      ]
+    },
+    {
+      "heading": "priority-if",
+      "summary": "`priority` নির্দেশ করে শর্তগুলো ক্রমানুসারে চেক হবে (প্রথম true শর্ত জিতবে) এবং অন্তত একটি branch নিতে হবে; overlap এখানে অনুমোদিত।",
+      "codeExamples": [
+        {
+          "title": "No else clause in priority-if (NOCOND violation)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tint x = 4;\n\n  \tinitial begin\n      \t// This if else if construct is declared to be \"priority\"\n\t\t// Error is not reported here because there is a \"else\"\n      \t// clause in the end which will be triggered when none of\n      \t// the conditions match\n    \tpriority if (x == 3)\n      \t\t$display (\"x is %0d\", x);\n    \telse if (x == 5)\n      \t\t$display (\"x is %0d\", x);\n    \telse\n      \t\t$display (\"x is neither 3 nor 5\");\n\n      \t// When none of the conditions become true and there\n      \t// is no \"else\" clause, then an error is reported\n    \tpriority if (x == 3)\n      \t\t$display (\"x is %0d\", x);\n    \telse if (x == 5)\n      \t\t$display (\"x is %0d\", x);\n  \tend\nendmodule",
+          "output": "ncsim> run\nx is neither 3 nor 5\nncsim: *W,NOCOND: Priority if violation:  Every if clause was false.\n            File: ./testbench.sv, line = 18, pos = 15\n           Scope: tb\n            Time: 0 FS + 1\n\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`else` ছাড়া সব শর্ত false হওয়ায় `NOCOND` warning রিপোর্ট হয়।"
+        },
+        {
+          "title": "Overlap allowed in priority-if (first match wins)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tint x = 4;\n\n  \tinitial begin\n      \t// Exits if-else block once the first match is found\n      \tpriority if (x == 4)\n      \t\t$display (\"x is %0d\", x);\n      else if (x != 5)\n      \t\t$display (\"x is %0d\", x);\n  \tend\nendmodule",
+          "output": "ncsim> run\nx is 4\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`x = 4`-এ দুটি শর্তই true, তবু `priority` প্রথমটি নিয়ে কোনো violation ছাড়াই বের হয় (`unique` দিলে `MCONDE` আসত)।"
+        }
+      ]
+    },
+    {
+      "heading": "Digital Design Intent & Synthesis Effects",
+      "summary": "তিনটি qualifier-ই synthesizable; তবে check কেবল simulation-এ চলে, তাই silicon-এ assumption ভাঙলে RTL-vs-gate mismatch ঘটে।",
+      "bullets": [
+        "**`unique`**: exclusive হওয়ায় parallel AND-OR logic হয়; `else` না থাকলে \"no match\" কেস don't-care ধরা হয় (latch ছাড়াই)।",
+        "**`unique0`**: parallel logic হয়, তবে \"no match\" কেস handle করতে হয়।",
+        "**`priority`**: evaluation order বজায় থাকে; `else` না থাকলে \"no match\" কেস don't-care ধরা হয়।",
+        "অনেক verification flow এই violation-গুলোকে error-এ promote করে যাতে assumption ভাঙলেই regression fail করে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "One-hot mux using unique if",
+          "language": "systemverilog",
+          "code": "module onehot_mux (\n  input  logic [2:0] sel,          // one-hot: at most one bit set\n  input  logic [7:0] a, b, c,\n  output logic [7:0] y\n);\n  always_comb begin\n    unique if (sel[0]) y = a;      // tells synthesis the conditions never overlap\n    else if   (sel[1]) y = b;\n    else if   (sel[2]) y = c;\n    else               y = '0;     // sel == 0 is legal: drive 0\n  end\nendmodule",
+          "explanation": "`unique` থাকায় synthesis priority chain-এর বদলে flat AND-OR mux বানায়। Simulation-এ দুটি `sel` বিট একসাথে 1 হলে `MCONDE` তা ধরে ফেলে।"
+        },
+        {
+          "title": "Interrupt vector selection using priority if",
+          "language": "systemverilog",
+          "code": "always_comb begin\n  priority if (irq[2]) vec = 2'd2;   // highest priority checked first\n  else if     (irq[1]) vec = 2'd1;\n  else if     (irq[0]) vec = 2'd0;\n  // no else: \"no request\" should never happen here, and\n  // priority reports a violation in simulation if it does\nend",
+          "explanation": "একাধিক request একসাথে আসতে পারে বলে `unique` ভুল। Lint warning এড়াতে উপরে `vec = '0;` default দিলেও `priority` no-request violation রিপোর্ট করতে থাকে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Overlapping condition-এ `unique` ব্যবহার করা**: `unique if (addr < 16) ... else if (addr < 256) ...`-এ `addr < 16` উভয় শর্ত পূরণ করে; এখানে `priority if` দরকার, নতুবা ভুল hardware ও violation হবে।",
+    "**Final `else` সব `unique` চেক বন্ধ করবে ভাবা**: `else` কেবল \"no match\" কেস ঢাকে—একাধিক শর্ত true হলে `MCONDE` তবু রিপোর্ট হয়।",
+    "**`priority` overlap ধরবে আশা করা**: `priority`-তে overlap স্বাভাবিক, তাই এটি কখনো overlap warning দেয় না।"
+  ],
+  "interviewNotes": [
+    "`unique0 if`-এ `else` ছাড়া সব শর্ত false হলে violation হবে কি? — **না**; `unique0` কেবল overlap চেক করে।",
+    "Log-এ violation timestamp `Time: 0 FS + 1` কেন দেখায়? — Check-গুলো time step শেষে deferred হয় যাতে `always_comb`-এর zero-delay settling glitch-এ false violation না আসে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are reviewing combinational control logic in a bus crossbar (`xbar_ctrl`) containing a one-hot data mux, a nested address range check, and an interrupt priority encoder where simulation-versus-synthesis mismatches are unacceptable.",
+    "tasks": [
+      "Select the right qualifier (`unique`, `unique0`, or `priority`) for each block based on whether conditions can overlap and whether no-match is legal.",
+      "Demonstrate the exact runtime violation scenarios (`NOCOND` and `MCONDE`), including why a final `else` suppresses only no-match violations and not overlaps.",
+      "Explain how synthesis transforms each qualifier into hardware (parallel AND-OR vs priority chain, and don't-care behavior without `else`) and why deferred evaluation avoids zero-delay glitch warnings.",
+      "Handle lint warnings for missing default assignments in `always_comb` without losing the simulation check for illegal no-match states."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog 'unique' and 'priority' if-else",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unique-priority-if-else",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "id": "systemverilog-arrays",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Arrays",
+  "summary": "SystemVerilog চার ধরনের array দেয়—**static**, **dynamic**, **associative**, এবং **queue**। প্রতিটি array তার declaration syntax দেখেই আলাদা করা যায় এবং প্রতিটি ভিন্ন ধরনের data structure (যেমন fixed register file, runtime list, sparse lookup table, বা FIFO scoreboard) তৈরির জন্য উপযোগী।",
+  "difficulty": "basic",
+  "tags": ["arrays", "static array", "packed", "unpacked", "dynamic array", "associative array", "queue"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "**Static arrays**-এর size compile time-এ নির্দিষ্ট থাকে এবং এরা **packed** (নাম-এর আগে dimension) ও **unpacked** (নাম-এর পরে dimension)—এই দুই ভাগে বিভক্ত।",
+    "Unpacked array-গুলো fixed-size, **dynamic** (`[]`), **associative** (`[data_type]`), অথবা **queue** (`[$]`) হতে পারে।",
+    "**Dynamic array** (`[]`) runtime-এ allocate ও resize করা যায়।",
+    "**Associative array** (`[key_type]`) sequential index-এর বদলে key দিয়ে data রাখে; sparse data-র জন্য আদর্শ।",
+    "**Queue** (`[$]`) দুই প্রান্ত থেকেই দ্রুত push/pop সাপোর্ট করে এবং strict order বজায় রাখে।"
+  ],
+  "usage": "RTL ও fixed-size testbench structure-এর জন্য **static array**, runtime-এ count জানা গেলে **dynamic array**, sparse/non-sequential key lookup-এর জন্য **associative array**, আর ordered scoreboard বা transaction pipeline-এর জন্য **queue** ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "Static Arrays (Packed & Unpacked)",
+      "summary": "যে array-এর size compilation-এর আগেই জানা থাকে তাকে **static array** বলে। Dimension variable name-এর আগে না পরে লেখা হয়েছে তার ওপর ভিত্তি করে এটি **packed** ও **unpacked** হয়।",
+      "codeExamples": [
+        {
+          "title": "8-bit static packed array iteration",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbit [7:0] \tm_data; \t// A vector or 1D packed array\n\n\tinitial begin\n\t\t// 1. Assign a value to the vector\n\t\tm_data = 8'hA2;\n\n\t\t// 2. Iterate through each bit of the vector and print value\n\t\tfor (int i = 0; i < $size(m_data); i++) begin\n\t\t\t$display (\"m_data[%0d] = %b\", i, m_data[i]);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nm_data[0] = 0\nm_data[1] = 1\nm_data[2] = 0\nm_data[3] = 0\nm_data[4] = 0\nm_data[5] = 1\nm_data[6] = 0\nm_data[7] = 1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`bit [7:0] m_data` একটি 1D packed array (vector)। `$size(m_data)` 8 রিটার্ন করে এবং loop-টি LSB (`m_data[0]`) থেকে MSB (`m_data[7]`) পর্যন্ত `8'hA2` (`1010_0010`)-এর প্রতিটি bit প্রিন্ট করে।"
+        },
+        {
+          "title": "Packed vs Packed + Unpacked declaration",
+          "language": "systemverilog",
+          "code": "bit [2:0][7:0] \tm_data; \t\t\t    // Packed\nbit [15:0] \t\t  m_mem [10:0]; \t\t// Packed + Unpacked",
+          "explanation": "`m_data`-তে সব dimension নামের আগে থাকায় এটি পুরোপুরি packed (24 contiguous bits)। `m_mem`-এ `[15:0]` packed (প্রতিটি element 16-bit vector) এবং `[10:0]` unpacked (মোট 11টি আলাদা element)।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`bit [15:0] m_mem [10:0];` কি packed, unpacked, নাকি উভয়ই? — **উভয়ই**। `[15:0]` নামের আগে থাকায় packed dimension এবং `[10:0]` নামের পরে থাকায় unpacked dimension (11টি আলাদা 16-bit element)।"
+      }
+    },
+    {
+      "heading": "Dynamic Arrays",
+      "summary": "**Dynamic array**-এর size compile time-এ জানা থাকে না—runtime-এ allocate ও resize করা হয়। এটি খালি square bracket `[]` দেখে চেনা যায়।",
+      "codeExamples": [
+        {
+          "title": "Dynamic array declaration",
+          "language": "systemverilog",
+          "code": "int \t\tm_mem []; \t// Dynamic array, size unknown but it holds integer values",
+          "explanation": "খালি `[]` নির্দেশ করে যে `m_mem` একটি dynamic array, যা runtime-এ নির্ধারিত সংখ্যক `int` element ধারণ করতে পারবে (যেমন একটি টেস্টে কতগুলো packet পাঠানো হবে তা আগে থেকে জানা না থাকলে)।"
+        }
+      ]
+    },
+    {
+      "heading": "Associative Arrays",
+      "summary": "**Associative array** sequential index-এর বদলে একটি **key**-এর বিপরীতে data সংরক্ষণ করে। Square bracket-এর ভেতরে একটি data type থাকলে সেটিই key type নির্দেশ করে।",
+      "codeExamples": [
+        {
+          "title": "Associative arrays with int and string keys",
+          "language": "systemverilog",
+          "code": "int \t\tm_data [int]; \t\t\t// Key is of type int, and data is also of type int\nint \t\tm_name [string]; \t\t// Key is of type string, and data is of type int\n\nm_name [\"Rachel\"] = 30;\nm_name [\"Orange\"] = 2;\n\nm_data [32'h123] = 3333;",
+          "explanation": "`m_data` ও `m_name` উভয়ের data type `int`, তবে `m_data`-এর key হলো `int` এবং `m_name`-এর key হলো `string`। বিশাল address space বা transaction ID-এর মতো sparse data-তে সব index allocate না করেই সরাসরি lookup করা যায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`int m_name [string];`-এ `string` কি data type নাকি key type? — **Key type**। Square bracket-এর ভেতরের type সবসময় lookup key নির্দেশ করে, আর নামের আগের type (`int`) সংরক্ষিত data type বোঝায়।"
+      }
+    },
+    {
+      "heading": "Queues",
+      "summary": "**Queue**-তে দুই প্রান্ত থেকেই data push ও pop করা যায়। Square bracket-এর ভেতরে `$` চিহ্ন থাকলে সেটি queue।",
+      "codeExamples": [
+        {
+          "title": "Unbounded queue push and pop",
+          "language": "systemverilog",
+          "code": "int \tm_queue [$]; \t\t// Unbound queue, no size\n\n\nm_queue.push_back(23); \t\t// Push into the queue\n\nint data = m_queue.pop_front(); // Pop from the queue",
+          "explanation": "`[$]` দিয়ে unbounded queue তৈরি করা হয়েছে। `push_back(23)` শেষে element যোগ করে এবং `pop_front()` সামনে থেকে FIFO ক্রমে বের করে `data`-তে রাখে। Scoreboard ও transaction pipeline-এর জন্য এটি সবচেয়ে প্রচলিত।"
+        }
+      ]
+    },
+    {
+      "heading": "Choosing the Right Array Type (Scenario Example)",
+      "summary": "Random 32-bit transaction ID দিয়ে outstanding read request track ও response এলে remove করার জন্য sparse lookup দরকার—তাই এখানে **associative array** সেরা পছন্দ।",
+      "codeExamples": [
+        {
+          "title": "Tracking pending requests by sparse 32-bit transaction ID",
+          "language": "systemverilog",
+          "code": "// Associative array: key = transaction ID, data = the outstanding request\nmy_transaction pending_reqs [bit [31:0]];\n\n// Add an outstanding request\npending_reqs[tx_id] = req;\n\n// Look up and remove it once the response arrives\nif (pending_reqs.exists(resp_id)) begin\n  my_transaction original_req = pending_reqs[resp_id];\n  pending_reqs.delete(resp_id);\nend",
+          "explanation": "Transaction ID গুলো dense `0..N` range নয়, বরং sparse 32-bit মান। তাই `pending_reqs [bit [31:0]]` সরাসরি key দিয়ে lookup ও `delete()` করে, অপ্রয়োজনীয় memory খরচ ছাড়াই।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Comparison of SystemVerilog Array Categories",
+    "headers": ["Array Type", "Declaration Syntax", "Sizing", "Best Use Case"],
+    "rows": [
+      ["Static (Packed)", "`bit [msb:lsb] a;`", "Fixed at compile time", "RTL buses, registers, contiguous bit vectors"],
+      ["Static (Unpacked)", "`int a [N];`", "Fixed at compile time", "Fixed-depth register files, known-size tables"],
+      ["Dynamic", "`int a [];`", "Allocated/resized at runtime", "Runtime-sized lists of same-typed elements"],
+      ["Associative", "`int a [key_type];`", "Sparse, allocated on write", "Lookup by sparse address, ID, or string key"],
+      ["Queue", "`int a [$];`", "Grows/shrinks dynamically", "FIFOs, scoreboards, strict-order push/pop"]
+    ]
+  },
+  "commonMistakes": [
+    "**Size অজানা থাকা সত্ত্বেও static array ব্যবহার**: `int m_mem [100];` নিলে কম entry-তে memory অপচয় হয় এবং 100-এর বেশি হলে overflow হয়—dynamic array বা queue ব্যবহার করুন।",
+    "**Associative array insertion order ধরে রাখে মনে করা**: এটি key অনুযায়ী indexed, তাই `foreach` insertion order নিশ্চিত করে না; order দরকার হলে queue ব্যবহার করুন।",
+    "**Key type ও data type গুলিয়ে ফেলা**: `int m_name [string];`-এ `int` হলো stored data এবং `string` হলো lookup key।",
+    "**Empty queue থেকে pop করা**: `pop_front()`/`pop_back()` runtime error না দিয়ে type-এর default value রিটার্ন করে (শুধু warning দিতে পারে), যা আসল bug লুকিয়ে রাখতে পারে। তাই আগে `size()` চেক করুন।"
+  ],
+  "interviewNotes": [
+    "SystemVerilog-এর ৪টি array category কী কী এবং কীভাবে চেনা যায়? — Static (compile-time range/size), Dynamic (`[]`), Associative (`[key_type]`), Queue (`[$]`)।",
+    "`bit [15:0] m_mem [10:0];`-এ কয়টি packed ও কয়টি unpacked dimension আছে? — ১টি packed (`[15:0]`) এবং ১টি unpacked (`[10:0]`)।",
+    "Empty queue-তে `pop_front()` কল করলে কী হয়? — Runtime error না হয়ে default value রিটার্ন করে এবং simulator warning দিতে পারে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting the data structures for a verification scoreboard (`PacketScoreboard`) that monitors a DUT with a fixed-width control bus, variable-length burst transactions discovered at runtime, an ordered pipeline of expected packets, and sparse out-of-order read completions indexed by wide random transaction IDs.",
+    "tasks": [
+      "Choose and justify the right SystemVerilog array category for each of the four scoreboard structures, clearly distinguishing compile-time sizing, runtime resizing, ordered end-to-end access, and sparse key-based lookup.",
+      "Model a single mixed declaration that combines both packed and unpacked dimensions for a fixed bank of multi-bit entries, and verify how each dimension behaves under indexing and `$size()`.",
+      "Implement safe lookup-and-removal logic for out-of-order completions using the sparse key container, avoiding assumptions about insertion order or key/value type placement.",
+      "Demonstrate safe dequeue handling on the ordered pipeline when no entries are waiting so silent default values cannot mask a protocol bug.",
+      "Explain why over-allocating a fixed-size static array is the wrong fallback for unknown runtime transaction counts."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Arrays",
+      "url": "https://chipverify.com/systemverilog/systemverilog-arrays",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

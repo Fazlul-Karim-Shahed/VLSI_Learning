@@ -1,0 +1,127 @@
+{
+  "id": "systemverilog-unique-priority-case",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog 'unique' and 'priority' case",
+  "summary": "SystemVerilog-এর `unique`, `unique0` এবং `priority` qualifier `case` (এবং `casez`/`casex`)-এর ক্ষেত্রেও item-গুলো overlap করতে পারবে কিনা এবং সব সম্ভাব্য মান cover হতে হবে কিনা তা নির্ধারণ করে। এগুলো পুরোনো comment pragma (`full_case`, `parallel_case`)-এর নিরাপদ ও simulator-checked বিকল্প।",
+  "difficulty": "intermediate",
+  "tags": ["unique-case", "unique0-case", "priority-case", "full_case", "parallel_case", "casez"],
+  "addedDate": "2026-12-29",
+  "order": 9,
+  "keyRules": [
+    "Qualifier-গুলো `case`, `casez`, ও `casex` সবগুলোর সাথেই কাজ করে (যেমন `unique casez (opcode)`)।",
+    "`unique case`: overlap ও no-match (যদি `default` না থাকে) দুটোতেই violation দেয়।",
+    "`unique0 case`: কেবল overlap চেক করে; `default` ছাড়া no-match অনুমোদিত।",
+    "`priority case`: source order বজায় রাখে, overlap অনুমোদিত; কেবল `default` ছাড়া no-match হলে violation দেয়।",
+    "`default` কেবল \"no match\" চেক পূরণ করে—overlap চেক কখনো বন্ধ করে না।"
+  ],
+  "usage": "CPU/DSP instruction decoder-এ wildcard overlap ধরতে `unique casez`, FSM output/next-state logic-এ `unique case`, এবং nested address region decoder-এ specific pattern আগে রাখতে `priority casez` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Behavior Table",
+      "summary": "`unique`/`priority` if-else-এর মতোই violation runtime-এ সাধারণত warning হিসেবে আসে এবং simulation চলতে থাকে।",
+      "codeExamples": [
+        {
+          "title": "unique, unique0, and priority case syntax",
+          "language": "systemverilog",
+          "code": "unique   case (expression) item1: stmt; item2: stmt; [default: stmt;] endcase\nunique0  case (expression) item1: stmt; item2: stmt; [default: stmt;] endcase\npriority case (expression) item1: stmt; item2: stmt; [default: stmt;] endcase",
+          "explanation": "Wildcard pattern-সহ `casez`/`casex`-এও একইভাবে ব্যবহার করা যায়।"
+        }
+      ],
+      "table": {
+        "headers": ["Qualifier", "Violation if >1 item matches", "Violation if no item matches & no `default`", "Item that runs"],
+        "rows": [
+          ["`unique`", "Yes", "Yes", "The matching item; with overlap, the first match"],
+          ["`unique0`", "Yes", "No", "The matching item; with overlap, the first match"],
+          ["`priority`", "No", "Yes", "The first matching item, in source order"]
+        ]
+      }
+    },
+    {
+      "heading": "unique and unique0 case",
+      "summary": "`unique` ও `unique0` overlap প্রতিরোধ করে না—বরং চেক করে violation রিপোর্ট করে এবং প্রথম matching item execute করে।",
+      "codeExamples": [
+        {
+          "title": "unique case: no item matches (NOCOND)",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [1:0] \tabc;\n\n  initial begin\n    abc = 1;\n\n    // None of the case items match the value in \"abc\"\n    // A violation is reported here\n    unique case (abc)\n      0 : $display (\"Found to be 0\");\n      2 : $display (\"Found to be 2\");\n    endcase\n  end\nendmodule",
+          "output": "ncsim> run\nncsim: *W,NOCOND: Unique case violation:  Every case item expression was false.\n            File: ./testbench.sv, line = 9, pos = 14\n           Scope: tb\n            Time: 0 FS + 1\n\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`abc = 1` কোনো item-এ মেলেনি এবং `default` নেই বলে `NOCOND` warning আসে। `unique0` বা `default` থাকলে কোনো warning আসত না।"
+        },
+        {
+          "title": "unique case: multiple items match (MCONDE)",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [1:0] \tabc;\n\n  initial begin\n    abc = 0;\n\n    // Multiple case items match the value in \"abc\"\n    // A violation is reported here\n    unique case (abc)\n      0 : $display (\"Found to be 0\");\n      0 : $display (\"Again found to be 0\");\n      2 : $display (\"Found to be 2\");\n    endcase\n  end\nendmodule",
+          "output": "ncsim> run\nFound to be 0\nncsim: *W,MCONDE: Unique case violation:  Multiple matching case item expressions at {line=10:pos=6 and line=11:pos=6}.\n            File: ./testbench.sv, line = 9, pos = 14\n           Scope: tb\n            Time: 0 FS + 1\n\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "দুটি item `0`-তে match করায় প্রথমটি run করে এবং `MCONDE` দুটি line নম্বরসহ রিপোর্ট দেয়। `casez` wildcard overlap ধরতে এই চেক বিশেষভাবে কার্যকর।"
+        }
+      ]
+    },
+    {
+      "heading": "priority case",
+      "summary": "`priority` ক্রমানুসারে প্রথম match execute করে; overlap অনুমোদিত, তবে `default` ছাড়া কিছু না মিললে `NOCOND` warning দেয়।",
+      "codeExamples": [
+        {
+          "title": "priority case allows overlapping items",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [1:0] \tabc;\n\n  initial begin\n    abc = 0;\n\n    // First match is executed\n    priority case (abc)\n      0 : $display (\"Found to be 0\");\n      0 : $display (\"Again found to be 0\");\n      2 : $display (\"Found to be 2\");\n    endcase\n  end\nendmodule",
+          "output": "ncsim> run\nFound to be 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "আগের overlapping কোডেই `priority` কোনো warning ছাড়াই প্রথম match চালায়। তবে `abc` `1` বা `3` হলে `default` না থাকায় `NOCOND` আসত।"
+        }
+      ]
+    },
+    {
+      "heading": "Digital Design: Replacing full_case / parallel_case Pragmas",
+      "summary": "আগের `// synopsys parallel_case` ও `// synopsys full_case` comment simulator ignore করত বলে নীরবে sim-vs-synth mismatch হতো; SystemVerilog qualifier একই synthesis intent প্রকাশ করে এবং simulation-এ চেকও করে।",
+      "table": {
+        "headers": ["Qualifier", "Synthesis meaning", "Equivalent pragmas"],
+        "rows": [
+          ["`unique`", "Parallel logic; unlisted values are don't-care", "`full_case` `parallel_case`"],
+          ["`unique0`", "Parallel logic only", "`parallel_case`"],
+          ["`priority`", "Order kept; unlisted values are don't-care", "`full_case`"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "3-state FSM output decode with unique case",
+          "language": "systemverilog",
+          "code": "typedef enum logic [1:0] {IDLE, READ, WRITE} state_t;   // 2'b11 unused\n\nmodule ctrl_decode (\n  input  state_t state,\n  output logic   rd_en,\n  output logic   wr_en\n);\n  always_comb begin\n    rd_en = 1'b0;                  // defaults: outputs always assigned\n    wr_en = 1'b0;\n    unique case (state)            // items never overlap; 2'b11 is impossible\n      IDLE  : ;                    // nothing to drive\n      READ  : rd_en = 1'b1;\n      WRITE : wr_en = 1'b1;\n    endcase\n  end\nendmodule",
+          "explanation": "ব্যবহৃত না হওয়া `2'b11`-কে synthesis don't-care ধরে, আর simulation-এ কখনো `2'b11` এলে warning দেয়। Log filter না করে violation-এর মূল কারণ fix করুন।"
+        },
+        {
+          "title": "Overlapping opcode decoder with priority casez",
+          "language": "systemverilog",
+          "code": "always_comb begin\n  priority casez (opcode)\n    4'b11?? : unit = 2'd2;   // branch: most specific pattern first\n    4'b1??? : unit = 2'd1;   // ALU: overlaps with the line above\n    4'b0??? : unit = 2'd0;   // load/store\n  endcase\nend",
+          "explanation": "`11??` হলো `1???`-এর subset—`unique` দিলে `11` দিয়ে শুরু সব opcode-এ `MCONDE` আসত; তাই `priority` সঠিক। তিনটি pattern সব ১৬টি মান cover করে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Reset-এর আগে `X` expression থেকে violation**: 4-state state register reset-এর আগে `X` থাকে, যা কোনো item-এ মেলে না—ফলে time 0-তে `NOCOND` আসতে পারে; তবে reset-এর **পরের** যেকোনো violation অবশ্যই investigate করুন।",
+    "**`default` সব চেক বন্ধ করে মনে করা**: `default` কেবল no-match চেক ঢাকে; `unique`/`unique0`-এর overlap চেক তবু `MCONDE` রিপোর্ট করবে।",
+    "**Non-overlapping item-এ `priority` ব্যবহার করা**: Exclusive item-এ `priority` দিলে overlap চেক ও parallel-logic optimization দুটোই হারান; `unique` ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "`unique case` ও পুরোনো `// synopsys full_case parallel_case`-এর মূল সুবিধা কী? — Comment pragma simulator ignore করত (silent sim-vs-synth mismatch); `unique` simulation-এ runtime চেক করে এবং synthesis-এ একই optimization দেয়।",
+    "Multiple-match উদাহরণে `default:` যোগ করলে কি `MCONDE` warning বন্ধ হয়? — **না**; `default` কেবল no-match চেক সমাধান করে, overlap চেক নয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are modernizing legacy RTL decoders (`insn_decode` and `ctrl_decode`) that currently rely on `full_case`/`parallel_case` comment pragmas across an enum-based FSM and an overlapping wildcard opcode table.",
+    "tasks": [
+      "Replace the legacy pragmas with the exact matching SystemVerilog case qualifiers (`unique`, `unique0`, `priority`) for both exclusive FSM states and intentionally overlapping `casez` wildcard patterns.",
+      "Demonstrate both `NOCOND` and `MCONDE` runtime violations, including why adding a `default` branch never silences overlap checks.",
+      "Verify how pre-reset `X` values on a 4-state state register trigger time-zero violations and distinguish those from post-reset design bugs.",
+      "Explain why using `priority` on naturally exclusive items sacrifices both verification checks and parallel synthesis optimization."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog 'unique' and 'priority' case",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unique-priority-case",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

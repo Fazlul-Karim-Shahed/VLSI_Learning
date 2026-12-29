@@ -1,0 +1,185 @@
+{
+  "id": "systemverilog-datatypes",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog Data Types",
+  "summary": "SystemVerilog হলো Verilog-এর extension যা hardware describe করার পাশাপাশি complex testbench তৈরির জন্য C-like data types যোগ করে। Verilog-এর `reg` ও `wire` শুধুমাত্র hardware behavior বোঝাতে যথেষ্ট হলেও efficient verification ও better encapsulation-এর জন্য SystemVerilog-এ enhanced literal, `real`, `string`, `struct`, fixed array ও `void`-এর মতো সুবিধা দেওয়া হয়েছে।",
+  "difficulty": "basic",
+  "tags": ["data-types", "4-state", "literals", "real", "string", "struct", "arrays", "void", "casting"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "SystemVerilog-এর প্রতিটি signal-এর ভিত্তি হলো **4-state value system**: `0`, `1`, `X` (unknown), এবং `Z` (high-impedance)।",
+    "Unbased unsized enhanced literal (`'0`, `'1`, `'x`, `'z`) শুধুমাত্র single-digit fill value হিসেবে কাজ করে—width না জেনেই পুরো vector fill করা যায়।",
+    "Structure literal assign করতে সবসময় leading apostrophe সহ `'{...}` syntax ব্যবহার করতে হয়; সাধারণ `{...}` হলো concatenation।",
+    "`void` শুধুমাত্র **function**-এর return type হিসেবে ব্যবহার করা যায়—`task` কখনো return type declare করে না।",
+    "`real` থেকে `int`-এ direct assignment বা casting করলে **rounding** হয় (`.5` হলে zero থেকে দূরে round হয়), কিন্তু `$rtoi()` ব্যবহার করলে **truncation** হয়।"
+  ],
+  "usage": "বাস্তব verification environment-এ test name, config file path ও log message-এর জন্য `string`, transaction field-গুলো (address, data, control) একসাথে রাখতে `struct`, এবং analog-mixed-signal বা power-aware testbench-এ exact timing/voltage-এর জন্য `real` ব্যাপকভাবে ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Comments",
+      "summary": "SystemVerilog-এ single-line (`//`) এবং multi-line block comment (`/* ... */`) উভয়ই সাপোর্ট করে। Block comment-এর ভেতরে single-line comment লেখা গেলেও আরেকটি block comment nest করা যায় না।",
+      "codeExamples": [
+        {
+          "title": "Single-line and multi-line comments",
+          "language": "systemverilog",
+          "code": "// This is a one-line comment\n\n/* This is a multiple line comment.\nSince this line is within the block comment symbols, it is a comment.\n*/  \n\n/* Another multiple line comment\n// A nested one-line comment inside a block comment is fine.\nBut a block comment cannot be nested in another block comment.\n*/",
+          "explanation": "`//` লাইনের শেষ পর্যন্ত comment হিসেবে ধরে; `/* ... */` একাধিক লাইন ঢেকে রাখে। Block comment-এর ভেতরে `/* ... */` nest করলে syntax error হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Four-State Value System",
+      "summary": "SystemVerilog-এর variable বা net চারটি logic state ধরে রাখতে পারে—যা বাস্তব hardware-এর ভোল্টেজ ও অজানা/floating অবস্থা মডেল করে।",
+      "table": {
+        "headers": ["State", "Description"],
+        "rows": [
+          ["`0`", "Logic state 0 — variable/net 0 volts-এ আছে"],
+          ["`1`", "Logic state 1 — variable/net 0.7 volts-এর বেশি কোনো মানে আছে"],
+          ["`x` or `X`", "Logic state X — variable/net `0` নাকি `1` তা অজানা"],
+          ["`z` or `Z`", "Logic state Z — net high impedance-এ আছে (যেমন unconnected/floating wire)"]
+        ]
+      }
+    },
+    {
+      "heading": "Enhanced (') Literal",
+      "summary": "Verilog-এ `'h0`, `'hZ`, `'hX` দিয়ে পুরো vector fill করা গেলেও `'h1` শুধু LSB-কে `1` করত—তাই সব বিট `1` করতে concatenation workaround লাগত। SystemVerilog-এ radix ছাড়াই `'0`, `'1`, `'x`, `'z` দিয়ে যেকোনো width-এর vector fill করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Verilog fill limitation and concatenation workaround",
+          "language": "systemverilog",
+          "code": "parameter   WIDTH = 8;\n\nreg [WIDTH-1:0]   m_var;\n\nm_var = 'h0;     // Fills all bits of m_var with 0\nm_var = 'hZ;     // Fills all bits of m_var with Z\nm_var = 'hX;     // Fills all bits of m_var with X\nm_var = 'h1;     // Only LSB is 1 making the value of m_var = 8'b0000_0001\n\nm_var = {WIDTH{1'b1}};   // Workaround - Use concatenation operator to club together as many 1s required",
+          "explanation": "`WIDTH` বড় হলে বারবার `{WIDTH{1'b1}}` লেখা ঝামেলার; `'h1` কখনোই সব বিট `1` করে না, শুধু LSB-তে `1` বসায়।"
+        },
+        {
+          "title": "SystemVerilog unbased unsized fill literals",
+          "language": "systemverilog",
+          "code": "module tb;\n  reg [7:0]  m_var1;\n  reg [15:0] m_var2;\n  \n  initial begin\n    m_var1 = '1;\n    m_var2 = '1;\n  \n    $display(\"m_var1=0x%0h  m_var2=0x%0h\", m_var1, m_var2);\n  \n    // This does not work - Radix must be specified !\n    //m_var1 = 'F0;\n    //m_var2 = 'cafe;\n  end\nendmodule",
+          "output": "xcelium> run\nm_var1=0xff  m_var2=0xffff\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`'1` লেখায় `m_var1` (8-bit) হয়ে গেছে `0xff` এবং `m_var2` (16-bit) হয়ে গেছে `0xffff`। কিন্তু `'F0` বা `'cafe`-এর মতো multi-digit literal-এ radix উল্লেখ করা বাধ্যতামূলক, নইলে compile error হয়।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Width-Independent Fill",
+        "content": "যেমন `reg [15:0] status;` থাকলে `status = '1;` লিখলেই width না জেনে বা repeat না করে সব 16 bit `1` হয়ে যায়।"
+      }
+    },
+    {
+      "heading": "Floating Point / Exponential Numbers",
+      "summary": "`real` data type দিয়ে fixed-point (যেমন `2.8`) বা exponential (যেমন `7.2e6`) সংখ্যা সংরক্ষণ করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Storing and displaying real numbers",
+          "language": "systemverilog",
+          "code": "module tb;\n  real  pi;        // Declared to be of type real\n  real  freq;\n  \n  initial begin\n    pi   = 3.14;    // Store floating point number\n    freq = 1e6; \t// Store exponential number\n  \n    $display (\"Value of pi = %f\", pi);\n    $display (\"Value of pi = %0.3f\", pi);\n    $display (\"Value of freq = %0d\", freq);\n  end\nendmodule",
+          "output": "xcelium> run\nValue of pi = 3.140000\nValue of pi = 3.140\nValue of freq =     1000000\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`%f` default 6 দশমিক ঘর দেখায়, `%0.3f` ঠিক 3 দশমিক ঘর দেখায়, আর `1e6` exponential মান `%0d` দিয়ে `1000000` হিসেবে প্রিন্ট হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Strings",
+      "summary": "String literal-এ raw newline দেওয়া অবৈধ—কোডে একাধিক লাইনে ভাগ করতে `\\` (line continuation) এবং আউটপুটে নতুন লাইন আনতে `\\n` escape sequence ব্যবহার করতে হয়। Integral type-এ প্রতিটি character 8 bit জায়গা নেয়, কিন্তু `string` data type-এ fixed bit width লাগে না।",
+      "codeExamples": [
+        {
+          "title": "Multiline string literals and integral vs string storage",
+          "language": "systemverilog",
+          "code": "// Strings can be split into multiple lines [for visual appeal] by the using \"\" character\n// A raw newline inside a string literal is illegal unless the line ends with \"\\\" (line continuation)\n// The \"\\\" continuation is dropped, so this does NOT add a newline to the output\n// Result: New York is an awesome place. So energetic and vibrant.\n$display (\"New York is an awesome place. \\\nSo energetic and vibrant.\");\n\n// Use the \"\\n\" escape sequence to actually generate a newline in the output\n// Result:\n// New York is an awesome place.\n// So energetic and vibrant.\n$display (\"New York is an awesome place.\\nSo energetic and vibrant.\");\n\n// To store a string literal in an integral type, each character will require 8 bits\nbyte \t\tmyLetter \t= \"D\";\nbit [7:0] \tmyNewLine \t= \"\\n\";\n\n// \"Hello World\" has 11 characters and each character requires 8-bits\nbit [8*11:1] myMessage  = \"Hello World\";\nstring       myMessage2 = \"Hello World\";    // Uses \"string\" data type",
+          "explanation": "`\\` শুধু source code লাইন ভাঙে, output-এ newline তৈরি করে না; আসল newline-এর জন্য `\\n` দিতে হয়। `\"Hello World\"`-এ 11টি character থাকায় integral vector হিসেবে `8*11` = 88 bit লেগেছে, কিন্তু `string` নিজেই ডায়নামিকভাবে জায়গা নেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Structures",
+      "summary": "`struct` একাধিক ভিন্ন type-এর variable একসাথে একটি collection-এ রাখে এবং `typedef` দিয়ে reusable type বানানো যায়। Member-গুলোতে positional, named, `default`, type-key, বা replication দিয়ে মান assign করা যায়।",
+      "codeExamples": [
+        {
+          "title": "typedef struct, literal assignments, and array of structs",
+          "language": "systemverilog",
+          "code": "// Create a structure to store \"int\" and \"real\" variables\n// A name is given to the structure and declared to be a data type so\n// that this name \"s_money\" can be used to create structure variables\ntypedef struct {\n\tint \tcoins;\n\treal \tdollars;\n} s_money;\n\n// Create a structure variable of type s_money\ns_money wallet;  \n  \nwallet = '{5, 19.75};                       // Assign direct values to a structure variable\nwallet = '{coins:5, dollars:19.75};         // Assign values using member names\nwallet = '{default:0};                      // Assign all elements of structure to 0\nwallet = s_money'{int:1, dollars:2};        // Type-key (int:1) sets coins to 1; name-key sets dollars to 2 directly\n\n// Create a structure that can hold 3 variables and initialize them with 1\nstruct {\n\tint  A, B, C;\n} ABC = '{3{1}}; \t\t\t\t\t\t\t// A = B = C = 1\n\n// Assigning an array of structures\ns_money purse [1:0] = '{'{2, 4.25}, '{7,1.5}};",
+          "explanation": "`'{5, 19.75}` positional assignment, `'{coins:5, dollars:19.75}` named assignment, আর `'{default:0}` সব member-কে `0` করে। `s_money'{int:1, dollars:2}`-এ type-key (`int:1`) `coins`-কে `1` এবং name-key `dollars`-কে `2` সেট করে; `'{3{1}}` সব 3টি member-কে `1` করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`wallet = '{default:0};` কী করে? — প্রতিটি member আলাদা করে নাম না লিখেই `wallet`-এর সব member (`coins` এবং `dollars` দুটোই) `0` করে দেয়।"
+      }
+    },
+    {
+      "heading": "Fixed Arrays",
+      "summary": "Fixed array একই type-এর একাধিক মান contiguous location-এ রাখে এবং index দিয়ে access করা যায়। 1D ও multi-dimensional উভয় array-ই `foreach` দিয়ে সহজে iterate করা যায়।",
+      "codeExamples": [
+        {
+          "title": "1D and 2D fixed arrays with foreach",
+          "language": "systemverilog",
+          "code": "module tb;\n  \t// The following two representations of fixed arrays are the same\n  \t// myFIFO and urFIFO have 8 locations where each location can hold an integer value\n  \t// [0] | [1] | [2] | [3] | [4] | [5] | [6] | [7]\n  \tint   myFIFO  [0:7];\n  \tint   urFIFO  [8];\n\n   \t// Multi-dimensional arrays\n  \t// [0][0] | [0][1] | [0][2]\n    // [1][0] | [1][1] | [1][2]\n  \tint   myArray  [2][3];\n\n  \tinitial begin\n      myFIFO[5] = 32'hface_cafe;     // Assign value to location 5 in 1D array\n      myArray [1][1] = 7;\t         // Assign to location 1,1 in 2D array\n  \n      // Iterate through each element in the array\n      foreach (myFIFO[i])\n        $display (\"myFIFO[%0d] = 0x%0h\", i, myFIFO[i]);\n  \n      // Iterate through each element in the multidimensional array\n      foreach (myArray[i])\n        foreach (myArray[i][j])\n          $display (\"myArray[%0d][%0d] = %0d\", i, j, myArray[i][j]);\n  \n\tend\nendmodule",
+          "output": "ncsim> run\nmyFIFO[0] = 0x0\nmyFIFO[1] = 0x0\nmyFIFO[2] = 0x0\nmyFIFO[3] = 0x0\nmyFIFO[4] = 0x0\nmyFIFO[5] = 0xfacecafe\nmyFIFO[6] = 0x0\nmyFIFO[7] = 0x0\nmyArray[0][0] = 0\nmyArray[0][1] = 0\nmyArray[0][2] = 0\nmyArray[1][0] = 0\nmyArray[1][1] = 7\nmyArray[1][2] = 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`int myFIFO [0:7];` এবং `int urFIFO [8];` একই অর্থ প্রকাশ করে—৮টি `int` element। Unassigned element-গুলোর default মান `0` (`int` 2-state হওয়ায়); nested `foreach` দিয়ে 2D `myArray`-এর সব element print হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Void Data Type",
+      "summary": "`void` কোনো অস্তিত্বহীন data বোঝায়; একটি `function` কোনো মান return করবে না—তা স্পষ্ট করতে `function void` লেখা হয়।",
+      "codeExamples": [
+        {
+          "title": "void return type on function vs invalid task void",
+          "language": "systemverilog",
+          "code": "function void display ();\n\t$display (\"Am not going to return any value\");\nendfunction\n\ntask void display ();\n\t#10 $display (\"Me neither\");\nendtask",
+          "explanation": "`function void display()` বৈধ SystemVerilog syntax কারণ function সাধারণত value return করে (না করলে `void` দিতে হয়)। কিন্তু `task void display()` **অবৈধ**—task কখনো কোনো return type declare করে না।"
+        }
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Factual Note on task void",
+        "content": "উপরের `task void display()` লাইনটি valid SystemVerilog নয়। শুধুমাত্র `function` return type (বা `void`) declare করতে পারে; \"no return value\" behavior চাইলে কোনো return type ছাড়াই plain `task` লিখতে হবে।"
+      }
+    },
+    {
+      "heading": "real to int Conversion",
+      "summary": "`real` সংখ্যাকে integer-এ convert করলে (direct assignment বা cast) সেটি truncate না হয়ে **nearest integer-এ round** হয়; fractional অংশ ঠিক `0.5` হলে zero থেকে দূরে round হয়। Truncation চাইলে `$rtoi()` system task ব্যবহার করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Casting (rounds) vs system tasks ($rtoi truncates)",
+          "language": "systemverilog",
+          "code": "// Casting will perform rounding\nint'(2.0 * 3.0)\nshortint'({8'hab, 8'hef})\n\n// Using system tasks will truncate\ninteger  \t$rtoi ( real_val )\nreal \t\t$itor ( int_val)",
+          "explanation": "`int'(...)` cast ও direct assignment rounding করে (যেমন `2.5` → `3`, `-2.5` → `-3`), আর `$rtoi(real_val)` fractional অংশ কেটে truncate করে এবং `$itor(int_val)` integer-কে `real`-এ রূপান্তর করে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**`'F0` বা `'cafe`-কে fill literal হিসেবে ব্যবহার করা**: unbased unsized literal শুধু একক digit `0`, `1`, `x`, বা `z` নেয়। Multi-digit বা radix-যুক্ত মানের জন্য `'hF0`-এর মতো radix স্পষ্ট করতে হবে।",
+    "**Structure assignment-এ `'{...}`-এর বদলে `{...}` লেখা**: plain curly braces হলো concatenation, structure literal নয়—leading apostrophe বাদ দেওয়া সবচেয়ে সাধারণ syntax ভুল।",
+    "**`function`-এর মতো `task`-এও `void` বসানো**: `task` কখনো return type declare করে না; plain `task` ব্যবহার করতে হবে।"
+  ],
+  "interviewNotes": [
+    "Verilog-এ `'h1` সব বিট `1` না করলেও SystemVerilog-এ কী কাজ করে? — unbased unsized `'1` লিখলেই variable-এর width অনুযায়ী সব বিট `1` হয়ে যায়।",
+    "`int'(real_val)` এবং `$rtoi(real_val)`-এর মধ্যে পার্থক্য কী? — `int'(...)` nearest integer-এ **round** করে (`0.5` হলে away from zero), আর `$rtoi()` **truncate** করে।",
+    "String literal-এ `\\` (backslash line continuation) এবং `\\n`-এর পার্থক্য কী? — `\\` শুধু source লাইন ভাঙে (output-এ newline হয় না); `\\n` output-এ আসল newline তৈরি করে।",
+    "`task void foo();` কি valid SystemVerilog? — না, শুধুমাত্র `function`-ই `void` বা return type নিতে পারে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are bootstrapping a mixed-signal SoC testbench where a single top-level setup block tracks reset masks of parameterized width, logs formatted multi-line diagnostics, records scaled voltage/frequency metrics, and stores per-channel calibration entries inside a structured record array (`cal_entry_t` with numeric and floating-point fields).",
+    "tasks": [
+      "Initialize parameterized status/mask vectors with all-zeros, all-ones, unknown, and high-impedance patterns without hardcoding vector widths or falling back to concatenation workarounds, and demonstrate which literal forms trigger compile errors.",
+      "Model formatted log messages split across source lines for readability without introducing unintended output newlines, and contrast storing text in fixed-width integral vectors versus dynamic `string` variables.",
+      "Populate a typed structure and a small fixed array of structures using every initialization style—positional, named, default, type-key mixed with name-key, and replication—while avoiding the classic concatenation-vs-literal syntax mistake.",
+      "Compare 1D equivalent declarations and iterate a multi-dimensional fixed array with nested `foreach`, confirming default element values for unassigned entries.",
+      "Convert floating-point measurements (including exact half-integer positive and negative values) to integers using both casting/direct assignment and system tasks to verify rounding versus truncation behavior.",
+      "Include zero-return-value helper routines and demonstrate why applying `void` works on one procedural routine kind but fails to compile on the other, alongside legal versus illegal nested comment styles."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Data Types",
+      "url": "https://chipverify.com/systemverilog/systemverilog-datatypes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

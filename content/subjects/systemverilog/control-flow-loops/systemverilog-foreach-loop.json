@@ -1,0 +1,143 @@
+{
+  "id": "systemverilog-foreach-loop",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog foreach loop",
+  "summary": "`foreach` loop আলাদা index variable declare বা size track না করেই array-এর প্রতিটি valid index-এ ঘোরে। এটি বাম bound থেকে ডান bound-এর দিকে iterate করে এবং fixed-size array-এর ওপর অধিকাংশ synthesis tool-এ unroll হয়।",
+  "difficulty": "basic",
+  "tags": ["foreach", "arrays", "multidimensional", "associative-array", "queue", "loops"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "Iterator variable স্বয়ংক্রিয়ভাবে declare হয়, loop-এর ভেতরেই local থাকে, এবং **read-only** (modify করা যায় না)।",
+    "Iteration সর্বদা declared range-এর **বাম bound থেকে ডান bound** পর্যন্ত চলে (`[7:0]` → 7 down to 0)।",
+    "Multidimensional array-এর জন্য portable IEEE 1800 ফর্ম হলো comma-separated `[i, j]`; কোনো dimension skip করতে তার slot খালি রাখুন (`[, j]`)।",
+    "Associative array-এ iterator key-এর type নেয় এবং কেবল বিদ্যমান key-গুলো ascending order-এ ঘুরে।",
+    "Fixed-size packed/unpacked array-তে `foreach` synthesizable; dynamic array, queue ও associative array কেবল testbench-এর জন্য।"
+  ],
+  "usage": "Scoreboard-এ queue/associative array (address বা ID key-যুক্ত) traverse করে unmatched transaction রিপোর্ট করতে, constraint block-এ payload-এর প্রতিটি byte constrain করতে, এবং RTL-এ parameterized width-অনুযায়ী bit-reversal বা bus mapping লিখতে `foreach` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Single-Dimensional Arrays",
+      "summary": "`foreach` fixed-size, dynamic, associative ও queue—সব ধরনের array-তে কাজ করে; একাধিক statement হলে `begin ... end` লাগে।",
+      "codeExamples": [
+        {
+          "title": "foreach syntax",
+          "language": "systemverilog",
+          "code": "foreach(<variable>[<iterator>])\n\t// Single statement\n\nforeach(<variable>[<iterator>]) begin\n\t// Multiple statements\nend",
+          "explanation": "Multidimensional array-এ প্রতি dimension-এর জন্য comma-separated নাম লিখতে হয়, যেমন `[i, j]`।"
+        },
+        {
+          "title": "Example #1: Single-dimensional array traversal and sum",
+          "language": "systemverilog",
+          "code": "module tb;\n\tint array[5] = '{1, 2, 3, 4, 5};\n\tint sum;\n\n\tinitial begin\n\t\t// Here, \"i\" is the iterator and can be named as anything you like\n\t\t// Iterate through each element from index 0 to end using a foreach\n\t\t// loop.\n\t\tforeach (array[i])\n\t\t\t$display (\"array[%0d] = %0d\", i, array[i]);\n\n\t\t// Multiple statements in foreach loop requires begin end\n\t\t// Here, we are calculating the sum of all numbers in the array\n\t\t// And because there are 2 statements within foreach there should\n\t\t// be a begin-end\n\t\tforeach (array[l_index]) begin\n\t\t\tsum += array[l_index];\n\t\t\t$display (\"array[%0d] = %0d, sum = %0d\", l_index, array[l_index], sum);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\narray[0] = 1\narray[1] = 2\narray[2] = 3\narray[3] = 4\narray[4] = 5\narray[0] = 1, sum = 1\narray[1] = 2, sum = 3\narray[2] = 3, sum = 6\narray[3] = 4, sum = 10\narray[4] = 5, sum = 15\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`int array[5]` হলো `[0:4]`-এর shorthand, তাই এখানে `foreach` ও `for (int i = 0; i < $size(array); i++)` একই ক্রমে চলে—তবে সব array-এ নয়।"
+        },
+        {
+          "title": "Equivalent for loop (only when index starts at 0 and counts up)",
+          "language": "systemverilog",
+          "code": "for (int i = 0; i < $size(array); i++) begin\n\t// Statements inside the for loop\nend",
+          "explanation": "Declared range `[N-1:0]` হলে `foreach` উল্টো দিকে (বড় থেকে ছোট) চলে বলে এটি সমতুল্য হবে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Iteration Order",
+      "summary": "`foreach` সবসময় `0` থেকে শুরু করে না—declared range-এর left bound থেকে right bound-এ চলে।",
+      "table": {
+        "headers": ["Array type", "Order of indices"],
+        "rows": [
+          ["Fixed-size, written `[N]` or `[0:N-1]`", "0 up to N-1"],
+          ["Fixed-size, written `[N-1:0]` (including packed vectors)", "N-1 down to 0"],
+          ["Dynamic array, queue", "0 up to size-1"],
+          ["Associative array", "Ascending order of the index (key)"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "High-to-low iteration on packed vector and unpacked array",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [3:0] nibble = 4'b0110;   // packed vector, declared [3:0]\n  int       arr [3:0];          // unpacked array, declared high-to-low\n\n  initial begin\n    foreach (nibble[i])          // i = 3, 2, 1, 0\n      $display (\"nibble[%0d] = %0b\", i, nibble[i]);\n\n    foreach (arr[i])             // i = 3, 2, 1, 0\n      $display (\"arr index %0d\", i);\n  end\nendmodule",
+          "explanation": "দুটোরই বাম bound বড় (`3`), তাই দুটো loop-ই `3, 2, 1, 0` ক্রমে ঘোরে।"
+        }
+      ]
+    },
+    {
+      "heading": "Example #2: Multidimensional Arrays",
+      "summary": "Nested `foreach`-এর চেয়ে IEEE 1800-এর single comma-separated `foreach (arr[i, j])` সংক্ষিপ্ত ও simulator-গুলোর মধ্যে সবচেয়ে portable।",
+      "codeExamples": [
+        {
+          "title": "Nested foreach on 5x2 array",
+          "language": "systemverilog",
+          "code": "module tb;\n  int md_array [5][2] = '{'{1,2}, '{3,4}, '{5,6}, '{7,8}, '{9,10}};\n\n\tinitial begin\n      // First iterate through the first dimension using \"i\"\n      foreach (md_array[i])\n        // For each element in first dimension \"i\", iterate through the\n        // second dimension using \"j\"\n        foreach (md_array[i][j])\n          $display(\"md_array[%0d][%0d] = %0d\", i, j, md_array[i][j]);\n\tend\nendmodule",
+          "output": "ncsim> run\nmd_array[0][0] = 1\nmd_array[0][1] = 2\nmd_array[1][0] = 3\nmd_array[1][1] = 4\nmd_array[2][0] = 5\nmd_array[2][1] = 6\nmd_array[3][0] = 7\nmd_array[3][1] = 8\nmd_array[4][0] = 9\nmd_array[4][1] = 10\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "বাইরের loop `i` (0–4) ও ভেতরের loop `j` (0–1) দিয়ে সব ১০টি element প্রিন্ট হয়।"
+        },
+        {
+          "title": "Portable comma-separated foreach (IEEE 1800)",
+          "language": "systemverilog",
+          "code": "module tb;\n  int md_array [5][2] = '{'{1,2}, '{3,4}, '{5,6}, '{7,8}, '{9,10}};\n\n  initial begin\n    // i walks the first dimension (outer), j walks the second (inner)\n    foreach (md_array[i, j])\n      $display (\"md_array[%0d][%0d] = %0d\", i, j, md_array[i][j]);\n  end\nendmodule",
+          "explanation": "Nested ফর্মের হুবহু একই output দেয়। কোনো dimension skip করতে তার জায়গা খালি রাখুন: `foreach (md_array[, j])`।"
+        }
+      ]
+    },
+    {
+      "heading": "Verification: Associative Arrays & Queues",
+      "summary": "Runtime-এ size বদলায় এমন dynamic array, queue ও associative array-তে `foreach` স্বয়ংক্রিয়ভাবে মানিয়ে নেয়।",
+      "codeExamples": [
+        {
+          "title": "Iterating string-keyed associative array",
+          "language": "systemverilog",
+          "code": "module tb;\n  int pkt_count [string];        // associative array indexed by a string\n\n  initial begin\n    pkt_count[\"write\"] = 7;\n    pkt_count[\"read\"]  = 12;\n    pkt_count[\"idle\"]  = 30;\n\n    // Visits existing keys in ascending order: \"idle\", \"read\", \"write\"\n    foreach (pkt_count[key])\n      $display (\"%s : %0d\", key, pkt_count[key]);\n  end\nendmodule",
+          "explanation": "Associative array হওয়ায় iterator `key`-এর type `string`, এবং এটি কেবল বিদ্যমান key-গুলো ascending ক্রমে (`idle`, `read`, `write`) ঘোরে।"
+        },
+        {
+          "title": "Finding maximum value in a queue",
+          "language": "systemverilog",
+          "code": "module tb;\n  int data[$] = {12, 45, 7, 33};\n  int max_val;\n\n  initial begin\n    max_val = data[0];                  // start with the first element\n    foreach (data[i])\n      if (data[i] > max_val)\n        max_val = data[i];              // keep the larger value\n    $display (\"max = %0d\", max_val);    // prints: max = 45\n  end\nendmodule",
+          "explanation": "Queue-তে ৪টি বা ৪,০০০টি element যা-ই থাকুক, `foreach` বর্তমান size অনুযায়ী কাজ করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Using foreach in Digital Design",
+      "summary": "Fixed-size array-এর bounds array declaration থেকে আসায় parameter বদলালে `foreach` নিজে থেকেই resize হয়।",
+      "codeExamples": [
+        {
+          "title": "Synthesizable bit-reversal using foreach",
+          "language": "systemverilog",
+          "code": "module bit_reverse (\n  input  logic [7:0] din,\n  output logic [7:0] dout\n);\n  always_comb begin\n    foreach (din[i])          // i = 7 down to 0, from the [7:0] declaration\n      dout[i] = din[7 - i];   // swap bit order: dout[7] = din[0], ...\n  end\nendmodule",
+          "explanation": "এটি কেবল pure wiring হিসেবে synthesize হয় (কোনো gate লাগে না)। `din` `[7:0]` হওয়ায় `i` `7` থেকে `0` পর্যন্ত ঘোরে।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Index সবসময় `0` থেকে শুরু হবে ধরে নেওয়া**: `logic [7:0] data`-তে `foreach (data[i])` `7` থেকে `0` ক্রমে ঘোরে—order-dependent logic (যেমন running sum বা first-match)-এ এতে bug হয়।",
+    "**Read-only loop variable-এ assign করা**: `foreach` body-তে `i++` compile error দেয়; element skip করতে `continue` ব্যবহার করুন।",
+    "**`foreach`-এর ভেতরে array-এর size পরিবর্তন করা**: চলাকালীন `q.delete(i)` বা `q.push_back()` করলে ফলাফল undefined; delete করার index আলাদাভাবে জমিয়ে পরে মুছুন অথবা `while` loop-এ `q.size()` চেক করুন।"
+  ],
+  "interviewNotes": [
+    "`logic [7:0] mem [1:4];` হলে `foreach (mem[a])` কোন ক্রমে চলে? — `1, 2, 3, 4`। Unpacked range `[1:4]`-এর বাম থেকে ডানে ঘোরে; packed width `[7:0]` এই loop-এর অংশ নয়।",
+    "Fixed-size vs associative array-এ `foreach` iterator-এর type কী? — Fixed-size/dynamic/queue-এ `int`, আর associative array-এ key-এর declared type (যেমন `string`)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are implementing a verification scoreboard (`sb_checker`) and a synthesizable bit-manipulation helper (`lane_reorder`) that walk 1D/2D tables, dynamic queues, and keyed associative arrays safely.",
+    "tasks": [
+      "Iterate over a 2D fixed-size matrix using the portable single-header multi-index syntax, and also demonstrate skipping a dimension slot.",
+      "Compare traversal order across a `[N]` array, a `[N-1:0]` packed/unpacked vector, a `[1:N]` unpacked array with packed elements, and a string-keyed associative array.",
+      "Compute summary statistics over a queue and handle selective element removal safely without mutating the queue size inside `foreach`.",
+      "Write a synthesizable fixed-width bit/lane reordering block using `foreach` and note why read-only iterators forbid manual incrementing (using `continue` instead)."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog foreach loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-foreach-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

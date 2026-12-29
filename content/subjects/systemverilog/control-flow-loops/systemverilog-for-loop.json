@@ -1,0 +1,120 @@
+{
+  "id": "systemverilog-for-loop",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog for loop",
+  "summary": "`for` loop initialization, exit condition এবং step modifier একই header-এ রাখে—যা RTL design ও testbench উভয় ক্ষেত্রেই সবচেয়ে বেশি ব্যবহৃত loop। Constant bounds ও timing control ছাড়া এটি synthesis-এ parallel hardware হিসেবে unroll হয়।",
+  "difficulty": "basic",
+  "tags": ["for-loop", "unroll", "priority-encoder", "increment", "loops", "rtl"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "Execution ক্রম: **Initialization** (শুরুতে একবার) → **Condition** (প্রতি pass-এর আগে) → **Body** → **Modifier** (প্রতি pass-এর শেষে)।",
+    "Header-এ declare করা variable (যেমন `int i = 0`) কেবল loop-এর ভেতরেই valid—বাইরে access করলে compile error।",
+    "Condition বাদ দিলে (`for (;;)`) infinite loop তৈরি হয়।",
+    "Constant bounds (literal বা parameter) এবং timing control (`#`, `@`) ছাড়া `for` loop synthesizable; iteration order hardware-এর priority ঠিক করে।"
+  ],
+  "usage": "RTL-এ parameterized priority encoder, arbiter, leading-zero counter, parity/CRC generator ও popcount লিখতে `always_comb`-এর ভেতরে `for` loop ব্যবহৃত হয়; testbench-এ variable bound বা `$size()` ও clock wait-সহ flexible iteration-এ এটি কাজে লাগে।",
+  "sections": [
+    {
+      "heading": "Syntax & Increment/Decrement Operators",
+      "summary": "Header-এ SystemVerilog-এর C-style `++` / `--` operator ব্যবহার করা যায়; একক step হিসেবে `i++` ও `++i` একই আচরণ করে।",
+      "codeExamples": [
+        {
+          "title": "for loop syntax",
+          "language": "systemverilog",
+          "code": "for ( [initialization]; <condition>; [modifier])\n\t// Single statement\n\nfor ( [initialization]; <condition>; [modifier]) begin\n\t// Multiple statements\nend",
+          "explanation": "একাধিক statement হলে `begin ... end` দিতে হবে; initialization ও modifier অংশে comma দিয়ে একাধিক expression লেখা যায়।"
+        }
+      ],
+      "table": {
+        "headers": ["Statement", "Description"],
+        "rows": [
+          ["`j = i++`", "Post-increment: assign `i` to `j`, then increment `i` by 1"],
+          ["`j = ++i`", "Pre-increment: increment `i` by 1, then assign `i` to `j`"],
+          ["`j = i--`", "Post-decrement: assign `i` to `j`, then decrement `i` by 1"],
+          ["`j = --i`", "Pre-decrement: decrement `i` by 1, then assign `i` to `j`"]
+        ]
+      }
+    },
+    {
+      "heading": "Using for Loop in Digital Design (Unrolling)",
+      "summary": "Bounds constant হলে synthesis tool loop-টি unroll করে প্রতিটি iteration-এর জন্য একটি করে parallel hardware slice তৈরি করে; পরের iteration-এর assignment output-এর কাছাকাছি থাকায় সেটি আগে-থাকা assignment-কে overwrite করে priority পায়।",
+      "codeExamples": [
+        {
+          "title": "Parameterized priority encoder in always_comb",
+          "language": "systemverilog",
+          "code": "module priority_encoder #(parameter WIDTH = 8) (\n    input  logic [WIDTH-1:0] req,\n    output logic [$clog2(WIDTH)-1:0] grant,\n    output logic valid\n);\n\n    always_comb begin\n        grant = '0;\n        valid = 1'b0;\n\n        // Process from LOW to HIGH priority, so higher index overwrites lower\n        for (int i = 0; i < WIDTH; i++) begin\n            if (req[i]) begin\n                grant = i;\n                valid = 1'b1;\n            end\n        end\n    end\n\nendmodule",
+          "explanation": "Loop বিট `0` থেকে উপরে স্ক্যান করায় সর্বোচ্চ active index শেষ পর্যন্ত `grant`-এ থাকে (যেমন `8'b0010_0110` → `grant = 5`)। `WIDTH` parameter বদলালেই 2-to-1 mux chain স্বয়ংক্রিয়ভাবে resize হয়।"
+        },
+        {
+          "title": "Synthesizable 8-bit popcount module",
+          "language": "systemverilog",
+          "code": "module popcount (\n  input  logic [7:0] data,\n  output logic [3:0] ones     // 0 to 8 needs 4 bits\n);\n  always_comb begin\n    ones = '0;                 // default before the loop\n    for (int i = 0; i < 8; i++)\n      ones += data[i];         // add 1 for every bit that is set\n  end\nendmodule",
+          "explanation": "৮টি iteration synthesis-এ adder tree হিসেবে optimize হয়। `data = 8'b1011_0010` হলে `ones = 4` (0–8 রাখতে ৪ বিট দরকার)।"
+        }
+      ]
+    },
+    {
+      "heading": "Using for Loop in Verification",
+      "summary": "Testbench-এ synthesis সীমাবদ্ধতা নেই—variable bound, `$size()`, ও clock wait সবই ব্যবহার করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Iterating over a string array with $size()",
+          "language": "systemverilog",
+          "code": "module tb;\n\tstring array [5] = '{\"apple\", \"orange\", \"pear\", \"blueberry\", \"lemon\"};\n\n\tinitial begin\n\t\tfor (int i = 0; i < $size(array); i++)\n\t\t\t$display (\"array[%0d] = %s\", i, array[i]);\n\tend\nendmodule",
+          "output": "ncsim> run\narray[0] = apple\narray[1] = orange\narray[2] = pear\narray[3] = blueberry\narray[4] = lemon\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Hard-coded `5`-এর বদলে `$size(array)` ব্যবহার করলে array size বদলালেও loop সঠিক থাকে (সব element ঘোরার জন্য `foreach` আরও সংক্ষিপ্ত)।"
+        }
+      ]
+    },
+    {
+      "heading": "Multiple Initializations & Multiple Modifiers",
+      "summary": "Comma দিয়ে একসাথে একাধিক loop variable initialize ও update করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Multiple initializations (i and j)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tstring array [5] = '{\"apple\", \"orange\", \"pear\", \"blueberry\", \"lemon\"};\n\n\tinitial begin\n      for (int i = 0, j = 2; i < $size(array); i++) begin\n\t\t\tarray[i][j] = \"0\";\n        $display (\"array[%0d] = %s, %0dth index replaced by 0\", i, array[i], j);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\narray[0] = ap0le, 2th index replaced by 0\narray[1] = or0nge, 2th index replaced by 0\narray[2] = pe0r, 2th index replaced by 0\narray[3] = bl0eberry, 2th index replaced by 0\narray[4] = le0on, 2th index replaced by 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`i` ও `j` দুটোই header-এ `int` হিসেবে declare হয়েছে; প্রতিটি string-এর index `2` (তৃতীয় অক্ষর) `\"0\"` দিয়ে replace হয়েছে।"
+        },
+        {
+          "title": "Multiple modifiers (i++ and j--)",
+          "language": "systemverilog",
+          "code": "module tb;\n\tstring array [5] = '{\"apple\", \"orange\", \"pear\", \"blueberry\", \"lemon\"};\n\n\tinitial begin\n      for (int i = 0, j = array[i].len() - 1; i <  $size(array); i++, j--) begin\n\t\t\tarray[i][j] = \"0\";\n        $display (\"array[%0d] = %s, %0dth index replaced by 0\", i, array[i], j);\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\narray[0] = appl0, 4th index replaced by 0\narray[1] = ora0ge, 3th index replaced by 0\narray[2] = pe0r, 2th index replaced by 0\narray[3] = b0ueberry, 1th index replaced by 0\narray[4] = 0emon, 0th index replaced by 0\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`j` কেবল **শুরুতে একবার** প্রথম string (`\"apple\"`, len 5 → `j = 4`) থেকে হিসাব হয়, তারপর প্রতি pass-এ 4, 3, 2, 1, 0 করে কমে—তাই `\"orange\"`-এর শেষ অক্ষর নয়, ৪র্থ অক্ষর replace হয়।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Loop variable বেশি ছোট (narrow) হওয়া**: `for (bit [2:0] i = 0; i < 8; i++)` লিখলে `7`-এর পর `0`-তে wrap হয়ে infinite loop হয়; `int` ব্যবহার করুন।",
+    "**Loop-এর বাইরে header-declared variable ব্যবহার করা**: `for (int i = 0; ...)`-এর `i` loop-এর বাইরে scope-এ নেই (compile error); শেষ মান লাগলে আগে declare করুন।",
+    "**RTL-এ non-constant bound**: `for (int i = 0; i < num_req; i++)` (যেখানে `num_req` একটি signal) synthesizable নয়; constant `MAX_REQ` পর্যন্ত loop চালিয়ে ভেতরে `if (i < num_req)` দিন।",
+    "**`begin ... end` ভুলে যাওয়া**: Indentation compiler-এর কাছে অর্থহীন—`begin ... end` না দিলে কেবল প্রথম statement loop-এ থাকে।"
+  ],
+  "interviewNotes": [
+    "`for (int i = 10; i > 0; i -= 3)` কতবার চলে? — **৪ বার** (`i = 10, 7, 4, 1`); এরপর `i = -2` হয়ে condition fail করে।",
+    "Unrolled `for` loop-এ iteration order কেন গুরুত্বপূর্ণ? — পরের iteration-এর assignment output-এর কাছে থাকে, তাই একই signal-এ লিখলে পরেরটি আগেরটিকে overwrite করে (priority নির্ধারণ করে)।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a parameterized RTL arbiter helper (`req_analyzer`) alongside a testbench string/array processor (`tb_iter`) that exercises single-line loop headers, unrolling priority, and safe loop scoping.",
+    "tasks": [
+      "Design a parameterized combinational block that handles both priority selection (where iteration direction defines winning order) and bit-counting on a bus of configurable width, supporting runtime active-count limiting while keeping loop bounds constant.",
+      "Demonstrate multi-variable initialization and multi-expression modifiers in a single loop header, noting when an initializer expression is evaluated only once.",
+      "Verify the difference between pre- and post-increment/decrement when assigned to another variable versus standing alone as a loop step.",
+      "Highlight and prevent narrow-variable wraparound infinite loops, out-of-scope header-variable access, and missing block delimiters."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog for loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-for-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

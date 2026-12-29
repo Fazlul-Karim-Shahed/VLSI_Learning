@@ -1,0 +1,170 @@
+{
+  "id": "systemverilog-control-flow-loops",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "SystemVerilog Loops",
+  "summary": "SystemVerilog-এ ছয় ধরনের loop আছে—`forever`, `repeat`, `while`, `for`, `do while`, এবং `foreach`—যেগুলো একই block একাধিকবার execute করতে ব্যবহৃত হয়। কিছু loop constant bounds ও timing control ছাড়া synthesizable RTL-এ unroll হয়, আবার কিছু কেবল testbench-এর জন্য।",
+  "difficulty": "basic",
+  "tags": ["loops", "forever", "repeat", "while", "for", "do-while", "foreach", "control-flow"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "SystemVerilog-এ মোট ৬টি loop construct আছে: `forever`, `repeat`, `while`, `for`, `do while`, এবং `foreach`।",
+    "`forever` ও condition-waiting `while` loop-এর body-তে timing control (`#delay` বা `@(posedge clk)`) না থাকলে simulation time এগোয় না এবং simulator hang করে।",
+    "`while` প্রথমে condition চেক করে (body **0 বা তার বেশি** বার চলে); `do while` আগে body চালিয়ে পরে condition চেক করে (অন্তত **1 বার** চলে)।",
+    "Synthesizable RTL-এ মূলত constant-bound `for` এবং fixed-size array-এর ওপর `foreach` hardware-এ unroll হয়।",
+    "যেকোনো loop-এ `break` দিয়ে innermost loop থেকে বের হওয়া যায় এবং `continue` দিয়ে বর্তমান iteration skip করা যায়।"
+  ],
+  "usage": "RTL design-এ wide bit-level logic (যেমন parity, priority arbiter) লিখতে `for`/`foreach` ব্যবহার করা হয়; আর verification testbench-এ clock generation, monitor/driver, fixed-count stimulus ও scoreboard array traversal-এ ৬টি loop-ই ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Six Looping Constructs Overview",
+      "summary": "Loop হলো এমন একটি code block যা কোনো stop condition পূরণ না হওয়া পর্যন্ত বারবার চলে; condition ভুল হলে বা বাদ পড়লে loop কখনো থামে না।",
+      "table": {
+        "headers": ["Construct", "Behavior", "Typical use"],
+        "rows": [
+          ["`forever`", "Runs the statements forever; needs an external exit", "Clock generators, monitors, drivers"],
+          ["`repeat`", "Runs the statements a fixed number of times", "Send N transactions, wait N clocks"],
+          ["`while`", "Repeats while a condition is true; checked before each pass", "Wait until a status flag changes"],
+          ["`for`", "Initialization, condition and step on one line", "Indexed loops in RTL and testbenches"],
+          ["`do while`", "Runs at least once, then repeats while the condition is true", "Retry an operation until it succeeds"],
+          ["`foreach`", "Iterates over every element of an array automatically", "Walk arrays, queues and scoreboards"]
+        ]
+      }
+    },
+    {
+      "heading": "forever Loop",
+      "summary": "`forever` একটি infinite loop (`while (1)`-এর সমতুল্য), তাই এর body-তে প্রায় সবসময় `#5` বা `@(posedge clk)`-এর মতো timing control এবং বাইরে stop mechanism (`$finish`) লাগে। এটি মূলত testbench construct (clock generator বা monitor)।",
+      "codeExamples": [
+        {
+          "title": "forever loop with delay and $finish",
+          "language": "systemverilog",
+          "code": "module tb;\n\n  // This initial block has a forever loop which will \"run forever\"\n  // Hence this block will never finish in simulation\n  initial begin\n    forever begin\n      #5 $display (\"Hello World !\");\n    end\n  end\n\n  // Because the other initial block will run forever, our simulation will hang!\n  // To avoid that, we will explicity terminate simulation after 50ns using $finish\n  initial\n    #50 $finish;\nendmodule",
+          "output": "ncsim> run\nHello World !\nHello World !\nHello World !\nHello World !\nHello World !\nHello World !\nHello World !\nHello World !\nHello World !\nSimulation complete via $finish(1) at time 50 NS + 0",
+          "explanation": "`#5` থাকার কারণে message-টি 5, 10, ..., 45 ns-এ মোট ৯ বার প্রিন্ট হয়। দ্বিতীয় `initial` block-এর `#50 $finish` না থাকলে simulation অনির্দিষ্টকাল চলতে থাকত।"
+        }
+      ]
+    },
+    {
+      "heading": "repeat Loop",
+      "summary": "`repeat` কোনো loop variable বা condition ছাড়াই একটি block নির্দিষ্ট সংখ্যক বার চালিয়ে বেরিয়ে যায়। Testbench-এ `repeat (3) @(posedge clk);` দিয়ে সংক্ষেপে নির্দিষ্ট clock cycle অপেক্ষা করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Repeating a block 5 times",
+          "language": "systemverilog",
+          "code": "module tb;\n\n  \t// This initial block will execute a repeat statement that will run 5 times and exit\n\tinitial begin\n\n        // Repeat everything within begin end 5 times and exit \"repeat\" block\n\t\trepeat(5) begin\n\t\t\t$display (\"Hello World !\");\n\t\tend\n\tend\nendmodule",
+          "output": "ncsim> run\nHello World !\nHello World !\nHello World !\nHello World !\nHello World !\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "কোনো index manage না করেই `Hello World !` ঠিক ৫ বার প্রিন্ট করে loop-টি শেষ হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "while Loop",
+      "summary": "`while` প্রতিবার body চালানোর **আগে** condition চেক করে, তাই শর্ত শুরুতেই false হলে body একবারও চলে না।",
+      "codeExamples": [
+        {
+          "title": "Counting to 10 on posedge clk with while",
+          "language": "systemverilog",
+          "code": "module tb;\n bit clk;\n\n  always #10 clk = ~clk;\n  initial begin\n  \tbit [3:0] counter;\n\n    $display (\"Counter = %0d\", counter);      // Counter = 0\n  \twhile (counter < 10) begin\n    \t@(posedge clk);\n    \tcounter++;\n        $display (\"Counter = %0d\", counter);      // Counter increments\n  \tend\n  \t$display (\"Counter = %0d\", counter);      // Counter = 10\n    $finish;\nend\nendmodule",
+          "output": "ncsim> run\nCounter = 0\nCounter = 1\nCounter = 2\nCounter = 3\nCounter = 4\nCounter = 5\nCounter = 6\nCounter = 7\nCounter = 8\nCounter = 9\nCounter = 10\nCounter = 10\nSimulation complete via $finish(1) at time 190 NS + 0",
+          "explanation": "Clock 10, 30, 50 ns-এ rise করে; ১০টি rising edge-এ counter 1 থেকে 10 হয়ে `190 ns`-এ loop শেষ হয়। শেষ `Counter = 10` লাইনটি loop-এর পরের `$display` থেকে আসে।"
+        }
+      ]
+    },
+    {
+      "heading": "for Loop & Converting from while",
+      "summary": "`for` loop initialization, condition এবং step এক লাইনে রাখে; constant bounds ও timing control ছাড়া RTL-এ এটি **unroll** হয়ে parallel hardware তৈরি করে। তবে `genvar` দিয়ে elaboration-time module/assign replication-এর `generate for` loop-এর সাথে এটি গুলিয়ে ফেলা যাবে না।",
+      "bullets": [
+        "RTL-এ wide bit-level কাজ (যেমন 32-bit bus parity বা arbiter priority) সাধারণত `always_comb`-এর ভেতরে `for` loop দিয়ে লেখা হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "for loop with step 2 on clock edges",
+          "language": "systemverilog",
+          "code": "module tb;\n bit clk;\n\n  always #10 clk = ~clk;\n  initial begin\n  \tbit [3:0] counter;\n\n    $display (\"Counter = %0d\", counter);      // Counter = 0\n  \tfor (counter = 2; counter < 14; counter = counter + 2) begin\n    \t@(posedge clk);\n    \t$display (\"Counter = %0d\", counter);      // Counter increments\n  \tend\n    $display (\"Counter = %0d\", counter);      // Counter = 14\n    $finish;\n  end\nendmodule",
+          "output": "ncsim> run\nCounter = 0\nCounter = 2\nCounter = 4\nCounter = 6\nCounter = 8\nCounter = 10\nCounter = 12\nCounter = 14\nSimulation complete via $finish(1) at time 110 NS + 0",
+          "explanation": "`counter` = 2, 4, 6, 8, 10, 12-এর জন্য ৬টি rising edge-এ (`110 ns` পর্যন্ত) loop চলে। শেষ step-এ `counter` 14 হলে condition fail করে এবং বাইরের `$display` 14 প্রিন্ট করে।"
+        },
+        {
+          "title": "Equivalent 0-to-10 counter written as a for loop",
+          "language": "systemverilog",
+          "code": "module tb;\n bit clk;\n\n  always #10 clk = ~clk;\n  initial begin\n    bit [3:0] counter;\n\n    $display (\"Counter = %0d\", counter);\n    for (counter = 0; counter < 10; counter++) begin\n      @(posedge clk);\n      $display (\"Counter = %0d\", counter+1);\n    end\n    $finish;\n  end\nendmodule",
+          "explanation": "এটি আগের `while` example-এর মতোই ১৯০ ns-এ শেষ হয়ে 0 থেকে 10 প্রিন্ট করে। `for`-এর step প্রতিবার `$display`-এর **পরে** চলে, তাই পরের মান দেখাতে `counter+1` প্রিন্ট করা হয়েছে; দ্বিতীয়বার `10` চাইলে loop-এর শেষে আরেকটি `$display` যোগ করতে হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "do while Loop",
+      "summary": "`do while` আগে body execute করে এবং শেষে condition চেক করে—ফলে শর্ত শুরুতে false হলেও body অন্তত **একবার** চলে। Testbench-এ এটিও সাধারণত clock/event wait ব্যবহার করে, তাই testbench-only।",
+      "codeExamples": [
+        {
+          "title": "Counting to 5 with do while",
+          "language": "systemverilog",
+          "code": "module tb;\n bit clk;\n\n  always #10 clk = ~clk;\n  initial begin\n  \tbit [3:0] counter;\n\n    $display (\"Counter = %0d\", counter);      // Counter = 0\n\t\tdo begin\n\t\t\t@ (posedge clk);\n\t\t\tcounter ++;\n          $display (\"Counter = %0d\", counter);      // Counter increments\n        end while (counter < 5);\n    $display (\"Counter = %0d\", counter);      // Counter = 5\n    $finish;\n  end\nendmodule",
+          "output": "ncsim> run\nCounter = 0\nCounter = 1\nCounter = 2\nCounter = 3\nCounter = 4\nCounter = 5\nCounter = 5\nSimulation complete via $finish(1) at time 90 NS + 0",
+          "explanation": "প্রথম rising edge-এর পর `counter` 1 হয়ে শর্ত চেক হয়; 5 না হওয়া পর্যন্ত চলে এবং `90 ns`-এ loop থেকে বেরিয়ে শেষ `$display`-এ আবার 5 প্রিন্ট করে।"
+        }
+      ]
+    },
+    {
+      "heading": "foreach Loop",
+      "summary": "`foreach` array-এর প্রতিটি valid index-এ নিজে থেকে ঘোরে—আলাদা index variable declare বা size track করতে হয় না। Fixed-size array-এর ওপর `foreach` অধিকাংশ synthesis tool-এ bounded `for`-এর মতোই unroll হয়।",
+      "codeExamples": [
+        {
+          "title": "Populating and printing a fixed-size array with foreach",
+          "language": "systemverilog",
+          "code": "module tb_top;\n   bit [7:0] array [8];   // Create a fixed size array\n\n   initial begin\n\n      // Assign a value to each location in the array\n      foreach (array [index]) begin\n         array[index] = index;\n      end\n\n      // Iterate through each location and print the value of current location\n      foreach (array [index]) begin\n         $display (\"array[%0d] = 0x%0d\", index, array[index]);\n      end\n   end\nendmodule",
+          "output": "ncsim> run\narray[0] = 0x0\narray[1] = 0x1\narray[2] = 0x2\narray[3] = 0x3\narray[4] = 0x4\narray[5] = 0x5\narray[6] = 0x6\narray[7] = 0x7\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`array` 0 থেকে 7 পর্যন্ত populate ও print হয়। খেয়াল করুন, এখানে format string-এ `0x%0d` আছে—যা literal `\"0x\"`-এর পরে decimal প্রিন্ট করে (0–7-এ মিলে যায়); প্রকৃত hex চাইলে `%0h` ব্যবহার করুন।"
+        }
+      ]
+    },
+    {
+      "heading": "Early Loop Control (break & continue)",
+      "summary": "যেকোনো ছয়টি loop-ই মাঝপথে নিয়ন্ত্রণ করা যায়।",
+      "bullets": [
+        "`break` তাৎক্ষণিকভাবে innermost loop থেকে বেরিয়ে আসে (যেমন timeout হলে `forever` loop cleanly বন্ধ করা)।",
+        "`continue` বর্তমান iteration-এর বাকি অংশ skip করে পরের iteration-এ চলে যায়।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Loops in RTL Design vs Verification",
+    "headers": ["Construct", "RTL design (synthesizable)", "Verification"],
+    "rows": [
+      ["`for`", "Yes, with constant bounds and no timing control", "Yes"],
+      ["`foreach`", "Yes, over fixed-size arrays in most tools", "Yes, including dynamic arrays, queues and associative arrays"],
+      ["`repeat`", "Some tools accept a constant count; `for` is the portable choice", "Yes"],
+      ["`while`, `do while`", "Only if the tool can work out a fixed iteration count; best avoided", "Yes"],
+      ["`forever`", "No", "Yes"]
+    ]
+  },
+  "commonMistakes": [
+    "**`forever` বা `while`-এ timing control না দেওয়া**: `#delay` বা `@(posedge clk)` ছাড়া loop একই simulation time-এ ঘুরতে থাকে, অন্য process সুযোগ পায় না, আর simulator hang করে।",
+    "**`while` ও `do while`-কে একই মনে করা**: `while` 0 বারও চলতে পারে, `do while` অন্তত 1 বার চলে—গুলিয়ে ফেললে transaction বা retry count-এ off-by-one bug হয়।",
+    "**RTL-এ data-dependent loop ব্যবহার করা**: signal-এর মানের ওপর নির্ভরশীল `while` loop unroll করা যায় না; constant-bound `for` loop-এর ভেতরে `if` চেক ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "কোন loop-গুলো সাধারণত synthesizable hardware-এ unroll হয়? — **Constant bounds**-সহ `for` এবং **fixed-size array**-এর ওপর `foreach` (elaboration time-এ iteration count জানা থাকে)।",
+    "`forever` example-এ `#5` ও আলাদা `$finish` দুটোই কেন লাগে? — `#5` না থাকলে time `0`-তে hang হয়; আর `forever`-এর নিজস্ব exit condition না থাকায় simulation থামাতে বাইরে `$finish` লাগে।",
+    "Verification-এ loop-এর মূল ব্যবহার কী? — `repeat` দিয়ে fixed সংখ্যক constrained-random transaction পাঠানো, driver/monitor-এ `forever`, এবং scoreboard-এ queue/associative array ঘোরার জন্য `foreach`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a small verification harness and a companion RTL helper module to exercise all six SystemVerilog looping constructs without causing hangs or non-synthesizable hardware.",
+    "tasks": [
+      "Generate a free-running clock and a periodic background process in the testbench, ensuring simulation advances time properly and terminates cleanly.",
+      "Build a bounded clock-edge wait sequence and a condition-based polling step, contrasting a loop that may execute zero times with one that must execute at least once.",
+      "Traverse a fixed-size buffer with automatic indexing and convert a clock-driven counting loop from condition-only style to compact header-based style with identical timing.",
+      "Add early-exit and iteration-skip logic inside a loop, and identify which loop constructs are safe to synthesize in RTL versus restricted to verification."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Loops",
+      "url": "https://chipverify.com/systemverilog/systemverilog-control-flow-loops",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

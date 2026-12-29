@@ -1,0 +1,174 @@
+{
+  "id": "systemverilog-queue",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Queue",
+  "summary": "**Queue** হলো variable-size, First-In-First-Out (FIFO) data structure, যা একই data type-এর element রাখে এবং স্বয়ংক্রিয়ভাবে বড়/ছোট হয়। এটি `$` চিহ্ন দিয়ে চেনা যায়, indexing/concatenation/slicing সাপোর্ট করে এবং task বা function-এ `ref` বা non-`ref` argument হিসেবে pass করা যায়।",
+  "difficulty": "intermediate",
+  "tags": ["queue", "fifo", "bounded", "unbounded", "push_back", "pop_front", "slicing", "class queue"],
+  "addedDate": "2026-12-29",
+  "order": 5,
+  "keyRules": [
+    "**Bounded queue** (`[$:N]`)-এর সর্বোচ্চ capacity fixed (`N+1` entries, শেষ valid index `N`); **Unbounded queue** (`[$]`)-এ সীমা নেই।",
+    "Bracket-এর ভেতর `$` সবসময় **শেষ valid index** বোঝায় (যেমন `q1[$]` হলো শেষ element, `q2[1:$]` হলো index 1 থেকে শেষ পর্যন্ত)।",
+    "Concatenation/slicing দিয়েও insert/delete করা যায়, তবে edge-case simulator পার্থক্য এড়াতে dedicated queue method ব্যবহার করাই উত্তম।",
+    "`insert()` বা `delete(index)` করলে পরের সব element-এর index shift হয়ে যায়—তাই সবসময় বর্তমান state অনুযায়ী index ব্যবহার করতে হয়।",
+    "Queue-তে `int`/`string` ছাড়াও **class handle** বা **dynamic array** (`typedef` দিয়ে) element হিসেবে রাখা যায়।"
+  ],
+  "usage": "UVM-style scoreboard, in-order transaction pipeline, এবং FIFO buffering-এ `push_back()` (আগত transaction জমা) ও `pop_front()` (ক্রমানুসারে বের করা) সবচেয়ে প্রচলিত প্যাটার্ন।",
+  "sections": [
+    {
+      "heading": "Types of Queues: Bounded vs Unbounded",
+      "summary": "সর্বোচ্চ entry সংখ্যা বেঁধে দিলে **bounded queue** (`[$:N]`), আর কোনো সীমা না দিলে **unbounded queue** (`[$]`) হয়।",
+      "codeExamples": [
+        {
+          "title": "Bounded queue declaration",
+          "language": "systemverilog",
+          "code": "[data_type]  [name_of_queue] [$:N];\n  \nint \tbounded_queue [$:10]; \t// Max size 11 (last valid index is 10)",
+          "explanation": "`[$:10]` এর অর্থ index `0` থেকে `10` পর্যন্ত সর্বোচ্চ 11টি element রাখা যাবে।"
+        },
+        {
+          "title": "Unbounded queue declaration",
+          "language": "systemverilog",
+          "code": "[data_type]  [name_of_queue] [$];\n\nint \tunbounded_queue [$]; \t// Unlimited entries",
+          "explanation": "`[$]` কোনো সর্বোচ্চ limit দেয় না—memory থাকা পর্যন্ত যেকোনো সংখ্যক element যোগ করা যাবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Syntax & Array-Style Operations",
+      "summary": "Method call ছাড়াই সরাসরি index, `$`, concatenation `{}`, ও slicing দিয়ে queue manipulate করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Queue declarations and operator-based manipulation",
+          "language": "systemverilog",
+          "code": "string       name_list [$];        // A queue of string elements\nbit [3:0]    data [$];             // A queue of 4-bit elements\n  \nlogic [7:0]  elements [$:127];     // A bounded queue of 8-bits with maximum size of 128 slots\n  \nint  q1 [$] =  '{ 1, 2, 3, 4, 5 }; // Integer queue, initialize elements\nint  q2 [$];                       // Integer queue, empty\nint  tmp;                          // Temporary variable to store values\n\ntmp = q1 [0];                      // Get first item of q1 (index 0) and store in tmp\ntmp = q1 [$];                      // Get last item of q1 (index 4) and store in tmp\nq2  = q1;                          // Copy all elements in q1 into q2\nq1  = {};                          // Empty the queue (delete all items)\n\nq2[2] = 15;                        // Replace element at index 2 with 15\nq2.insert (2, 15);                 // Inserts value 15 to index# 2\nq2 = { q2, 22 };                   // Append 22 to q2\nq2 = { 99, q2 };                   // Put 99 as the first element of q2\nq2 = q2 [1:$];                     // Delete first item\nq2 = q2 [0:$-1];                   // Delete last item\nq2 = q2 [1:$-1];                   // Delete first and last item",
+          "explanation": "`q1 = {};` পুরো queue খালি করে, `{ q2, 22 }` শেষে ও `{ 99, q2 }` শুরুতে element যোগ করে, আর `q2[1:$]`/`q2[0:$-1]` যথাক্রমে প্রথম/শেষ element বাদ দেয়।"
+        },
+        {
+          "title": "Basic queue iteration and clearing",
+          "language": "systemverilog",
+          "code": "module tb;\n  \t// Create a queue that can store \"string\" values\n  \tstring   fruits[$] = '{\"orange\", \"apple\", \"kiwi\"};\n  \n\tinitial begin\n   \t\t// Iterate and access each queue element\n  \t\tforeach (fruits[i])\n    \t\t$display (\"fruits[%0d] = %s\", i, fruits[i]);\n  \n  \t\t// Display elements in a queue\n  \t\t$display (\"fruits = %p\", fruits);\n  \n      \t// Delete all elements in the queue\n      \tfruits = {};\n      \t$display (\"After deletion, fruits = %p\", fruits);\n\tend\nendmodule",
+          "output": "ncsim> run\nfruits[0] = orange\nfruits[1] = apple\nfruits[2] = kiwi\nfruits = '{\"orange\", \"apple\", \"kiwi\"}\nAfter deletion, fruits = '{}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`foreach` ক্রমানুসারে প্রতিটি element প্রিন্ট করে এবং `fruits = {};` দিলে queue খালি (`'{}`) হয়ে `size()` 0 হয়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`fruits = {};` করার পর `fruits.size()` কত রিটার্ন করবে? — **`0`**, কারণ খালি concatenation `{}` সব element মুছে দেয়।"
+      }
+    },
+    {
+      "heading": "Queue Slice Expressions",
+      "summary": "`[start:end]` syntax দিয়ে queue-এর subset select করা যায়, যেখানে `start` বা `end` হিসেবে literal index বা `$` ব্যবহার করা যায়। কিছু simulator-এ edge-case ভিন্ন হতে পারে, তাই insert/delete-এর জন্য method ব্যবহার করাই নিরাপদ।",
+      "codeExamples": [
+        {
+          "title": "Slicing and appending with $+1",
+          "language": "systemverilog",
+          "code": "module tb;\n  \t// Create a queue that can store \"string\" values\n  string   fruits[$] =  '{ \"orange\", \"apple\", \"lemon\", \"kiwi\" };\n  \n\tinitial begin\n   \t\t// Select a subset of the queue\n      \t$display (\"citrus fruits = %p\", fruits[1:2]);\n  \n      \t// Get elements from index 1 to end of queue\n      \t$display (\"fruits = %p\", fruits[1:$]);\n  \n      \t// Add element to the end of queue\n      \tfruits[$+1] = \"pineapple\";\n      \t$display (\"fruits = %p\", fruits);\n  \n      \t// Delete first element\n        fruits = fruits[1:$];\n      \t$display (\"Remove orange, fruits = %p\", fruits);\n\n\tend  \nendmodule",
+          "output": "Compiler version J-2014.12-SP1-1; Runtime version J-2014.12-SP1-1;  May 15 16:21 2018\ncitrus fruits = '{\"apple\", \"lemon\"}\nfruits = '{\"apple\", \"lemon\", \"kiwi\"}\nfruits = '{\"orange\", \"apple\", \"lemon\", \"kiwi\", \"pineapple\"}\nRemove orange, fruits = '{\"apple\", \"lemon\", \"kiwi\", \"pineapple\"}\n           V C S   S i m u l a t i o n   R e p o r t",
+          "explanation": "`fruits[$+1] = \"pineapple\";` শেষ index-এর ঠিক পরে একটি নতুন slot তৈরি করে append করে। Scoreboard cleanup-এ `pending_txns = pending_txns[1:$];` এভাবেই প্রথম entry বাদ দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Built-in Queue Methods",
+      "summary": "Slicing/concatenation-এর বদলে dedicated method ব্যবহার করলে testbench code অনেক পরিষ্কার ও simulator-safe হয়।",
+      "table": {
+        "headers": ["Method", "Description"],
+        "rows": [
+          ["`function int size ();`", "Returns the number of items in the queue, `0` if empty"],
+          ["`function void insert (input integer index, input element_t item);`", "Inserts the given item at the specified index position"],
+          ["`function void delete ( [input integer index] );`", "Deletes the element at the specified index; if omitted, all elements are deleted"],
+          ["`function element_t pop_front ();`", "Removes and returns the first element of the queue"],
+          ["`function element_t pop_back ();`", "Removes and returns the last element of the queue"],
+          ["`function void push_front (input element_t item);`", "Inserts the given element at the front of the queue"],
+          ["`function void push_back (input element_t item);`", "Inserts the given element at the end of the queue"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Using all built-in queue methods",
+          "language": "systemverilog",
+          "code": "module tb;\n\tstring fruits[$] = '{\"apple\", \"pear\", \"mango\", \"banana\"};\n  \n\tinitial begin\n\t\t// size() - Gets size of the given queue\n\t\t$display (\"Number of fruits=%0d   fruits=%p\", fruits.size(), fruits);\n  \n\t\t// insert() - Insert an element to the given index\n\t\tfruits.insert (1, \"peach\");\n\t\t$display (\"Insert peach, size=%0d fruits=%p\", fruits.size(), fruits);\n  \n\t\t// delete() - Delete element at given index\n\t\tfruits.delete (3);\n\t\t$display (\"Delete mango, size=%0d fruits=%p\", fruits.size(), fruits);\n  \n\t\t// pop_front() - Pop out element at the front\n\t\t$display (\"Pop %s,    size=%0d fruits=%p\", fruits.pop_front(), fruits.size(), fruits);\n  \n\t\t// push_front() - Push a new element to front of the queue\n\t\tfruits.push_front(\"apricot\");\n\t\t$display (\"Push apricot, size=%0d fruits=%p\", fruits.size(), fruits);\n  \n\t\t// pop_back() - Pop out element from the back\n\t\t$display (\"Pop %s,   size=%0d fruits=%p\", fruits.pop_back(), fruits.size(), fruits);\n  \n\t\t// push_back() - Push element to the back\n\t\tfruits.push_back(\"plum\");\n\t\t$display (\"Push plum,    size=%0d fruits=%p\", fruits.size(), fruits);\n\tend\nendmodule",
+          "output": "ncsim> run\nNumber of fruits=4   fruits='{\"apple\", \"pear\", \"mango\", \"banana\"}\nInsert peach, size=5 fruits='{\"apple\", \"peach\", \"pear\", \"mango\", \"banana\"}\nDelete mango, size=4 fruits='{\"apple\", \"peach\", \"pear\", \"banana\"}\nPop apple,    size=3 fruits='{\"peach\", \"pear\", \"banana\"}\nPush apricot, size=4 fruits='{\"apricot\", \"peach\", \"pear\", \"banana\"}\nPop banana,   size=3 fruits='{\"apricot\", \"peach\", \"pear\"}\nPush plum,    size=4 fruits='{\"apricot\", \"peach\", \"pear\", \"plum\"}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "লক্ষ্য করুন `insert(1, \"peach\")`-এর কারণে `\"mango\"` index 2 থেকে 3-এ সরে গেছে; তাই `delete(3)` `\"mango\"`-কেই মুছেছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`push_back()` দিয়ে data ঢোকানো হলে FIFO ক্রমে সবচেয়ে পুরোনো item বের করতে কোন method লাগে? — **`pop_front()`**, কারণ সবচেয়ে পুরোনো element সবসময় সামনে (index 0) থাকে।"
+      }
+    },
+    {
+      "heading": "Queue of Classes",
+      "summary": "Queue-তে raw data-র বদলে class handle সংরক্ষণ করা যায়—UVM scoreboard-এ outstanding transaction রাখার এটাই মূল কৌশল।",
+      "codeExamples": [
+        {
+          "title": "Storing Fruit class handles in a queue",
+          "language": "systemverilog",
+          "code": "// Define a class with a single string member called \"name\"\nclass Fruit;\n  string name;\n  \n  function new (string name=\"Unknown\");\n   \tthis.name = name;\n  endfunction  \nendclass\n\nmodule tb;\n  // Create a queue that can hold values of data type \"Fruit\"\n  Fruit list [$];\n  \n  initial begin\n    // Create a new class object and call it \"Apple\"\n    // and push into the queue\n    Fruit f = new (\"Apple\");\n    list.push_back (f);\n  \n    // Create another class object and call it \"Banana\" and\n    // push into the queue\n    f = new (\"Banana\");\n    list.push_back (f);\n  \n    // Iterate through queue and access each class object\n    foreach (list[i])\n      $display (\"list[%0d] = %s\", i, list[i].name);\n  \n    // Simply print the whole queue, note that class handles are printed\n    // and not class object contents\n    $display (\"list = %p\", list);\n  end\nendmodule",
+          "output": "ncsim> run\nlist[0] = Apple\nlist[1] = Banana\nlist = '{$unit_0x4ccdf83b::Fruit@2_1, $unit_0x4ccdf83b::Fruit@4_1}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`$display(\"list = %p\", list)` শুধু internal handle reference প্রিন্ট করে, object-এর field মান নয়। আসল data দেখতে `foreach` লুপে `list[i].name` বা print method কল করতে হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Queue of Dynamic Arrays",
+      "summary": "`typedef` ব্যবহার করে dynamic array-কে একটি named data type বানালে সেটিকে queue-এর element type হিসেবে রাখা যায়।",
+      "codeExamples": [
+        {
+          "title": "Queue holding variable-length string dynamic arrays",
+          "language": "systemverilog",
+          "code": "// Declare a dynamic array to store strings as a datatype\ntypedef string str_da [];\n\nmodule tb;\n  // This is a queue of dynamic arrays\n  str_da list [$];\n\n  initial begin\n    // Initialize separate dynamic arrays with some values\n    str_da marvel = '{\"Spiderman\", \"Hulk\", \"Captain America\", \"Iron Man\"};\n    str_da dcWorld = '{\"Batman\", \"Superman\" };\n  \n    // Push the previously created dynamic arrays to queue\n    list.push_back (marvel);\n    list.push_back (dcWorld);\n  \n    // Iterate through the queue and access dynamic array elements\n    foreach (list[i])\n      foreach (list[i][j])\n        $display (\"list[%0d][%0d] = %s\", i, j, list[i][j]);\n  \n    // Simply print the queue\n    $display (\"list = %p\", list);\n  end\nendmodule",
+          "output": "ncsim> run\nlist[0][0] = Spiderman\nlist[0][1] = Hulk\nlist[0][2] = Captain America\nlist[0][3] = Iron Man\nlist[1][0] = Batman\nlist[1][1] = Superman\nlist = '{'{\"Spiderman\", \"Hulk\", \"Captain America\", \"Iron Man\"}, '{\"Batman\", \"Superman\"}}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Outer `foreach (list[i])` প্রতিটি dynamic array এবং inner `foreach (list[i][j])` তার ভেতরের element-গুলো ঘুরে আসে।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Simple FIFO Scoreboard",
+      "summary": "`while (expected_q.size() > 0)` চেকসহ `push_back()` ও `pop_front()` দিয়ে নিরাপদ FIFO scoreboard।",
+      "codeExamples": [
+        {
+          "title": "Safe FIFO draining with size() guard",
+          "language": "systemverilog",
+          "code": "module tb;\n  int expected_q [$];\n\n  initial begin\n    expected_q.push_back(10);\n    expected_q.push_back(20);\n    expected_q.push_back(30);\n\n    while (expected_q.size() > 0) begin\n      $display(\"Popped %0d, remaining size=%0d\", expected_q.pop_front(), expected_q.size());\n    end\n  end\nendmodule",
+          "explanation": "`while (expected_q.size() > 0)` গ্যারান্টি দেয় যে empty queue-তে কখনো `pop_front()` কল হবে না।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "**Empty queue থেকে pop করা**: `pop_front()`/`pop_back()` warning দিয়ে default value রিটার্ন করে; আগে `size()` চেক করুন।",
+    "**আগের `insert()`/`delete()`-এর পর পুরোনো index দিয়ে `delete()` করা**: প্রতিটি insert/delete পরের index-গুলো shift করে দেয়।",
+    "**Bounded queue-এর overflow error দেবে ধরে নেওয়া**: `[$:N]` limit-এর বাইরে push করলে error না দিয়ে শুধু warning-সহ excess element discard হয়।",
+    "**Class queue-তে `%p` দিয়ে field values আশা করা**: `%p` শুধু handle address/reference দেখায়; field দেখতে `foreach` দিয়ে access করতে হয়।"
+  ],
+  "interviewNotes": [
+    "`int q [$:10];`-এ সর্বোচ্চ কয়টি element রাখা যাবে? — `11`টি (index `0` থেকে `10`)।",
+    "Bounded queue full অবস্থায় নতুন element push করলে কী হয়? — Error হয় না; bound-এর বাইরের element discard হয় এবং simulator warning দেয়।",
+    "`q.delete()` আর `q.delete(2)` এর পার্থক্য কী? — Argument ছাড়া `delete()` পুরো queue খালি করে; `delete(2)` কেবল index 2 মুছে বাকি element shift করে।",
+    "Class handles রাখা queue-তে `%p` প্রিন্ট করলে কী দেখায়? — Object-এর field নয়, শুধু handle representation।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a transaction pipeline scoreboard (`PipelineScoreboard`) that buffers in-flight `PacketItem` objects up to a fixed depth, supports priority insertion and cancellation, and archives variable-length bursts of tag strings per completed phase.",
+    "tasks": [
+      "Model both a bounded in-flight queue (verifying its exact maximum capacity and overflow behavior) and an unbounded archive queue whose elements are variable-length dynamic arrays.",
+      "Demonstrate standard FIFO ordering using enqueue/dequeue methods alongside front/back operations, mid-queue insertion, and index-based removal—explicitly tracking how indices shift after each modification.",
+      "Show equivalent slice/concatenation operations (including appending via `$+1` and clearing) and explain why dedicated methods are safer across simulators.",
+      "Store class handles in the queue and prove why raw `%p` printing hides object fields compared to explicit `foreach` traversal, while guarding every dequeue against empty-queue pops."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Queue",
+      "url": "https://chipverify.com/systemverilog/systemverilog-queue",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

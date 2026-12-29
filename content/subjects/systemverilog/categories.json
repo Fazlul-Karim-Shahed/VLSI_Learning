@@ -1,8 +1,38 @@
 [
   {
+    "id": "introduction-basics",
+    "name": "Introduction & Basics",
+    "description": "Core overview of SystemVerilog for RTL design and verification testbenches.",
+    "order": 1
+  },
+  {
+    "id": "data-types",
+    "name": "Data Types",
+    "description": "2-state and 4-state types, logic, integer types, strings, enums, structs, unions, typedef, and alias.",
+    "order": 2
+  },
+  {
+    "id": "arrays",
+    "name": "Arrays",
+    "description": "Packed, unpacked, dynamic arrays, queues, associative arrays, array manipulation methods, and streaming operators.",
+    "order": 3
+  },
+  {
+    "id": "control-flow-loops",
+    "name": "Control Flow & Loops",
+    "description": "Loops, break/continue, unique/priority conditionals, always_comb/always_ff, and FSM modeling with enums.",
+    "order": 4
+  },
+  {
+    "id": "scheduling-semantics",
+    "name": "Scheduling Semantics",
+    "description": "Event regions, delta cycles, #0 delays, and race conditions in SystemVerilog simulation.",
+    "order": 5
+  },
+  {
     "id": "classes-oop",
     "name": "Classes & OOP",
     "description": "Classes, objects, handles, constructors, inheritance, polymorphism, virtual methods, and OOP concepts in SystemVerilog.",
-    "order": 1
+    "order": 6
   }
 ]

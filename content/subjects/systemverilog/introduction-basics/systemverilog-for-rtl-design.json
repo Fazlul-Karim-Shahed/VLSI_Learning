@@ -1,0 +1,127 @@
+{
+  "id": "systemverilog-for-rtl-design",
+  "subjectId": "systemverilog",
+  "categoryId": "introduction-basics",
+  "title": "SystemVerilog for RTL Design",
+  "summary": "SystemVerilog কেবল verification-এর ভাষা নয়—নতুন প্রায় সব **RTL design**-ই এতে লেখা হয়, কারণ এটি Verilog-এর `reg`/`wire` দ্বন্দ্ব, অস্পষ্ট `always` block, হাতে লেখা FSM encoding ও দীর্ঘ port list-এর সমস্যা দূর করে। এই reading guide-টি দেখায় কোন **synthesizable subset** RTL-এ কোন ক্রমে পড়তে হবে এবং কোন testbench-only feature বাদ দেওয়া যায়।",
+  "difficulty": "basic",
+  "tags": ["rtl", "synthesis", "logic", "always_comb", "always_ff", "packed-struct", "package", "interface", "modport", "assertions"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "শুরু করার আগে **Verilog RTL** (modules, ports, `always` blocks, nonblocking assignments) জানা থাকতে হবে—SystemVerilog এর superset।",
+    "RTL-এ `bit`/`byte`/`int` (2-state)-এর বদলে **`logic` (4-state)** অগ্রাধিকার দিন, যাতে missing reset থেকে আসা `X` simulation-এ দৃশ্যমান থাকে।",
+    "**Static arrays** শুধু design-এর জন্য; dynamic, associative arrays ও queues testbench-only।",
+    "Shared types, parameters ও functions রাখতে `$unit` compilation scope-এর বদলে **`package`** ব্যবহার করুন, যাতে multi-file build-এ ঝামেলা না হয়।",
+    "**Assertions** simulation ও formal tool-এ RTL misuse ধরে, কিন্তু **synthesis** সেগুলো ignore করে।"
+  ],
+  "usage": "RTL designer হিসেবে পুরো SystemVerilog tutorial না পড়ে দ্রুত synthesizable subset আয়ত্ত করার roadmap হিসেবে এই guide ব্যবহৃত হয়—**Data Types → Procedural Blocks → Modules/Connections → Design Patterns → RTL Assertions** ক্রমে।",
+  "sections": [
+    {
+      "heading": "1. Data Types for RTL",
+      "summary": "RTL-এ প্রথম পরিবর্তন হওয়া উচিত signal declaration। এই type-গুলো `reg` ও `wire`-এর বিভ্রান্তি দূর করে এবং ডেটাকে নাম ও কাঠামো দেয়।",
+      "bullets": [
+        "**`logic`**: প্রায় প্রতিটি signal-এর জন্য একটি 4-state type, যা procedural block বা continuous assignment—যেকোনোটি থেকে drive করা যায়।",
+        "**`bit`, `byte`, `int`**: 2-state type (Signed/Unsigned বুঝে পড়ুন); তবে RTL-এ **`logic`** পছন্দনীয় যাতে reset না থাকার কারণে তৈরি `X` simulation-এ লুকিয়ে না যায়।",
+        "**Enumeration**: type checking-সহ named values—readable state machine ও opcode-এর ভিত্তি।",
+        "**`typedef` ও `alias`**: একবার type-এর নাম দিয়ে একাধিক module-এ reuse করা যায়।",
+        "**Structure**: related fields একত্রে রাখে। RTL-এ **Packed Structures** মূল ফোকাস, যা plain bit vector হিসেবে map হয় (bus ও register field)।",
+        "**Union**: একই bits-এর দুটি view। **Packed, untagged union** পড়ুন; tagged union synthesis-এ খুব কম ব্যবহৃত হয়।",
+        "**Packed ও Unpacked Arrays**: multi-dimensional vector ও memory। শুধু **static arrays** design-এর জন্য; dynamic, associative arrays ও queues testbench-এর জন্য।"
+      ]
+    },
+    {
+      "heading": "2. Procedural Blocks and Decisions",
+      "summary": "এই construct-গুলো tool-কে স্পষ্টভাবে জানায় আপনি কোন ধরনের hardware বোঝাতে চেয়েছেন, ফলে code ও hardware intent না মিললে tool warning দেয়।",
+      "bullets": [
+        "**`always_comb`, `always_latch`, `always_ff`**: RTL-এর সবচেয়ে গুরুত্বপূর্ণ পরিবর্তন; প্রতিটি block নিজের intent ঘোষণা করে। (Verification-এ ব্যবহারের অংশটি বাদ দিতে পারেন।)",
+        "**`unique` ও `priority case`**: synthesis pragma-এর বদলে tool-checked keyword ব্যবহার করা হয়।",
+        "**`unique` ও `priority if-else`**: `if-else` chain-এও একইভাবে intent check করার জন্য।",
+        "**Loops**: কেবল **fixed bounds**-যুক্ত `for` ও `foreach` hardware describe করে। `forever`, `while` ও `repeat` testbench-এর জন্য।",
+        "**Functions ও Tasks**: repeated combinational logic-এর জন্য ANSI-style argument-সহ **`automatic` functions** কার্যকর। Time-consuming tasks এবং pass-by-reference arguments testbench feature।"
+      ]
+    },
+    {
+      "heading": "3. Modules, Ports and Connections",
+      "summary": "বড় design-এ দীর্ঘ port list ও wiring কমাতে এবং shared definition এক জায়গায় রাখতে এই feature-গুলো অত্যন্ত উপযোগী।",
+      "bullets": [
+        "**Implicit Port Connections**: `.name` এবং `.*` দিয়ে একই নামের port ও signal সংক্ষেপে যুক্ত করা যায়।",
+        "**Package**: module-গুলোর মধ্যে types, parameters ও functions share করার নিরাপদ উপায় (Design Notes: Packages and Synthesis দেখুন)।",
+        "**`$unit` Compilation Scope**: package-এর বাইরের declaration multi-file build-এ সমস্যা তৈরি করে; তাই `package` বেশি নিরাপদ।",
+        "**Module Type Parameters**: একই module definition প্রতি instance-এ ভিন্ন data type নিয়ে ব্যবহার করা যায়।",
+        "**Interface ও Modport**: একটি bus-কে এক port-এ bundle করে এবং প্রতি পাশের দিকনির্দেশ (`modport`) নির্ধারণ করে। (Clocking block অংশটি testbench-এর জন্য, বাদ দিন।)",
+        "**Interface Parameters ও Interface Array**: প্রতি instance-এ interface size নির্ধারণ এবং replicated block/lane সংযোগে ব্যবহৃত হয়।"
+      ],
+      "callout": {
+        "type": "warning",
+        "title": "Synthesis Tool Check",
+        "content": "একটি block-এর **top level**-এ `interface` ব্যবহারের আগে অবশ্যই আপনার synthesis tool সমর্থন করে কিনা যাচাই করুন। অধিকাংশ tool design-এর ভেতরে interface সমর্থন করলেও কিছু flow block boundary-তে plain port প্রত্যাশা করে।"
+      }
+    },
+    {
+      "heading": "4. Design Patterns & 5. Assertions in RTL",
+      "summary": "আধুনিক RTL-এ enum-ভিত্তিক FSM, streaming operators, এবং block-এর ভেতরে হালকা assertions মানক অনুশীলন হিসেবে ব্যবহৃত হয়।",
+      "bullets": [
+        "**FSM Enum Modeling**: `enum` state type এবং `unique case` দিয়ে state machine লেখার আদর্শ পদ্ধতি (একটি lock-up bug এড়িয়ে চলাসহ)।",
+        "**Streaming Operators**: এক expression-এ struct ও byte stream pack/unpack করা—datapath ও protocol logic-এ খুব কাজে লাগে।",
+        "**SystemVerilog Assertions (SVA)**: RTL-এর ভেতরে কয়েকটি check রাখলে simulation ও formal tool-এ ঠিক যে cycle-এ misuse ঘটে সে মুহূর্তেই ধরা পড়ে। Synthesis এগুলো ignore করে।",
+        "**Immediate Assertions**: ডিজাইনের ভেতরের immediate check (\"Immediate Assertion in Design\" পড়ুন)।",
+        "**Concurrent Assertions ও `disable iff`**: multi-cycle নিয়ম (যেমন \"একটি request অবশ্যই acknowledged হবে\") যাচাই করে এবং reset-এর সময় `disable iff` দিয়ে বন্ধ রাখা হয়। Formal Verification tool একই property সব সম্ভাব্য input-এর জন্য প্রমাণ করে।"
+      ]
+    },
+    {
+      "heading": "What Designers Can Safely Skip",
+      "summary": "নিচের construct-গুলো পুরোপুরি testbench-এর জন্য এবং কখনো synthesizable RTL-এ আসে না—পরে testbench পড়তে বা debug করতে কাজে লাগলেও RTL লেখার জন্য এগুলো জরুরি নয়।",
+      "bullets": [
+        "**OOP features**: classes, inheritance, polymorphism এবং সব object-oriented construct।",
+        "**Randomization ও Coverage**: randomization, constraints, covergroups, coverpoints এবং bins।",
+        "**Dynamic data types**: dynamic arrays, associative arrays, queues এবং strings।",
+        "**Testbench concurrency ও sync**: `fork` / `join`, mailboxes, semaphores এবং events।",
+        "**TB infrastructure ও external I/O**: program blocks, clocking blocks, virtual interfaces, DPI এবং file I/O।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Synthesizable RTL Subset vs. Testbench-Only Features",
+    "headers": ["Category", "Use in RTL Design", "Skip (Testbench Only)"],
+    "rows": [
+      ["Data Types", "`logic`, `enum`, `typedef`, packed `struct`, packed untagged `union`, static arrays", "2-state preference pitfalls, tagged unions (rare), dynamic/associative arrays, queues, strings"],
+      ["Procedural & Flow", "`always_comb`, `always_latch`, `always_ff`, `unique`/`priority`, fixed `for`/`foreach`", "`forever`, `while`, `repeat` loops"],
+      ["Subroutines", "`automatic` functions with ANSI-style arguments", "Time-consuming `task`s, pass-by-reference arguments"],
+      ["Connectivity", "`.name`, `.*`, `package`, type parameters, `interface`, `modport`, interface arrays", "Clocking blocks, virtual interfaces, program blocks"],
+      ["Verification", "Immediate & concurrent assertions (ignored by synthesis)", "Classes/OOP, constraints, covergroups, `fork`/`join`, mailboxes, semaphores, events, DPI, file I/O"]
+    ]
+  },
+  "commonMistakes": [
+    "**RTL-এ `logic`-এর বদলে 2-state `bit`/`int` ব্যবহার করা**: এতে reset না থাকার কারণে আসা `X` value simulation-এ লুকিয়ে যায় এবং bug ধরা কঠিন হয়।",
+    "**Non-synthesizable array বা loop RTL-এ লেখা**: dynamic/associative array, queue, অথবা `forever`/`while`/`repeat` loop design-এর জন্য নয়—শুধু static array ও fixed-bound `for`/`foreach` ব্যবহার করুন।",
+    "**Shared declaration `$unit`-এ রাখা**: package-এর বাইরে ঘোষণা করলে multi-file build-এ দ্বন্দ্ব দেখা দেয়—সর্বদা `package` ব্যবহার করুন।",
+    "**সব synthesis tool block top-level-এ interface সমর্থন করবে ধরে নেওয়া**: কিছু flow block boundary-তে এখনো plain port চায়; তাই আগে tool compatibility যাচাই করুন।"
+  ],
+  "interviewNotes": [
+    "RTL-এ 2-state `bit`-এর চেয়ে 4-state `logic` কেন বেশি নিরাপদ? — কারণ `logic` missing reset বা uninitialized signal থেকে আসা `X` মান simulation-এ দৃশ্যমান রাখে।",
+    "RTL-এ কোন ধরনের `struct`, `union` ও `array` ব্যবহৃত হয়? — Packed `struct`, packed untagged `union`, এবং কেবল static arrays।",
+    "Shared type ও parameter রাখতে `$unit`-এর বদলে `package` কেন ভালো? — `$unit` multi-file compilation-এ সমস্যা তৈরি করে; `package` পরিষ্কার, reusable ও synthesis-friendly scope দেয়।",
+    "RTL-এ assertions রাখলে কি extra hardware তৈরি হয়? — না, synthesis assertions ignore করে; এগুলো simulation এবং formal verification-এ design misuse ধরতে ব্যবহৃত হয়।",
+    "Design-এর জন্য কোন function ও task উপযোগী? — Repeated combinational logic-এর জন্য ANSI-style `automatic` functions; time-consuming task ও pass-by-reference argument testbench-only।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting a new synthesizable packet-processing RTL subsystem (with shared type definitions, a control FSM, bus connections, and internal protocol checks) and reviewing a junior engineer's proposal that mixes synthesizable and testbench-only SystemVerilog constructs. You must filter and guide the design so it stays strictly synthesizable, simulation-safe, and portable across synthesis flows.",
+    "tasks": [
+      "Audit signal declarations across the subsystem to choose between 4-state and 2-state types, select synthesis-friendly structured/overlay types, and separate static hardware memories from dynamic verification containers.",
+      "Specify the right intent-checking procedural blocks, decision keywords, loop constructs, and subroutine styles for sequential state, combinational datapaths, and repeated helper logic—removing any testbench-only control flows.",
+      "Organize shared enums, typedefs, parameters, and helper functions to avoid multi-file compilation-scope hazards, and apply port-connection shortcuts and parameterization where multiple lanes or data widths are instantiated.",
+      "Decide where bundled interfaces with directional modports belong versus where plain top-level block ports should be retained based on synthesis-flow constraints, and identify how to pack/unpack byte streams cleanly.",
+      "Add both immediate and reset-aware multi-cycle RTL checks that catch protocol misuse in simulation and formal tools without adding silicon overhead, and list which SystemVerilog verification features should be explicitly excluded from the RTL codebase."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog for RTL Design",
+      "url": "https://chipverify.com/systemverilog/systemverilog-for-rtl-design",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

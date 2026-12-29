@@ -1,0 +1,146 @@
+{
+  "id": "systemverilog-struct",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog Structure",
+  "summary": "SystemVerilog `struct` বিভিন্ন data type-এর একাধিক named field-কে একটি variable-এ একসাথে রাখে, যা পুরোটা একসাথে বা field-by-field access করা যায়। Testbench-এ **unpacked struct** (default) convenient record হিসেবে ব্যবহৃত হয়, আর RTL-এ **packed struct** একটি contiguous bit vector হিসেবে হুবহু plain vector-এর মতোই hardware তৈরি করে।",
+  "difficulty": "intermediate",
+  "tags": ["struct", "packed", "unpacked", "typedef", "value-type", "array-of-structs", "synthesis"],
+  "addedDate": "2026-12-29",
+  "order": 6,
+  "keyRules": [
+    "Default-এ `struct` **unpacked** হয়; contiguous bit vector বানাতে `packed` keyword দিতে হয়।",
+    "`struct` একটি **value type**: `s2 = s1;` করলে সব member-এর মান স্বাধীনভাবে **copy** হয় (class handle-এর মতো reference share হয় না)।",
+    "**Packed struct**-এ কোনো gap থাকে না; **প্রথমে declare করা member-টি MSB (most significant)** এবং পরেরগুলো ক্রমান্বয়ে নিচের bit-এ থাকে।",
+    "Packed struct-এ কোনো নতুন hardware খরচ হয় না—এটি কেবল plain bit vector-এর named slice।",
+    "Fixed, dynamic ও associative array—সব ধরনের array-তেই `struct` রাখা যায়; associative array সবসময় **sorted key order**-এ iterate করে।"
+  ],
+  "usage": "RTL-এ hardware register-এর bitfield-গুলো manual bit-slicing ও masking ছাড়াই readable নামে access করতে `packed struct` standard। Testbench-এ transaction বা packet-এর সংশ্লিষ্ট field-গুলো একসাথে রাখতে `typedef`'d unpacked `struct` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax & Unpacked Structures",
+      "summary": "Unpacked structure-এর প্রতিটি member স্বাধীন storage-এ থাকে; একটি member পরিবর্তন করলে অন্যগুলো অপরিবর্তিত থাকে। `%p` format specifier দিয়ে পুরো struct একসাথে print করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Basic struct syntax",
+          "language": "systemverilog",
+          "code": "struct {\n\t[list of variables]\n} struct_name;",
+          "explanation": "`packed` না লিখলে struct default-এ unpacked হিসেবে তৈরি হয়।"
+        },
+        {
+          "title": "Unpacked structure initialization and member update",
+          "language": "systemverilog",
+          "code": "module tb;  \n  \t// Create a structure called \"st_fruit\"\n\t// which to store the fruit's name, count and expiry date in days.\n  \t// Note: this structure declaration can also be placed outside the module\n\tstruct {\n  \t\tstring fruit;\n  \t\tint    count;\n  \t\tbyte \t expiry;  \n\t} st_fruit;\n  \n  initial begin\n    // st_fruit is a structure variable, so let's initialize it\n    st_fruit = '{\"apple\", 4, 15};\n  \n    // Display the structure variable\n    $display (\"st_fruit = %p\", st_fruit);\n  \n    // Change fruit to pineapple, and expiry to 7\n    st_fruit.fruit = \"pineapple\";\n    st_fruit.expiry = 7;\n    $display (\"st_fruit = %p\", st_fruit);\n  end\nendmodule",
+          "output": "ncsim> run\nst_fruit = '{fruit:\"apple\", count:4, expiry:'hf}\nst_fruit = '{fruit:\"pineapple\", count:4, expiry:'h7}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "দ্বিতীয়বার শুধু `fruit` ও `expiry` বদলানো হয়েছে, কিন্তু `count` আগের `4`-ই থেকে গেছে কারণ প্রতিটি member-এর নিজস্ব আলাদা storage আছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "শুধু `.fruit` ও `.expiry` বদলানোর পরও `count` কেন `4` দেখায়? — কারণ struct member-গুলো স্বাধীন storage location; explicitly বদল না করা পর্যন্ত পুরনো মান ধরে রাখে।"
+      }
+    },
+    {
+      "heading": "Why typedef a Structure? (Value-Type Copy)",
+      "summary": "একই গঠনের একাধিক variable লাগলে `typedef struct` দিয়ে reusable type বানাতে হয়। একটি struct আরেকটিতে assign করলে প্রতিটি field স্বাধীনভাবে copy হয়।",
+      "codeExamples": [
+        {
+          "title": "typedef struct and independent value copy",
+          "language": "systemverilog",
+          "code": "module tb;  \n  \t// Create a structure called \"st_fruit\"\n\t// which to store the fruit's name, count and expiry date in days.\n  \t// Note: this structure declaration can also be placed outside the module\n\ttypedef struct {\n  \t\tstring fruit;\n  \t\tint    count;\n  \t\tbyte \t expiry;  \n\t} st_fruit;\n  \n  initial begin\n    // st_fruit is a data type, so we need to declare a variable of this data type\n    st_fruit fruit1 = '{\"apple\", 4, 15};\n    st_fruit fruit2;\n  \n    // Display the structure variable\n    $display (\"fruit1 = %p fruit2 = %p\", fruit1, fruit2);\n  \n    // Assign one structure variable to another and print\n    // Note that contents of this variable is copied into the other\n   \tfruit2 = fruit1;\n    $display (\"fruit1 = %p fruit2 = %p\", fruit1, fruit2);\n  \n    // Change fruit1 to see if fruit2 is affected\n    fruit1.fruit = \"orange\";\n    $display (\"fruit1 = %p fruit2 = %p\", fruit1, fruit2);\n  end\nendmodule",
+          "output": "ncsim> run\nfruit1 = '{fruit:\"apple\", count:4, expiry:'hf} fruit2 = '{fruit:\"\", count:0, expiry:'h0}\nfruit1 = '{fruit:\"apple\", count:4, expiry:'hf} fruit2 = '{fruit:\"apple\", count:4, expiry:'hf}\nfruit1 = '{fruit:\"orange\", count:4, expiry:'hf} fruit2 = '{fruit:\"apple\", count:4, expiry:'hf}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`fruit2` শুরুতে প্রতিটি member-এর default মান (`\"\"`, `0`, `0`) ধরে। `fruit2 = fruit1;` করার পর `fruit1.fruit = \"orange\";` করলেও `fruit2.fruit` এখনো `\"apple\"` থাকে—অর্থাৎ পুরো content copy হয়েছে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Struct vs Class Assignment",
+        "content": "`st_fruit` যদি `struct` না হয়ে `class` হতো তবে `fruit2 = fruit1;` একই object-এর handle share করত—ফলে `fruit1.fruit` বদলালে `fruit2.fruit`-ও বদলে যেত।"
+      }
+    },
+    {
+      "heading": "Packed Structures",
+      "summary": "`struct packed` সব member-কে কোনো gap ছাড়াই একটি contiguous bit vector-এ রাখে। প্রথমে লেখা member-টি MSB এবং শেষেরটি LSB দখল করে।",
+      "codeExamples": [
+        {
+          "title": "Packed struct field access and raw vector assignment",
+          "language": "systemverilog",
+          "code": "// Create a \"packed\" structure data type which is similar to creating\n// bit [7:0]  ctrl_reg;\n// ctrl_reg [0]   represents en\n// ctrl_reg [3:1] represents cfg\n// ctrl_reg [7:4] represents mode\ntypedef struct packed {\n  bit [3:0] mode;\n  bit [2:0] cfg;\n  bit       en;\n} st_ctrl;\n\nmodule tb;\n  st_ctrl    ctrl_reg;\n  \n  initial begin\n    // Initialize packed structure variable\n    ctrl_reg = '{4'ha, 3'h5, 1};\n    $display (\"ctrl_reg = %p\", ctrl_reg);\n  \n    // Change packed structure member to something else\n    ctrl_reg.mode = 4'h3;\n    $display (\"ctrl_reg = %p\", ctrl_reg);\n  \n    // Assign a packed value to the structure variable\n    ctrl_reg = 8'hfa;\n    $display (\"ctrl_reg = %p\", ctrl_reg);\n  end  \nendmodule",
+          "output": "ncsim> run\nctrl_reg = '{mode:'ha, cfg:'h5, en:'h1}\nctrl_reg = '{mode:'h3, cfg:'h5, en:'h1}\nctrl_reg = '{mode:'hf, cfg:'h5, en:'h0}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`8'hfa` (binary `1111_1010`) সরাসরি `ctrl_reg`-এ বসালে উপরের 4 bit `mode='hf`, পরের 3 bit `cfg='h5`, আর নিচের 1 bit `en='h0` হয়—packed struct আর plain 8-bit vector একই bits-এর দুটি view।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`ctrl_reg = 8'b0000_0001;` assign করলে কী দেখাবে? — `mode = 0`, `cfg = 0`, `en = 1` (শুধু LSB `en` সেট হবে)।"
+      }
+    },
+    {
+      "heading": "What It Synthesizes Into",
+      "summary": "Packed struct শুধুমাত্র bit vector-এর slice-এর নামকরণ—তাই এটি synthesis-এ কোনো অতিরিক্ত hardware যোগ করে না।",
+      "codeExamples": [
+        {
+          "title": "Synthesizable command register using packed struct",
+          "language": "systemverilog",
+          "code": "module cmd_reg (\n  input  logic        clk, rst_n, load,\n  input  logic [31:0] d,\n  output logic [7:0]  opcode,\n  output logic [23:0] addr\n);\n  typedef struct packed {\n    logic [7:0]  opcode;\n    logic [23:0] addr;\n  } cmd_t;\n\n  cmd_t q;\n\n  always_ff @(posedge clk or negedge rst_n)\n    if (!rst_n)    q <= '0;\n    else if (load) q <= d;\n\n  assign opcode = q.opcode;\n  assign addr   = q.addr;\nendmodule",
+          "explanation": "ChipVerify Lab-এ (Yosys + SkyWater 130 nm HD library) এটি **32টি flip-flop (async reset) + 32টি 2:1 mux = 64 cells** তৈরি করে—যা plain `logic [31:0] q` লিখে `q[31:24]` ও `q[23:0]` slice করার সাথে **হুবহু সমান**। `opcode` প্রথমে থাকায় সেটি bits 31..24 দখল করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Array of Structures",
+      "summary": "অন্য যেকোনো data type-এর মতোই `struct`-এর fixed, dynamic এবং associative array তৈরি করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Fixed, dynamic, and associative arrays of structures",
+          "language": "systemverilog",
+          "code": "// Define the structure\ntypedef struct {\n  int data;\n  string name;\n} MyStruct;\n\nmodule array_examples;\n\n  // 1. Fixed Array\n  MyStruct fixed_array[5];\n\n  // 2. Dynamic Array\n  MyStruct dynamic_array[];\n\n  // 3. Associative Array\n  MyStruct associative_array[int];\n\n  initial begin\n    $display(\"--- Fixed Array Example ---\");\n    // Populate the fixed array\n    for (int i = 0; i < 5; i++) begin\n      fixed_array[i].data = i * 10;\n      fixed_array[i].name = $sformatf(\"Fixed_%0d\", i);\n      $display(\"fixed_array[%0d]: data=%0d, name=%s\", i, fixed_array[i].data, fixed_array[i].name);\n    end\n\n    $display(\"\\n--- Dynamic Array Example ---\");\n    // Initialize and populate the dynamic array\n    dynamic_array = new[3]; // Allocate space for 3 elements\n\n    dynamic_array[0].data = 100;\n    dynamic_array[0].name = \"Dynamic_A\";\n\n    dynamic_array[1].data = 200;\n    dynamic_array[1].name = \"Dynamic_B\";\n\n    dynamic_array[2].data = 300;\n    dynamic_array[2].name = \"Dynamic_C\";\n\n    for (int i = 0; i < dynamic_array.size(); i++) begin\n      $display(\"dynamic_array[%0d]: data=%0d, name=%s\", i, dynamic_array[i].data, dynamic_array[i].name);\n    end\n\n    $display(\"\\n--- Associative Array Example ---\");\n    // Populate the associative array using keys\n    associative_array[10] = '{101, \"Assoc_X\"};\n    associative_array[25] = '{202, \"Assoc_Y\"};\n\tassociative_array[5]  = '{303, \"Assoc_Z\"}; // Keys don't need to be in order\n\n    // Iterating through associative array (keys are returned in sorted order)\n    $display(\"Iterating through associative_array:\");\n    foreach (associative_array[key]) begin\n      $display(\"associative_array[%0d]: data=%0d, name=%s\", key, associative_array[key].data, associative_array[key].name);\n    end\n  end\n\nendmodule",
+          "output": "xcelium> run\n--- Fixed Array Example ---\nfixed_array[0]: data=0, name=Fixed_0\nfixed_array[1]: data=10, name=Fixed_1\nfixed_array[2]: data=20, name=Fixed_2\nfixed_array[3]: data=30, name=Fixed_3\nfixed_array[4]: data=40, name=Fixed_4\n\n--- Dynamic Array Example ---\ndynamic_array[0]: data=100, name=Dynamic_A\ndynamic_array[1]: data=200, name=Dynamic_B\ndynamic_array[2]: data=300, name=Dynamic_C\n\n--- Associative Array Example ---\nIterating through associative_array:\nassociative_array[5]: data=303, name=Assoc_Z\nassociative_array[10]: data=101, name=Assoc_X\nassociative_array[25]: data=202, name=Assoc_Y\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Associative array-তে key `10`, `25`, `5` ক্রমে insert করা হলেও `foreach` সবসময় **sorted key order** (`5`, `10`, `25`)-এ iterate করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Unpacked struct vs Packed struct",
+    "headers": ["Feature", "Unpacked `struct` (default)", "`struct packed`"],
+    "rows": [
+      ["Memory layout", "Separate storage (may have gaps)", "Contiguous bit vector (no gaps)"],
+      ["Member bit order", "Not treated as a single vector", "First-declared member is MSB"],
+      ["Direct raw vector assignment", "No", "Yes (e.g. `ctrl_reg = 8'hfa;`)"],
+      ["Allowed member types", "Can include `string`, `real`, etc.", "Packed integral types only"],
+      ["Primary use", "Testbench records/transactions", "RTL register bitfields & hardware buses"]
+    ]
+  },
+  "commonMistakes": [
+    "**Struct assignment reference share করে ধরে নেওয়া**: `s2 = s1;` পুরো field copy করে—দুটোই স্বাধীন থাকে (`class`-এর উল্টো)।",
+    "**Packed struct-এ প্রথম member-কে LSB ভেবে ফেলা**: প্রথম member সবসময় **MSB** দখল করে—উল্টো ভাবলে register-এর প্রতিটি bitfield ভুল অবস্থানে বসবে।",
+    "**Cumulative width-এর পরিবর্তন উপেক্ষা করা**: আগের কোনো packed member-এর width বদলালে পরের সব member-এর bit position সরে যায়।",
+    "**Associative array insertion order-এ iterate করবে ধরে নেওয়া**: `foreach` সবসময় sorted key order-এ চলে।"
+  ],
+  "interviewNotes": [
+    "`typedef struct packed { bit [2:0] opcode; bit [4:0] operand; } instr_t;` এবং মান `8'hA6` (`1010_0110`) হলে `opcode` ও `operand` কত? — `opcode = 3'b101` (5) এবং `operand = 5'b00110` (6), কারণ `opcode` প্রথমে থাকায় MSB নেয়।",
+    "Packed struct কি plain vector-এর চেয়ে বেশি flip-flop/gate নেয়? — না, synthesis-এ হুবহু সমান hardware তৈরি হয়।",
+    "Unpacked struct assign করলে (`s2 = s1`) পরবর্তীতে `s1` বদলালে `s2`-এ প্রভাব পড়ে কি? — না, কারণ `struct` value type।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are modeling a peripheral configuration block and its scoreboard tables: an RTL control register needs readable bitfield slicing with zero hardware overhead, while the testbench tracks named descriptor records across fixed, runtime-sized, and sparse address-keyed tables.",
+    "tasks": [
+      "Define a `typedef struct packed` for the RTL control register so raw bus words can be loaded directly and decoded into named bitfields—verifying that the first-declared field maps to the MSB and accounting for cumulative width shifts when a field is resized.",
+      "Wrap the packed struct inside a load-enabled register with reset and justify why synthesis produces the exact same cell count as a plain vector with manual slices.",
+      "Create a reusable `typedef` unpacked struct for testbench descriptor records (mixing string and numeric fields) and prove value-type copy semantics when copying one record to another and mutating the original—contrasting it with class-handle assignment.",
+      "Store descriptor records in a fixed array, a dynamically allocated array, and an associative array populated with out-of-order keys, then iterate all three and confirm the associative array traverses in sorted key order."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Structure",
+      "url": "https://chipverify.com/systemverilog/systemverilog-struct",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

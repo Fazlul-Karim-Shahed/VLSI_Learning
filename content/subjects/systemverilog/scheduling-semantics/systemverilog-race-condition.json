@@ -1,0 +1,133 @@
+{
+  "id": "systemverilog-race-condition",
+  "subjectId": "systemverilog",
+  "categoryId": "scheduling-semantics",
+  "title": "SystemVerilog Race Condition",
+  "summary": "যখন simulation-এর ফলাফল দুই বা ততোধিক event-এর execution order-এর ওপর নির্ভর করে এবং ভাষাটি সেই order নিশ্চিত (guarantee) করে না, তখন **race condition** ঘটে। একই source code আলাদা simulator, seed বা সামান্য code পরিবর্তনেই কোনো error বা warning ছাড়া ভিন্ন output দিতে পারে।",
+  "difficulty": "advanced",
+  "tags": ["race-condition", "active", "nba", "blocking", "nonblocking", "clocking-block", "guidelines"],
+  "addedDate": "2026-12-29",
+  "order": 4,
+  "keyRules": [
+    "**Active** region-এ থাকা event-গুলো simulator যেকোনো ক্রমে execute করতে পারে—ভাষা সেই ক্রম নির্ধারণ করে দেয় না।",
+    "একই event-এ trigger হওয়া দুটি আলাদা `always` block blocking assignment (`=`) দিয়ে একই variable read/write করলে সেটি **genuine race condition**।",
+    "Nonblocking (`<=`) ব্যবহার করলে execution order fix হয় না, বরং **execution order অপ্রাসঙ্গিক (irrelevant)** হয়ে যায়—কারণ সব RHS Active-এ pre-edge মান পড়ে আর write NBA-তে deferred থাকে।",
+    "Sequential/latch logic-এ `<=`, combinational logic-এ `=`, একই block-এ দুটি mix না করা এবং একটি variable-এ একাধিক `always` block না লেখা হলো মূল coding guidelines।",
+    "Testbench ও DUT-এর মধ্যকার race এড়াতে plain blocking read-এর বদলে **clocking block** (explicit input skew-সহ) ব্যবহার করতে হয়।"
+  ],
+  "usage": "বাস্তব verification-এ race condition হলো 'গতকাল pass করেছিল, আজ fail করছে' ধরনের সবচেয়ে কুখ্যাত bug। Regression মাসের পর মাস pass করে হঠাৎ সামান্য unrelated পরিবর্তনে ভিন্ন ফলাফল দিতে পারে—তাই race-avoidance guidelines প্রায় সব coding standard-এ বাধ্যতামূলক।",
+  "sections": [
+    {
+      "heading": "What Makes Something a Race Condition?",
+      "summary": "এটি এমন কোনো bug নয় যা সবসময় একইভাবে fail করে; এর ফলাফল অনিশ্চিত execution order-এর ওপর নির্ভরশীল।",
+      "bullets": [
+        "Language যে order guarantee করে না, সেই order-এর ওপর output নির্ভর করলেই সেটি race condition।",
+        "Simulator, seed বা আশপাশের code একটু বদলালেই একই code ভিন্ন ফলাফল দিতে পারে—কোনো compile/runtime warning ছাড়াই।"
+      ]
+    },
+    {
+      "heading": "A Genuine Race: Two Blocking Assignments, Same Trigger",
+      "summary": "একই `posedge clk`-এ trigger হওয়া দুটি আলাদা `always` block-এর একটি `a` লিখছে ও অন্যটি `a` পড়ে `b` হিসাব করছে—দুটোই Active region-এ থাকায় যেকোনো ক্রমে চলতে পারে।",
+      "codeExamples": [
+        {
+          "title": "Race condition: two always blocks with blocking assignments",
+          "language": "systemverilog",
+          "code": "module tb;\n  reg clk;\n  reg [7:0] a, b;\n\n  always #10 clk = ~clk;\n\n  // Block 1\n  always @ (posedge clk) begin\n    a = 5;\n  end\n\n  // Block 2\n  always @ (posedge clk) begin\n    b = a + 1;\n  end\nendmodule",
+          "explanation": "দুটি block-ই একই clock edge-এ Active region-এ চলে। Block 1 আগে চললে `a` সাথে সাথে `5` হয়ে যায় এবং `b = 6` হয়; কিন্তু Block 2 আগে চললে এটি পুরোনো `a` পড়ে ভিন্ন মান হিসাব করে। language অনুযায়ী দুটি ফলাফলই বৈধ।"
+        }
+      ],
+      "table": {
+        "headers": ["If Block 1 runs first", "If Block 2 runs first"],
+        "rows": [
+          ["`a` সাথে সাথে `5` হয়, তারপর Block 2 নতুন `a` পড়ে → `b = 6`", "Block 2 edge-এর আগের `a` পড়ে → `b` সম্পূর্ণ ভিন্ন মান পায়; পরে Block 1 `a = 5` সেট করে"]
+        ]
+      },
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Debugging with $display",
+        "content": "Block 2-এ `$display` দিয়ে `a` print করলে শুধু **সেই একটি run**-এ কোন order হয়েছে তা জানা যাবে—পরবর্তী run বা অন্য simulator-এও একই order হবে তার কোনো নিশ্চয়তা নেই।"
+      }
+    },
+    {
+      "heading": "The Fix: Nonblocking Assignments Remove the Ambiguity",
+      "summary": "উভয় assignment nonblocking (`<=`) করলে Active-এ কোন block আগে চলবে তা আর কোনো প্রভাব ফেলে না।",
+      "codeExamples": [
+        {
+          "title": "Race-free version using nonblocking assignments",
+          "language": "systemverilog",
+          "code": "always @ (posedge clk) begin\n  a <= 5;\nend\n\nalways @ (posedge clk) begin\n  b <= a + 1;\nend",
+          "explanation": "Block 1-এর write **NBA** region-এ deferred থাকে। তাই Active-এ Block 1 আগে চলুক বা Block 2, Block 2-এর RHS সবসময় `a`-এর pre-edge মানই পড়ে—ফলে প্রতিবার `b = (old a) + 1` হয়।"
+        }
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check: Does Execution Order Still Matter?",
+        "content": "না—এটাই মূল উদ্দেশ্য। Block 1 আগে চললেও `a` NBA-এর আগে বদলায় না, তাই সব simulator-এ ফলাফল ১০০% deterministic থাকে।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Fixing a Multi-Block Arithmetic Race",
+      "summary": "একই `posedge clk`-এ দুটি আলাদা block যদি `sum = x + y;` ও `avg = sum / 2;` লেখে, তবে তা হুবহু একই race তৈরি করে; দুটিতেই `<=` ব্যবহার করলে race দূর হয়।",
+      "codeExamples": [
+        {
+          "title": "Race-free sum and avg blocks",
+          "language": "systemverilog",
+          "code": "always @ (posedge clk) begin\n  sum <= x + y;\nend\n\nalways @ (posedge clk) begin\n  avg <= sum / 2;\nend",
+          "explanation": "এখানে `avg` সবসময় `sum`-এর pre-edge মান দিয়েই হিসাব হয়, ফলে দুটি `always` block-এর Active execution order-এর ওপর ফলাফল আর নির্ভর করে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Guidelines for Avoiding Races & Testbench-Side Safety",
+      "summary": "Scheduling model থেকে সরাসরি প্রাপ্ত standard নিয়মগুলো মেনে চললে design এবং testbench উভয় পাশেই race এড়ানো যায়।",
+      "bullets": [
+        "Sequential (clocked) logic ও latch-এ **nonblocking (`<=`)** ব্যবহার করুন।",
+        "Combinational logic-এ **blocking (`=`)** ব্যবহার করুন।",
+        "একই `always` block-এর ভেতর blocking ও nonblocking **mix করবেন না**।",
+        "একাধিক `always` block থেকে একই variable assign করা এড়িয়ে চলুন।",
+        "Nonblocking-এ driven value print করতে `$display`-এর বদলে **`$strobe`** বা **`$monitor`** ব্যবহার করুন।",
+        "**Testbench-side race avoidance**: DUT যে edge-এ signal update করে সেই একই edge-এ plain procedural blocking read দিলে race তৈরি হয়। এর standard সমাধান হলো **clocking block**, যা explicit input skew দিয়ে race-free settled মান sample করে।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Blocking vs Nonblocking Across Same-Trigger Always Blocks",
+    "headers": ["Feature", "Blocking (`=`) Across Blocks", "Nonblocking (`<=`) Across Blocks"],
+    "rows": [
+      ["Where Write Happens", "Active region (immediately)", "NBA region (deferred)"],
+      ["Order Dependency", "Yes — outcome changes with block order", "No — Active execution order is irrelevant"],
+      ["Determinism Across Tools", "Unpredictable (both outcomes valid per LRM)", "Fully deterministic (always reads pre-edge value)"],
+      ["Tool Error / Warning", "Usually none", "None; race-free"]
+    ]
+  },
+  "commonMistakes": [
+    "**একবার pass করলেই race ঠিক হয়ে গেছে ভাবা**: একটি নির্দিষ্ট run-এ সঠিক ফল পাওয়া মানে ভবিষ্যতেও একই order হবে তা নয়; scheduling একটু সরে গেলেই ফলাফল উল্টে যেতে পারে।",
+    "**একই `always` block-এ blocking ও nonblocking mix করা**: এতে timing বোঝা কঠিন হয় এবং coding guideline-এর সরাসরি পরিপন্থী।",
+    "**একাধিক `always` block দিয়ে একই variable drive করা**: ordering ঝুঁকির পাশাপাশি অনেক tool এটিকে multiple-driver issue হিসেবে ধরে এবং code maintain করা কঠিন হয়।",
+    "**DUT update edge-এ plain blocking read ব্যবহার করা**: testbench ও DUT-এর মধ্যে race তৈরি হয়; সঠিক সমাধান হলো **clocking block** ব্যবহার করা।"
+  ],
+  "interviewNotes": [
+    "Race condition-এর সংজ্ঞা কী? — যখন simulation-এর ফলাফল এমন এক execution order-এর ওপর নির্ভর করে যা language guarantee করে না।",
+    "Nonblocking assignment কীভাবে race দূর করে? — এটি block-এর execution order fix করে না; বরং write-কে NBA-তে defer করে order-টিকে irrelevant বানায়।",
+    "Testbench ও DUT-এর মধ্যে race এড়ানোর standard উপায় কী? — Explicit input skew-সহ **clocking block** দিয়ে DUT signal sample করা।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "During cross-simulator regression of an arithmetic pipeline (`AccumUnit`) paired with a procedural testbench monitor, intermittent mismatches appear even though no RTL files changed and no compiler warnings were raised. Two clocked blocks share an intermediate accumulator signal via blocking assignments, while the monitor reads DUT outputs directly on the same clock edge.",
+    "tasks": [
+      "Explain why both conflicting simulation outcomes are legally valid according to SystemVerilog's Active-region rules, and why inserting a `$display` inside the consumer block only diagnoses a single run rather than proving safety.",
+      "Eliminate the inter-block hazard using nonblocking semantics and clearly explain why the fix works without dictating execution order.",
+      "Apply the same transformation to a paired multi-block computation (e.g., an intermediate sum consumed by an averaging stage) and specify which system task should log the settled results.",
+      "Audit the surrounding RTL and testbench against the full set of standard race-avoidance guidelines (assignment style per logic type, mixing rules, single-driver rule).",
+      "Replace the testbench's direct same-edge blocking sample with the standard race-free verification construct and explain how it protects against DUT-to-testbench ordering ambiguity."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Race Condition",
+      "url": "https://chipverify.com/systemverilog/systemverilog-race-condition",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

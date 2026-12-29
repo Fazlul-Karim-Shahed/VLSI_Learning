@@ -1,0 +1,159 @@
+{
+  "id": "systemverilog-scheduling-semantics",
+  "subjectId": "systemverilog",
+  "categoryId": "scheduling-semantics",
+  "title": "SystemVerilog Scheduling Semantics",
+  "summary": "SystemVerilog-এ একটি simulation time step কোনো একক মুহূর্ত নয়—এটি একটি নির্ধারিত ক্রমের **scheduling regions**-এর সমষ্টি। প্রতিটি event (blocking/nonblocking assignment, `$display`, concurrent assertion, program block) এই ক্রম মেনে নির্দিষ্ট region-এ execute হয়, যাতে design ও testbench-এর মধ্যে race condition না ঘটে।",
+  "difficulty": "basic",
+  "tags": ["scheduling-semantics", "preponed", "active", "inactive", "nba", "observed", "reactive", "postponed", "strobe", "display"],
+  "addedDate": "2026-12-29",
+  "order": 1,
+  "keyRules": [
+    "একটি simulation time step-এর ৭টি মূল region ক্রমানুসারে: **Preponed → Active → Inactive → NBA → Observed → Reactive → Postponed**।",
+    "প্রথম ৪টি region (Preponed–NBA) মূলত design code-এর জন্য; **Observed** ও **Reactive** verification construct-এর (concurrent assertions, program blocks) জন্য আলাদা রাখা হয়েছে।",
+    "**Active–Inactive–NBA** cluster একটি time step-এর ভেতরেই একাধিকবার **loop** করতে পারে, যদি নতুন event আবার আগের region-এ তৈরি হয়।",
+    "Nonblocking assignment (`<=`)-এর RHS **Active** region-এ evaluate হয়, কিন্তু LHS-এ প্রকৃত write হয় **NBA** region-এ।",
+    "`$display` চলে **Active** region-এ, আর `$strobe` / `$monitor` চলে **Postponed** region-এ—যেখানে time step-এর চূড়ান্ত settled মান নিশ্চিতভাবে পাওয়া যায়।"
+  ],
+  "usage": "Sequential logic-এ nonblocking (`<=`) ও combinational logic-এ blocking (`=`) ব্যবহারের কারণ, assertion-এর Preponed sampling ও Observed evaluation, program block-এর Reactive execution এবং `$strobe` / `$monitor`-কে `$display` থেকে আলাদা রাখার পেছনের মূল ভিত্তি হলো এই scheduling model।",
+  "sections": [
+    {
+      "heading": "Core Scheduling Regions Overview",
+      "summary": "একই সময় (যেমন `10ns`)-এ scheduled সব event একসাথে এলোমেলোভাবে চলে না; প্রতিটি event নির্দিষ্ট region-এ যায় এবং ক্রমানুসারে execute হয়।",
+      "table": {
+        "headers": ["Region", "Frequency", "Main Purpose", "Key Constructs / Tasks"],
+        "rows": [
+          ["**Preponed**", "Once per time step", "কোনো update-এর আগে শুধু value sampling", "Concurrent assertion sampling"],
+          ["**Active**", "Can loop", "সাধারণ design ও testbench execution", "`=`, continuous `assign`, primitives, `$display`, `$finish`, NBA RHS eval"],
+          ["**Inactive**", "Can loop", "একই time step-এ `#0`-delayed event রাখা", "`#0` delayed blocking assignments"],
+          ["**NBA**", "Can loop", "Nonblocking assignment-এর প্রকৃত update", "`<=` LHS writes"],
+          ["**Observed**", "Once per time step", "Concurrent assertion property evaluation", "`assert property(...)` evaluation"],
+          ["**Reactive**", "Verification side", "Testbench-side reaction ও assertion action", "`program` block, assertion pass/fail action"],
+          ["**Postponed**", "End of time step", "সব update শেষ হওয়ার পর চূড়ান্ত মান দেখা", "`$strobe`, `$monitor`"]
+        ]
+      }
+    },
+    {
+      "heading": "Preponed: Sampling Before Anything Changes",
+      "summary": "Simulation time বাড়ার সাথে সাথে প্রতি time step-এ একবার **Preponed** চলে। এখানে কোনো signal update হয় না—শুধুমাত্র **sampling** করা হয়।",
+      "bullets": [
+        "Concurrent assertion-গুলো এই region-এ signal-এর মান capture করে, যাতে ওই clock edge-এর নিজের update-এর প্রভাব না পড়ে।",
+        "তাই assertion সবসময় clock edge-এ **আসার আগের** (pre-edge) মান দেখে।"
+      ]
+    },
+    {
+      "heading": "Active: Where Most Code Runs",
+      "summary": "সাধারণ design এবং testbench code-এর বড় অংশ **Active** region-এ execute হয়।",
+      "bullets": [
+        "Blocking assignment (`=`), continuous assignment, primitive evaluation এবং `$display` / `$finish` সরাসরি এখানেই চলে।",
+        "Nonblocking assignment (`<=`)-এর ক্ষেত্রে কেবল **RHS evaluate** হয় Active-এ; প্রকৃত write **NBA** region-এ deferred থাকে।",
+        "একটি event executing-এর ফলে Active-এ নতুন event তৈরি হলে region-টি **loop** করে তা আগে শেষ করে নেয়—ফলে combinational logic chain এক time step-এই settle হতে পারে।"
+      ]
+    },
+    {
+      "heading": "Inactive: A Home for #0 Delays",
+      "summary": "**Inactive** region-এ `#0` delay দিয়ে স্থগিত রাখা statement-গুলো থাকে, যা একই time step-এর ভেতর execution-কে সামান্য পিছিয়ে দেয়।",
+      "bullets": [
+        "`#0` দিয়ে blocking assignment-কে একই time step-এ একটু পরে চালানো যায়।",
+        "তবে timing বা race ঠিক করার জন্য `#0`-এর ওপর নির্ভর করা **poor practice**, কারণ এটি মূল সমস্যা সমাধান না করে শুধু ঢেকে রাখে।"
+      ]
+    },
+    {
+      "heading": "NBA: Where Nonblocking Assignments Update",
+      "summary": "**NBA** region-এ nonblocking assignment-গুলোর LHS update হয়—Active-এর সব read শেষ হওয়ার পর। এতে sequential logic বাস্তব flip-flop-এর মতো একসাথে (simultaneously) update হয়।",
+      "bullets": [
+        "2-stage shift register উদাহরণে `a` চারটি clock edge-এ `1, 2, 3, 4` হলে nonblocking ও blocking-এর ফলাফল সম্পূর্ণ আলাদা হয়।",
+        "নিচের প্রথম উদাহরণে `b` ও `c`-এর RHS (`a`, `b`) Active-এ pre-edge মান পড়ে এবং NBA-তে একসাথে update হয়—ফলে `c` সঠিকভাবে `a` থেকে **২ cycle** পিছিয়ে থাকে।"
+      ],
+      "table": {
+        "headers": ["After cycle", "a", "b (NBA)", "c (NBA)", "b (Blocking)", "c (Blocking)"],
+        "rows": [
+          ["1", "1", "0", "0", "1", "1"],
+          ["2", "2", "1", "0", "2", "2"],
+          ["3", "3", "2", "1", "3", "3"],
+          ["4", "4", "3", "2", "4", "4"]
+        ]
+      },
+      "codeExamples": [
+        {
+          "title": "Correct 2-stage shift register with nonblocking assignments",
+          "language": "systemverilog",
+          "code": "// Correct: two independent flip-flops in series\nalways @ (posedge clk) begin\n  b <= a;\n  c <= b;\nend",
+          "explanation": "`a` এবং `b` উভয় RHS-ই Active region-এ pre-edge মান নিয়ে evaluate হয়, আর write দুটো একসাথে NBA region-এ ঘটে। তাই `c` সঠিকভাবে দুই clock cycle পরে `a`-এর মান পায়।"
+        },
+        {
+          "title": "Broken 2-stage shift register with blocking assignments",
+          "language": "systemverilog",
+          "code": "// Broken: collapses the intended 2-stage pipeline\nalways @ (posedge clk) begin\n  b = a;\n  c = b;   // reads the value b was JUST assigned, not its old value\nend",
+          "explanation": "`b = a` Active region-এ সাথে সাথেই `b` বদলে দেয়, ফলে পরের `c = b` নতুন মানটিই পড়ে ফেলে। দুই stage-এর pipeline ভেঙে একই single-stage মান দুই জায়গায় duplicate হয়ে যায়।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check: Third Stage & Swap Example",
+        "content": "Nonblocking shift register-এ `d <= c;` যোগ করলে `d`, `a` থেকে **৩ cycle** পিছিয়ে থাকবে। একইভাবে `a=5, b=9` থেকে swap করতে `a <= b; b <= a;` দিলে ফলাফল হবে `a=9, b=5` (সঠিক swap); কিন্তু blocking `a = b; b = a;` দিলে দুটোই `9` হয়ে যাবে।"
+      }
+    },
+    {
+      "heading": "Observed & Reactive: Verification Separation",
+      "summary": "**Observed** এবং **Reactive** region design code থেকে verification-specific activity আলাদা রাখে, যাতে testbench design-এর সাথে race না করে।",
+      "bullets": [
+        "**Observed** (প্রতি time step-এ একবার): **Preponed**-এ capture করা মান ব্যবহার করে concurrent assertion-এর property expression evaluate হয়।",
+        "**Reactive**: `program` block-এর code এবং concurrent assertion-এর pass/fail action block (যেমন `assert property(p)`-এর পরের `$display`) এখানে চলে।"
+      ]
+    },
+    {
+      "heading": "Postponed: Final Settled Value with $strobe & $monitor",
+      "summary": "**Active** region-এ একাধিক process একই event-এ কাজ করলে কোনটি আগে চলবে তার নিশ্চয়তা থাকে না—তাই `$display` পুরোনো (stale) মান দেখাতে পারে। **Postponed** অন্য সব region শেষ হওয়ার পর চলে।",
+      "bullets": [
+        "`$display` চলে Active-এ, তাই execution order-এর ওপর নির্ভরশীল হতে পারে।",
+        "`$strobe` ও `$monitor` চলে **Postponed**-এ, তাই এগুলো সবসময় ওই time step-এর চূড়ান্ত, settled মান print করে।"
+      ],
+      "callout": {
+        "type": "tip",
+        "title": "Quick Check: $display vs $strobe",
+        "content": "একটি time step-এ সব update শেষ হওয়ার পর signal-এর নিশ্চিত মান log করতে হলে `$display`-এর বদলে `$strobe` ব্যবহার করা নিরাপদ।"
+      }
+    }
+  ],
+  "differences": {
+    "title": "Active $display vs Postponed $strobe / $monitor",
+    "headers": ["Feature", "$display", "$strobe / $monitor"],
+    "rows": [
+      ["Scheduling Region", "**Active**", "**Postponed**"],
+      ["Execution Timing", "অন্যান্য Active event-এর সাথে সাথে", "ওই time step-এর সব region শেষ হওয়ার পর"],
+      ["Order Dependency", "একাধিক process থাকলে execution order-এর ওপর নির্ভর করে", "Order-independent; চূড়ান্ত settled মান নিশ্চিত"],
+      ["Stale Value Risk", "থাকতে পারে (বিশেষত NBA update-এর আগে)", "নেই"]
+    ]
+  },
+  "commonMistakes": [
+    "**Sequential logic-এ blocking (`=`) ব্যবহার করা**: immediate write-এর কারণে পরের statement নতুন মান পড়ে ফেলে এবং multi-stage pipeline ভেঙে duplicated single-stage আচরণ দেয়।",
+    "**`$display` সবসময় চূড়ান্ত মান দেখাবে ধরে নেওয়া**: `$display` Active region-এ চলে যেখানে একাধিক process-এর ক্রম নির্দিষ্ট নয়; নিশ্চিত settled মানের জন্য `$strobe` বা `$monitor` দরকার।",
+    "**Race ঠিক করতে `#0` delay অতিরিক্ত ব্যবহার করা**: `#0` মূল timing সমস্যা সমাধান না করে শুধু ঢেকে রাখে; এর বদলে NBA বা `program` block ব্যবহার করা ভালো।",
+    "**প্রতিটি region ঠিক একবারই চলে ধরে নেওয়া**: **Active–Inactive–NBA** cluster নতুন event তৈরি হলে এক time step-এই একাধিকবার loop করতে পারে।"
+  ],
+  "interviewNotes": [
+    "Preponed ও Observed-এর কাজ আলাদা কেন? — Concurrent assertion Preponed-এ pre-edge মান sample করে এবং Observed-এ সেই মান দিয়ে property evaluate করে, যাতে Active/NBA-এর update-এর সাথে race না হয়।",
+    "`program` block ও assertion action block কোন region-এ চলে? — **Reactive** region-এ, যা design-এর Active/Inactive/NBA থেকে আলাদা।",
+    "Nonblocking assignment কীভাবে swap ও pipeline bug ঠেকায়? — সব RHS Active-এ pre-edge মান নিয়ে evaluate হয় এবং সব LHS write NBA-তে একসাথে apply হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a verification harness around a multi-stage synchronous pipeline module (`PipeStage`) that also exchanges values between paired registers and is monitored by concurrent assertions inside a testbench using a `program` block. Engineers are seeing collapsed pipeline latency, corrupted register swaps, stale debug logs, and unexpected assertion timing within the same simulation time step.",
+    "tasks": [
+      "Trace every core scheduling region in order for a single clock-edge time step and classify where design updates, `#0`-deferred statements, assertion sampling, assertion evaluation, `program` block reactions, assertion action blocks, and logging system tasks execute.",
+      "Explain why both the multi-stage pipeline and the paired register swap fail under blocking assignments yet work accurately when switched to nonblocking assignments, connecting the behavior directly to Active RHS evaluation and deferred NBA writes.",
+      "Identify how a multi-level combinational chain can settle within the same time step through region looping, and explain why assuming every region executes exactly once is wrong.",
+      "Replace order-dependent logging with the scheduling-safe alternative so logs always report the fully settled value at the end of the time step, without relying on `#0` delays.",
+      "Contrast what concurrent assertions observe versus what procedural blocking prints observe at the same clock edge, and justify how separating design regions from verification regions prevents races."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Scheduling Semantics",
+      "url": "https://chipverify.com/systemverilog/systemverilog-scheduling-semantics",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

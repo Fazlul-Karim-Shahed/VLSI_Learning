@@ -23,7 +23,7 @@ Instead of relying on a backend or database, every note lives as a structured JS
 ## Current Library Structure
 
 **Subjects (5):**
-- **SystemVerilog** — *Classes & OOP* chapter currently includes **17 progressive topics** (7 Simple, 6 Medium, 4 Hard)
+- **SystemVerilog** — **6 chapters**, **51 progressive topics** (`Introduction & Basics`, `Data Types`, `Arrays`, `Control Flow & Loops`, `Scheduling Semantics`, `Classes & OOP`)
 - **RTL Design**
 - **Design Verification**
 - **FPGA**

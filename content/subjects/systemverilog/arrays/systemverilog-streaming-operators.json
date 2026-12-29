@@ -1,0 +1,116 @@
+{
+  "id": "systemverilog-streaming-operators",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Streaming Operators",
+  "summary": "হাতে ধরে shift ও mask না লিখেই একটি `struct`, array, বা একাধিক variable-কে flat bit/byte stream-এ **pack** অথবা stream থেকে variable-এ **unpack** করার জন্য SystemVerilog-এর streaming operators **`{>>{...}}`** এবং **`{<<{...}}`** ব্যবহৃত হয়।",
+  "difficulty": "advanced",
+  "tags": ["streaming operators", "pack", "unpack", "endianness", "byte swap", "serialization", "packed struct", "queue"],
+  "addedDate": "2026-12-29",
+  "order": 8,
+  "keyRules": [
+    "**`>>`** left-to-right stream করে (bits-এর স্বাভাবিক ক্রম); তাই এটি যেকোনো **slice size সম্পূর্ণ ignore** করে।",
+    "**`<<`** right-to-left stream করে: ডানদিক থেকে `slice_size`-এর block কেটে block-গুলোর ক্রম উল্টে দেয়—কিন্তু প্রতিটি block-এর **ভেতরের bit order অপরিবর্তিত** রাখে।",
+    "Slice size না দিলে default হলো **1 bit** (byte নয়)—তাই bare `{<<{expr}}` প্রতিটি bit উল্টে দেয়।",
+    "Assignment-এর **LHS**-এ streaming concatenation রাখলে সেটি stream-কে reverse direction-এ **unpack** করে।",
+    "Unpack করার সময় source-এ প্রয়োজনের চেয়ে কম bit থাকলে **error** হয় (zero-fill নয়); বেশি bit থাকলে অতিরিক্ত low-order bit অগ্রাহ্য হয়। Pack করার সময় target বড় হলে stream left-aligned হয়ে low-order bit zero-fill হয়।"
+  ],
+  "usage": "Design-এ serializer/deserializer (wide internal bus ↔ narrow byte interface) এবং verification-এ driver/monitor (readable transaction `struct` ↔ raw pin-level byte queue) তৈরিতে ও endianness byte-swap করতে streaming operators ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Packing Values Into a Stream",
+      "summary": "`{ >> | << [slice_size] { ... } }` expression দিয়ে একাধিক মান বা word-কে নির্দিষ্ট block granularity-তে pack বা reorder করা হয়।",
+      "codeExamples": [
+        {
+          "title": "Packing and reordering with >>, << byte, and << 16",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    int j = { \"A\", \"B\", \"C\", \"D\" };   // packs to 32'h41424344\n\n    bit [31:0] s1 = { >>      { j } };  // same bit order, unchanged\n    bit [31:0] s2 = { << byte { j } };  // byte order reversed\n    bit [31:0] s3 = { << 16   { j } };  // 16-bit halves swapped\n\n    $display(\"j  = 0x%0h\", j);\n    $display(\"s1 = 0x%0h\", s1);\n    $display(\"s2 = 0x%0h\", s2);\n    $display(\"s3 = 0x%0h\", s3);\n  end\nendmodule",
+          "output": "j  = 0x41424344\ns1 = 0x41424344\ns2 = 0x44434241\ns3 = 0x43444142",
+          "explanation": "`{ >> { j } }` মান অপরিবর্তিত রাখে। `{ << byte { j } }` ৪টি 8-bit block উল্টে big-endian/little-endian byte swap করে (`0x44434241`), আর `{ << 16 { j } }` দুটি 16-bit half swap করে (`0x43444142`)।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`int j = 32'h11_22_33_44;` হলে `{ << 16 {j} }` এর মান কত? — **`32'h3344_1122`**; দুটি 16-bit block swap হয়, প্রতিটি block-এর ভেতরের bit order বদলায় না।"
+      }
+    },
+    {
+      "heading": "Unpacking a Stream Back Into Variables",
+      "summary": "Streaming concatenation-কে assignment-এর left-hand side (LHS)-এ রাখলে stream-টি MSB প্রান্ত থেকে consumer variable-গুলোতে ক্রমানুসারে unpack হয়।",
+      "codeExamples": [
+        {
+          "title": "Unpacking a 32-bit stream into four bytes",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    bit [31:0] stream = 32'h41424344;\n    byte a, b, c, d;\n\n    { >> { a, b, c, d } } = stream;\n\n    $display(\"a = 0x%0h  b = 0x%0h  c = 0x%0h  d = 0x%0h\", a, b, c, d);\n  end\nendmodule",
+          "output": "a = 0x41  b = 0x42  c = 0x43  d = 0x44",
+          "explanation": "RHS-এর MSB (`0x41`) থেকে শুরু করে `a, b, c, d` ক্রমে পূরণ হয়। Source বড় হলে বাড়তি low-order bit পড়া হয় না; ছোট হলে error হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Packing a Struct Into a Byte Queue",
+      "summary": "Integer ছাড়াও `struct`, array, বা queue stream করা যায়—যা byte-wide serial channel মডেল করার আদর্শ উপায়।",
+      "codeExamples": [
+        {
+          "title": "Converting a packed struct to and from a byte queue",
+          "language": "systemverilog",
+          "code": "module tb;\n  typedef struct packed {\n    byte addr;\n    byte code;\n    byte payload;\n  } pkt_t;\n\n  initial begin\n    byte channel [$];   // the byte-wide channel, modeled as a queue\n    byte pkt_bytes [$];\n    pkt_t p, rx;\n    byte rx_bytes [$];\n\n    // Send: pack the struct's 3 bytes into a queue, then append that to the channel\n    p = '{addr: 8'hA0, code: 8'h3C, payload: 8'hFF};\n    pkt_bytes = { >> byte { p } };\n    channel   = { channel, pkt_bytes };\n\n    $display(\"p        = 0x%0h\", p);\n    $display(\"channel  = 0x%0h 0x%0h 0x%0h\", channel[0], channel[1], channel[2]);\n\n    // Receive: pop 3 bytes back off the channel and unpack them into a struct\n    rx_bytes = { channel[0], channel[1], channel[2] };\n    { >> byte { rx } } = rx_bytes;\n\n    $display(\"rx.addr    = 0x%0h\", rx.addr);\n    $display(\"rx.code    = 0x%0h\", rx.code);\n    $display(\"rx.payload = 0x%0h\", rx.payload);\n  end\nendmodule",
+          "output": "p        = 0xa03cff\nchannel  = 0xa0 0x3c 0xff\nrx.addr    = 0xa0\nrx.code    = 0x3c\nrx.payload = 0xff",
+          "explanation": "কোনো shift/mask ছাড়াই `pkt_t`-এর ৩টি field declaration order-এ `pkt_bytes` queue-তে pack হয় এবং receive পাশে একই operator LHS-এ বসিয়ে raw bytes থেকে `rx` struct-এ unpack করা হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Practice Pattern: Byte-Swap a 32-bit Value",
+      "summary": "Big-endian ও little-endian conversion-এর এক-লাইনের streaming expression।",
+      "codeExamples": [
+        {
+          "title": "One-line 32-bit endianness byte-swap",
+          "language": "systemverilog",
+          "code": "module tb;\n  initial begin\n    bit [31:0] data    = 32'h12345678;\n    bit [31:0] swapped = { << byte { data } };\n\n    $display(\"data    = 0x%0h\", data);\n    $display(\"swapped = 0x%0h\", swapped);\n  end\nendmodule",
+          "output": "data    = 0x12345678\nswapped = 0x78563412",
+          "explanation": "`byte` slice size নিয়ে right-to-left streaming করায় প্রতিটি byte-এর ভেতরের bit order অক্ষুণ্ণ রেখে ৪টি byte-এর ক্রম উল্টে যায়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Streaming Operator Behavior Comparison",
+    "headers": ["Expression", "Direction", "Default Slice", "Effect of Slice Size"],
+    "rows": [
+      ["`{ >> N {expr} }`", "Left-to-right", "1 bit", "Ignored completely; bit order unchanged"],
+      ["`{ << {expr} }`", "Right-to-left", "1 bit", "Reverses individual bits"],
+      ["`{ << byte {expr} }`", "Right-to-left", "8 bits", "Reverses byte order; bits inside each byte unchanged"],
+      ["`{ << 16 {expr} }`", "Right-to-left", "16 bits", "Swaps 16-bit half-words; bits inside each half unchanged"]
+    ]
+  },
+  "commonMistakes": [
+    "**`>>` ও `<<` একইভাবে reorder করে ধরে নেওয়া**: `{ >> N {expr} }` যেকোনো `N`-এর জন্য `{ >> {expr} }`-এর সমান—শুধু `<<` block reorder করে।",
+    "**Default slice size 1 byte মনে করা**: আসলে default হলো **1 bit**, তাই `{ << {expr} }` bit-reverse করে; byte-swap করতে `{ << byte {expr} }` বা `{ << 8 {expr} }` লিখতে হবে।",
+    "**Unpacking-এ কম bit দিলে zero-fill আশা করা**: LHS target-এর চেয়ে RHS stream ছোট হলে **error** হয়। Zero-fill শুধু packing-এর সময় হয় (target বড় হলে stream left-aligned, low-order bit zero-filled)।"
+  ],
+  "interviewNotes": [
+    "`{ >> byte {x} }` আর `{ >> {x} }` এর মধ্যে কোনো পার্থক্য আছে কি? — না, `>>` সবসময় slice size ignore করে।",
+    "Bare `{ << {x} }` কী করে? — Default slice size 1 bit হওয়ায় পুরো expression-এর individual bit order উল্টে দেয়।",
+    "Unpack করার সময় RHS stream-এ যদি LHS variable-গুলোর তুলনায় কম bit থাকে তবে কী হয়? — Error হয়; zero-fill কেবল packing-এ target বড় হলে ঘটে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a serial-link codec (`LinkCodec`) between an internal wide packed frame struct (`frame_t` with header, opcode, and payload byte fields) and a byte-wide external channel queue that connects to a peer with opposite endianness.",
+    "tasks": [
+      "Serialize a `frame_t` instance into a raw byte queue without manual shifts or masks, append it to the channel queue, and reconstruct a received struct directly from the channel bytes.",
+      "Perform both byte-granularity and half-word-granularity reordering on a multi-byte word using the right streaming operator and slice sizes, confirming that bit order inside each slice stays intact.",
+      "Contrast what happens when omitting the slice size versus attaching a slice size to the left-to-right operator, and verify how streaming unpacks a flat word directly into individual byte variables.",
+      "Explain the exact asymmetry between packing into a wider target and unpacking from a narrower source when bit widths do not match."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Streaming Operators",
+      "url": "https://chipverify.com/systemverilog/systemverilog-streaming-operators",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

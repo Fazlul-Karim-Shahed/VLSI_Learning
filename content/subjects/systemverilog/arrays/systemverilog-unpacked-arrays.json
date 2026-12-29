@@ -1,0 +1,151 @@
+{
+  "id": "systemverilog-unpacked-arrays",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "SystemVerilog Unpacked Arrays",
+  "summary": "Variable name-এর **পরে** declare করা যেকোনো dimension হলো **unpacked array**। এটি contiguous bit vector-এর বদলে আলাদা আলাদা addressable element তৈরি করে—প্রতিটি element হতে পারে একটি word, struct, অথবা আরেকটি array। Fixed-size unpacked array হলো এর সবচেয়ে সাধারণ রূপ।",
+  "difficulty": "basic",
+  "tags": ["unpacked array", "fixed-size array", "multidimensional", "packed and unpacked", "foreach", "dimension ordering"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "Unpacked dimension সবসময় variable name-এর **পরে** `[size]` বা `[msb:lsb]` আকারে লেখা হয়।",
+    "একই variable-এ নামের আগে packed dimension (element-এর bit-width) এবং পরে unpacked dimension (element সংখ্যা) একসাথে ব্যবহার করা যায়।",
+    "Fixed-size unpacked array-এর size compile time-এ স্থির থাকে; runtime-এ বাড়ানো বা কমানো যায় না।",
+    "**Dimension ordering rule**: Packed dimension সবসময় unpacked-এর চেয়ে দ্রুত বদলায়। Packed-এ **নামের সবচেয়ে কাছেরটি** fastest; unpacked-এ **নাম থেকে সবচেয়ে দূরেরটি (last declared)** fastest।",
+    "`foreach` loop-এ outer-to-inner nesting স্বয়ংক্রিয়ভাবে array dimension order ও `%p` printing order অনুসরণ করে।"
+  ],
+  "usage": "Register file, FIFO/scoreboard storage, অথবা এমন যেকোনো structure যেখানে প্রতিটি entry আলাদাভাবে read, write, ও compare করতে হয়—সেখানে unpacked array ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "Syntax",
+      "summary": "নামের আগে লেখা dimension element-এর bit-width (packed) বোঝায়, আর নামের পরে লেখা dimension মোট কতটি আলাদা element আছে (unpacked) তা বোঝায়।",
+      "bullets": [
+        "**`data_type`**: element type (`byte`, `bit`, `int`, struct ইত্যাদি)।",
+        "**`array_name`**: variable-এর নাম।",
+        "**`[size]` or `[msb:lsb]`**: নামের পরে প্রতিটি bracket জোড়া একটি নতুন unpacked dimension যোগ করে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Unpacked array declaration forms",
+          "language": "systemverilog",
+          "code": "data_type array_name [size];                 // single-dimensional unpacked\ndata_type array_name [size1] [size2];         // multidimensional unpacked\npacked_type array_name [size];                // packed element, unpacked array",
+          "explanation": "শেষের উদাহরণে `packed_type` প্রতিটি element-এর bit-width নির্ধারণ করে এবং `[size]` ঠিক করে এরকম কয়টি আলাদা element থাকবে।"
+        }
+      ]
+    },
+    {
+      "heading": "Single Dimensional Unpacked Array",
+      "summary": "একটি `[8]` dimension নামের পরে লিখলে 8-byte packed vector নয়, বরং 8টি আলাদা 1-byte element তৈরি হয়।",
+      "codeExamples": [
+        {
+          "title": "8-entry byte stack using foreach",
+          "language": "systemverilog",
+          "code": "module tb;\n\tbyte \tstack [8]; \t\t// depth = 8, 1 byte wide variable\n\n\tinitial begin\n\t\t// Assign random values to each slot of the stack\n\t\tforeach (stack[i]) begin\n\t\t\tstack[i] = $random;\n\t\t\t$display (\"Assign 0x%0h to index %0d\", stack[i], i);\n\t\tend\n\n\t\t// Print contents of the stack\n\t\t$display (\"stack = %p\", stack);\n\tend\nendmodule",
+          "output": "Assign 0x24 to index 0\nAssign 0x81 to index 1\nAssign 0x9 to index 2\nAssign 0x63 to index 3\nAssign 0xd to index 4\nAssign 0x8d to index 5\nAssign 0x65 to index 6\nAssign 0x12 to index 7\nstack = '{'h24, 'h81, 'h9, 'h63, 'hd, 'h8d, 'h65, 'h12}",
+          "explanation": "`foreach (stack[i])` স্বয়ংক্রিয়ভাবে সব index ঘুরে আসে, তাই loop bound hardcode করতে হয় না। `%p` পুরো unpacked array-টি formatted আকারে প্রিন্ট করে।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "উপরের উদাহরণে `stack[0]` কি একটি single bit নাকি একটি full byte? — **একটি full byte**, কারণ `[8]` হলো unpacked dimension যা 8টি আলাদা `byte` element তৈরি করে।"
+      }
+    },
+    {
+      "heading": "Multidimensional Unpacked Array",
+      "summary": "নামের পরে দ্বিতীয় bracket জোড়া দিলে row ও column-এর মতো 2D unpacked array তৈরি হয়।",
+      "codeExamples": [
+        {
+          "title": "2 x 4 unpacked byte array",
+          "language": "systemverilog",
+          "code": "module tb;\n  byte \tstack [2][4]; \t\t// 2 rows, 4 cols\n\n\tinitial begin\n\t\t// Assign random values to each slot of the stack\n\t\tforeach (stack[i])\n          foreach (stack[i][j]) begin\n            stack[i][j] = $random;\n            $display (\"stack[%0d][%0d] = 0x%0h\", i, j, stack[i][j]);\n\t\t\tend\n\n\t\t// Print contents of the stack\n\t\t$display (\"stack = %p\", stack);\n\tend\nendmodule",
+          "output": "ncsim> run\nstack[0][0] = 0x24\nstack[0][1] = 0x81\nstack[0][2] = 0x9\nstack[0][3] = 0x63\nstack[1][0] = 0xd\nstack[1][1] = 0x8d\nstack[1][2] = 0x65\nstack[1][3] = 0x12\nstack = '{'{'h24, 'h81, 'h9, 'h63}, '{'hd, 'h8d, 'h65, 'h12}}\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "Outer `foreach` row (`i`) এবং inner `foreach` column (`j`) traverse করে, যা `%p`-এর প্রিন্টিং অর্ডারের সাথে হুবহু মিলে যায়।"
+        }
+      ]
+    },
+    {
+      "heading": "Packed + Unpacked Array",
+      "summary": "একই variable-এ element-এর bit-width (packed) ও element সংখ্যা (unpacked) উভয়ই একত্রে declare করা যায়।",
+      "codeExamples": [
+        {
+          "title": "2D unpacked array of 32-bit packed (4-byte) elements",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [3:0][7:0] \tstack [2][4]; \t\t// 2 rows, 4 cols\n\n\tinitial begin\n\t\t// Assign random values to each slot of the stack\n\t\tforeach (stack[i])\n          foreach (stack[i][j]) begin\n            stack[i][j] = $random;\n            $display (\"stack[%0d][%0d] = 0x%0h\", i, j, stack[i][j]);\n\t\t\tend\n\n\t\t// Print contents of the stack\n\t\t$display (\"stack = %p\", stack);\n\n\t\t// Print content of a given index\n        $display(\"stack[0][0][2] = 0x%0h\", stack[0][0][2]);\n\tend\nendmodule",
+          "output": "ncsim> run\nstack[0][0] = 0x12153524\nstack[0][1] = 0xc0895e81\nstack[0][2] = 0x8484d609\nstack[0][3] = 0xb1f05663\nstack[1][0] = 0x6b97b0d\nstack[1][1] = 0x46df998d\nstack[1][2] = 0xb2c28465\nstack[1][3] = 0x89375212\nstack = '{'{'h12153524, 'hc0895e81, 'h8484d609, 'hb1f05663}, '{'h6b97b0d, 'h46df998d, 'hb2c28465, 'h89375212}}\nstack[0][0][2] = 0x15\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`stack[0][0]` দুটি unpacked index দিয়ে একটি 32-bit element নির্বাচন করে (`0x12153524`), আর শেষের `[2]` packed index দিয়ে তার 2 নম্বর byte (`0x15`) slice করে।"
+        }
+      ]
+    },
+    {
+      "heading": "Dimension Ordering: Which Index Varies Fastest?",
+      "summary": "Packed dimension সবসময় unpacked dimension-এর চেয়ে দ্রুত বদলায়। তবে packed-এর ভেতর নামের কাছেরটি fastest, আর unpacked-এর ভেতর নাম থেকে সবচেয়ে দূরেরটি fastest।",
+      "codeExamples": [
+        {
+          "title": "Fastest-varying dimension examples",
+          "language": "systemverilog",
+          "code": "bit \t[1:4] \t\tm_var \t[1:5]\t\t\t// 1:4 varies faster than 1:5\nbit \t\t\t\tm_var2 \t[1:5] [1:3]  \t// 1:3 varies faster than 1:5\nbit \t[1:3] [1:7] m_var3; \t\t\t\t// 1:7 varies faster than 1:3\n\nbit \t[1:3] [1:2] m_var4 [1:7] [0:2] \t\t// 1:2 varies most rapidly, followed by 1:3, then 0:2 and then 1:7",
+          "explanation": "`m_var4`-এ দ্রুত থেকে ধীর ক্রম হলো: `[1:2]` (packed, নামের কাছে) → `[1:3]` (packed) → `[0:2]` (unpacked, নাম থেকে দূরে) → `[1:7]` (unpacked, নামের কাছে)।"
+        }
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "`bit [1:3][1:2] m_var4 [1:7][0:2];`-এ `[1:7]` নাকি `[1:2]` প্রতি iteration-এ দ্রুত পরিবর্তিত হয়? — **`[1:2]`** (নামের সবচেয়ে কাছের packed dimension)। `[1:7]` হলো সবচেয়ে ধীর (slowest) dimension।"
+      }
+    },
+    {
+      "heading": "Practice Pattern: Small Register File",
+      "summary": "Packed bit-width ও unpacked depth মিলিয়ে একটি 4-entry 16-bit register file মডেল করার উদাহরণ।",
+      "codeExamples": [
+        {
+          "title": "4-entry 16-bit register file with byte access",
+          "language": "systemverilog",
+          "code": "module tb;\n  bit [1:0][7:0] regfile [4];   // 4 registers, 16 bits each\n\n  initial begin\n    foreach (regfile[i]) begin\n      regfile[i] = $random;\n      $display(\"regfile[%0d] = 0x%0h\", i, regfile[i]);\n    end\n\n    $display(\"regfile = %p\", regfile);\n    $display(\"regfile[2] byte 1 = 0x%0h\", regfile[2][1]);\n  end\nendmodule",
+          "explanation": "`[4]` হলো 4টি আলাদা register-এর unpacked dimension এবং `[1:0][7:0]` প্রতিটি register-কে 2টি byte-এ ভাগ করে। তাই `regfile[2][1]` 3য় register-এর upper byte নির্বাচন করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Packed vs Unpacked Dimension Rules",
+    "headers": ["Feature", "Packed Dimension", "Unpacked Dimension"],
+    "rows": [
+      ["Declaration position", "Before variable name (`[msb:lsb] name`)", "After variable name (`name [size]`)"],
+      ["Memory layout", "Guaranteed contiguous bits", "Separate addressable elements"],
+      ["Allowed base types", "`bit`, `logic`, `reg`, enum, packed struct/array", "Any type (`int`, `byte`, `string`, class, array, etc.)"],
+      ["Fastest-varying order", "Closest to variable name", "Farthest from variable name (last declared)"],
+      ["Relative speed", "Always faster than unpacked", "Always slower than packed"]
+    ]
+  },
+  "commonMistakes": [
+    "**Size ভুল পাশে লেখা**: `bit [8] mem;` legal packed syntax নয় (packed-এ `[msb:lsb]` লাগে)। 8টি আলাদা element-এর জন্য `bit mem [8];` লিখুন।",
+    "**Fixed-size unpacked array বড় করা যাবে ভাবা**: `byte stack [8];` runtime-এ resize করা যায় না; dynamic array বা queue ব্যবহার করুন।",
+    "**Nested loop-এর ক্রম উল্টে ফেলা**: `byte stack [2][4];`-এ row (`i`) বাইরে ও column (`j`, fastest) ভেতরে রাখা উচিত; উল্টো লিখলে compile error না হয়েও traversal order বদলে যায়।",
+    "**Packed sub-index ও unpacked index গুলিয়ে ফেলা**: `bit [3:0][7:0] stack [2][4];`-এ `stack[0][0]` পুরো element আর শেষের `[2]` তার ভেতরের byte select করে।"
+  ],
+  "interviewNotes": [
+    "`bit [1:3][1:2] m_var4 [1:7][0:2];`-এ fastest ও slowest dimension কোনগুলো? — Fastest `[1:2]`, আর slowest `[1:7]`।",
+    "Unpacked array declaration `byte stack [8];` আর `bit [7:0] stack;` এর মূল পার্থক্য কী? — প্রথমটিতে 8টি আলাদা 1-byte element, দ্বিতীয়টিতে 1টি 8-bit contiguous vector।",
+    "Packed+unpacked array-তে indexing কোন ক্রমে লেখা হয়? — সবসময় আগে unpacked index (left-to-right), তারপর packed index।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are modeling a multi-bank hardware register file (`regfile_bank`) for a simulation scoreboard where each bank holds multiple independent registers, and every register is subdivided into individually addressable byte lanes.",
+    "tasks": [
+      "Combine packed and unpacked dimensions in a single declaration to represent banks, registers per bank, and byte lanes per register—making sure you put fixed element counts on the correct side of the variable name.",
+      "Populate and display the entire hierarchy with nested `foreach` loops aligned to SystemVerilog's dimension order, and verify how `%p` prints the nested unpacked structure.",
+      "Perform mixed indexing to read both a full register word and a specific byte lane inside a chosen bank and register, clearly distinguishing element-select indices from bit-field-select indices.",
+      "Rank all dimensions from fastest-varying to slowest-varying, and explain why hand-coded reversed loops or fixed-size growth assumptions introduce subtle verification bugs."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Unpacked Arrays",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unpacked-arrays",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

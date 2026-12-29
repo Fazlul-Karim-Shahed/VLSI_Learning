@@ -1,0 +1,169 @@
+{
+  "id": "systemverilog-data-type-logic",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "SystemVerilog logic",
+  "summary": "SystemVerilog-এর প্রতিটি signal দুটি জিনিসের সমন্বয়ে তৈরি: একটি **object kind** (variable বা net) এবং একটি **data type** (যেমন `logic`, `bit`, `int`)। `logic` নিজে কোনো variable বা net নয়—এটি একটি **4-state data type** (`0`, `1`, `X`, `Z`), যা `var logic` (default) হিসেবে variable এবং `wire logic` হিসেবে multi-driver net—উভয়ভাবেই ব্যবহার করা যায়।",
+  "difficulty": "basic",
+  "tags": ["logic", "4-state", "reg", "wire", "var-logic", "wire-logic", "synthesis", "single-driver"],
+  "addedDate": "2026-12-29",
+  "order": 2,
+  "keyRules": [
+    "Plain `logic a;` লেখা মানেই implicit variable (`var logic a;`)—এটি একক procedural block **অথবা** একক continuous `assign` দিয়ে drive করা যায়, কিন্তু কখনো একসাথে দুটো বা একাধিক driver দেওয়া যাবে না।",
+    "Classic Verilog-এ `reg` শুধু procedural block-এ assign করা যেত; SystemVerilog-এ `reg` ও `logic` একই 4-state type এবং উভয়ই একক continuous `assign` নিতে পারে।",
+    "`wire logic a;` একটি **net** declare করে (যা plain `wire`-এর সমতুল্য) এবং এটি strength resolution-সহ multiple driver সাপোর্ট করে।",
+    "Undriven `wire` (net)-এর default মান `Z` (high-impedance), আর undriven `logic` বা `reg` (variable)-এর default মান `X` (unknown)—কোনোটিই কখনো `0` হয় না।",
+    "`logic` declare করলেই তা flip-flop বা wire হয় না—সেটি `always_ff`, `always_comb`, নাকি `assign` দিয়ে drive করা হয়েছে, তা থেকেই synthesis hardware নির্ধারিত হয়।"
+  ],
+  "usage": "আধুনিক SystemVerilog RTL ও style guide-এ সব internal signal default হিসেবে `logic` declare করা হয়; শুধুমাত্র যেখানে আসলেই একাধিক driver দরকার (যেমন shared tri-state bus), সেখানে `wire` বা `wire logic` ব্যবহার করা হয়।",
+  "sections": [
+    {
+      "heading": "Quick Refresher: 4-State Values & Defaults",
+      "summary": "4-state data type `0`, `1`, `X` (unknown) এবং `Z` (high-impedance) ধরে রাখতে পারে। তবে net আর variable-এর undriven default মান আলাদা।",
+      "bullets": [
+        "Undriven **net** (`wire`) default হয় **`Z`** — কোনো driver না থাকায় floating অবস্থা বোঝায়।",
+        "Undriven **variable** (`logic` বা `reg`) default হয় **`X`** — uninitialized/unknown অবস্থা বোঝায়।",
+        "কোনোটিই কখনো default হিসেবে `0` হয় না—reset বা initialization bug ধরার জন্য এটি খুবই গুরুত্বপূর্ণ।"
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Undriven `wire` ও undriven `logic`-এর default মান কী? — `wire` একটি net হওয়ায় `Z`, আর `logic` default-এ variable হওয়ায় `X`।"
+      }
+    },
+    {
+      "heading": "logic as Variable vs Net (Syntax)",
+      "summary": "`logic` কেবল একটি data type; কোন object kind-এর সাথে যুক্ত হচ্ছে তার ওপর নির্ভর করে এটি single-driver variable হবে নাকি multi-driver net হবে।",
+      "codeExamples": [
+        {
+          "title": "Implicit variable, explicit variable, and net declarations",
+          "language": "systemverilog",
+          "code": "logic     [msb:lsb] signal_name;   // implicit variable -- same as: var logic signal_name;\nvar logic [msb:lsb] signal_name;   // explicit variable, identical to the line above\nwire logic [msb:lsb] signal_name;  // net of type logic -- supports multiple drivers",
+          "explanation": "`logic` ও `var logic` হুবহু একই (single-driver variable)। আর `wire logic` হলো `logic` type-এর net (plain `wire`-এর সমতুল্য), যা একাধিক driver ও strength resolution সাপোর্ট করে।"
+        }
+      ],
+      "callout": {
+        "type": "note",
+        "title": "Object Kind Rule",
+        "content": "Single-driver limitation-টি `logic` type-এর নয়, বরং **variable** object kind-এর নিয়ম। তাই দুটি continuous `assign` একই plain `logic` signal-কে drive করলে compile error হবে।"
+      }
+    },
+    {
+      "heading": "Example 1: Procedural Block & Continuous Assign on Separate logic Variables",
+      "summary": "একই module-এ আলাদা আলাদা `logic` variable-কে procedural block এবং continuous `assign` উভয়ভাবেই drive করা যায়।",
+      "codeExamples": [
+        {
+          "title": "my_data driven procedurally, en driven by assign",
+          "language": "systemverilog",
+          "code": "module tb;\n\tlogic [3:0]  my_data; \t\t// Declare a 4-bit logic type variable\n\tlogic        en; \t\t\t// Declare a 1-bit logic type variable\n\n\tinitial begin\n    \t$display (\"my_data=0x%0h en=%0b\", my_data, en);    \t// Default value of logic type is X\n\t\tmy_data = 4'hB; \t\t\t\t\t\t\t\t\t// logic datatype can be driven in initial/always blocks\n      \t$display (\"my_data=0x%0h en=%0b\", my_data, en);\n      \t#1;\n      \t$display (\"my_data=0x%0h en=%0b\", my_data, en);\n\tend\n  \n  \tassign en = my_data[0]; \t\t\t\t\t\t\t\t// logic datatype can also be driven via assign statements\nendmodule",
+          "output": "ncsim> run\nmy_data=0xx en=x\nmy_data=0xb en=x\nmy_data=0xb en=1\nncsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "শুরুতে দুটিই `X`। `my_data = 4'hB;` করার পরপরই `en` এখনো `x` দেখায় কারণ continuous `assign` একই simulation time step-এ আলাদা event হিসেবে চলে এবং পরের `$display`-এর আগে শেষ হওয়ার গ্যারান্টি নেই। `#1;` সময় আগালে `en` আপডেট হয়ে `1` দেখায়। লক্ষ্য করুন `my_data` ও `en` দুটি আলাদা variable—একই variable-কে দুভাবে drive করা অবৈধ।"
+        }
+      ]
+    },
+    {
+      "heading": "Example 2: Driven Purely from a Procedural Block",
+      "summary": "আধুনিক combinational SystemVerilog RTL-এ `logic` output সরাসরি `always_comb`-এর ভেতর assign করা হয়—কোনো `wire` বা `assign` লাগে না।",
+      "codeExamples": [
+        {
+          "title": "4-to-1 mux using always_comb and logic",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic [1:0] sel;\n  logic [7:0] a, b, c, d;\n  logic [7:0] mux_out;\n\n  // mux_out is driven only from inside this procedural block\n  always_comb begin\n    case (sel)\n      2'b00: mux_out = a;\n      2'b01: mux_out = b;\n      2'b10: mux_out = c;\n      2'b11: mux_out = d;\n    endcase\n  end\n\n  initial begin\n    a = 8'h11; b = 8'h22; c = 8'h33; d = 8'h44;\n\n    sel = 2'b00; #1;\n    $display (\"sel=%0b mux_out=0x%0h\", sel, mux_out);\n\n    sel = 2'b10; #1;\n    $display (\"sel=%0b mux_out=0x%0h\", sel, mux_out);\n\n    sel = 2'b11; #1;\n    $display (\"sel=%0b mux_out=0x%0h\", sel, mux_out);\n  end\nendmodule",
+          "output": "sel=00 mux_out=0x11\nsel=10 mux_out=0x33\nsel=11 mux_out=0x44",
+          "explanation": "`always_comb` নিজেই তার ভেতরে পড়া সব signal (`sel`, `a`, `b`, `c`, `d`) পরিবর্তন হলে re-evaluate হয়। প্রতিটি `sel` পরিবর্তনের পর `#1` দিয়ে block-কে settle হওয়ার সময় দেওয়া হয়েছে।"
+        }
+      ]
+    },
+    {
+      "heading": "Example 3: Driven Purely from Continuous Assign",
+      "summary": "আগের `wire`-style design-এর মতোই `logic` signal-কেও শুধু continuous `assign` দিয়ে drive করা যায়।",
+      "codeExamples": [
+        {
+          "title": "Combinational gates driven only by assign",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic a, b;\n  logic y_and, y_or, y_xor;\n\n  // All three outputs are driven only by continuous assigns\n  assign y_and = a & b;\n  assign y_or  = a | b;\n  assign y_xor = a ^ b;\n\n  initial begin\n    a = 1'b0; b = 1'b0; #1;\n    $display (\"a=%0b b=%0b  and=%0b or=%0b xor=%0b\", a, b, y_and, y_or, y_xor);\n\n    a = 1'b1; b = 1'b0; #1;\n    $display (\"a=%0b b=%0b  and=%0b or=%0b xor=%0b\", a, b, y_and, y_or, y_xor);\n\n    a = 1'b1; b = 1'b1; #1;\n    $display (\"a=%0b b=%0b  and=%0b or=%0b xor=%0b\", a, b, y_and, y_or, y_xor);\n  end\nendmodule",
+          "output": "a=0 b=0  and=0 or=0 xor=0\na=1 b=0  and=0 or=1 xor=1\na=1 b=1  and=1 or=1 xor=0",
+          "explanation": "এখানে `wire`-এর জায়গায় শুধু `logic` লেখা হয়েছে; বাকি behavior ও simulation ফলাফল পুরোপুরি একই।"
+        }
+      ]
+    },
+    {
+      "heading": "What It Synthesizes Into",
+      "summary": "একটি signal `logic` declare করলেই তা flip-flop বা combinational gate হয়ে যায় না—Assignment-এর ধরনই hardware ঠিক করে।",
+      "codeExamples": [
+        {
+          "title": "Mixed sequential and combinational logic signals",
+          "language": "systemverilog",
+          "code": "module logic_kinds (\n  input  logic       clk,\n  input  logic [7:0] a, b,\n  output logic [7:0] sum_q, larger, a_inv\n);\n  logic [7:0] sum;\n\n  always_comb sum = a + b;           // an 8-bit adder\n\n  always_ff @(posedge clk)\n    sum_q <= sum;                    // 8 flip-flops\n\n  assign larger = (a > b) ? a : b;   // a comparator and a mux\n  assign a_inv  = ~a;                // 8 inverters\nendmodule",
+          "explanation": "ChipVerify Lab-এর default flow (Yosys + SkyWater 130 nm HD library)-তে এটি মোট **8টি flip-flop** (শুধু `sum_q`-এর জন্য, কারণ কেবল সেটিই clock edge-এ assign করা) এবং **66টি combinational cell** (adder, comparator, mux, inverter) তৈরি করে। `sum`, `larger`, `a_inv` হুবহু `sum_q`-এর মতোই `logic` হলেও কোনো state ধরে রাখে না।"
+        }
+      ]
+    },
+    {
+      "heading": "Multiple Drivers: Illegal vs Legal Patterns",
+      "summary": "একটি plain `logic` variable-এ একাধিক driver দিলে compile error হয়। একাধিক driver লাগলে `wire logic` (বা `wire`) ব্যবহার করতে হয়।",
+      "codeExamples": [
+        {
+          "title": "Illegal: mixing continuous and procedural drivers on logic",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic data;             // implicitly a variable: var logic data;\n\n  assign data = 1'b1;     // Driver #1 (continuous)\n\n  initial\n    data = 1'b0;           // Driver #2 (procedural) -- illegal: can't mix continuous and procedural drivers on a variable\nendmodule",
+          "explanation": "`data` একটি implicit variable হওয়ায় continuous `assign` এবং procedural `initial` একসাথে drive করতে পারে না।"
+        },
+        {
+          "title": "Illegal: two continuous drivers on a logic variable",
+          "language": "systemverilog",
+          "code": "module tb;\n  logic data;\n\n  assign data = 1'b1;     // Driver #1\n  assign data = 1'b0;     // Driver #2 -- also illegal: a variable can't have two continuous drivers either\nendmodule",
+          "explanation": "দুটিই continuous `assign` হলেও `data` যেহেতু variable, তাই একাধিক structural driver অবৈধ।"
+        },
+        {
+          "title": "Legal fix: declare a net with wire logic",
+          "language": "systemverilog",
+          "code": "module tb;\n  wire logic data;        // now a net of type logic, not a variable\n\n  assign data = 1'b1;     // Driver #1\n  assign data = 1'b0;     // Driver #2 -- legal: nets support multiple drivers, resolved by strength\nendmodule",
+          "explanation": "`wire logic data;` এটিকে net বানিয়ে দেয়, তাই একাধিক driver বৈধ এবং simulator strength অনুযায়ী মান resolve করে (shared tri-state bus-এ দরকারি)।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "logic vs wire logic vs Classic Verilog reg",
+    "headers": ["Feature", "`logic` (`var logic`)", "`wire logic` (`wire`)", "Classic Verilog `reg`"],
+    "rows": [
+      ["Object kind", "Variable (implicit)", "Net", "Variable"],
+      ["Value system", "4-state (`0`, `1`, `X`, `Z`)", "4-state (`0`, `1`, `X`, `Z`)", "4-state (`0`, `1`, `X`, `Z`)"],
+      ["Undriven default", "`X`", "`Z`", "`X`"],
+      ["Procedural block driver", "Allowed (single driver)", "Not allowed", "Allowed"],
+      ["Single continuous `assign`", "Allowed", "Allowed", "Not allowed in Verilog-2001 (allowed in SV)"],
+      ["Multiple drivers", "Illegal", "Legal (resolved by strength)", "Illegal"]
+    ]
+  },
+  "commonMistakes": [
+    "**Plain `logic` variable-এ multiple driver দেওয়া**: continuous + procedural অথবা দুটি continuous `assign` উভয়ই অবৈধ; shared bus-এর জন্য `wire logic` (বা `wire`) ব্যবহার করতে হবে।",
+    "**`logic` ও `reg`-এর value system আলাদা ভাবা**: উভয়ই একই 4-state type; SystemVerilog-এ `reg`-ও একটি continuous `assign` নিতে পারে, তবে আধুনিক convention হলো `logic` ব্যবহার করা (আর net-এর জন্য `wire logic`)।",
+    "**Undriven signal `0` হবে ধরে নেওয়া**: undriven `logic`/`reg` হয় `X` এবং undriven `wire` হয় `Z`—কখনোই `0` নয়।",
+    "**`logic`-কে 2-state type-এর সাথে গুলিয়ে ফেলা**: `logic` 4-state (`X`, `Z` ধরে রাখতে পারে); শুধু `0` ও `1`-এর জন্য `bit` ব্যবহৃত হয়।"
+  ],
+  "interviewNotes": [
+    "একটি `logic` signal-কে কি দুটি `assign` statement দিয়ে drive করা যাবে? — না, যদি তা plain `logic` (implicit `var logic`) হয়। `wire logic` হিসেবে declare করলে যাবে।",
+    "একই simulation step-এ procedural update-এর ঠিক পরের লাইনে continuous `assign`-এর output পুরনো `x` দেখায় কেন? — কারণ `assign` একই time step-এ আলাদা event হিসেবে execute হয়; `#1` বা delta cycle পরে নতুন মান দেখা যায়।",
+    "RTL-এ `logic` declare করলে কি সবসময় flip-flop তৈরি হয়? — না; `always_ff` flip-flop বানায়, কিন্তু `always_comb` ও `assign` combinational logic বানায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are updating a legacy Verilog datapath module (`bus_slice`) to modern SystemVerilog with a shared tri-state debug line, an internal combinational mux, a continuous-assign parity generator, and a clocked output register—using `logic` as the default type everywhere it is legal.",
+    "tasks": [
+      "Separate object kind from data type: show which internal signals can safely stay plain `logic` (implicit variable) and which shared signal must become a net (`wire logic`) to legally accept multiple structural drivers with strength resolution.",
+      "Drive one combinational output purely inside `always_comb`, another purely with continuous `assign`, and a registered output on the clock edge—then explain what hardware each `logic` signal synthesizes into.",
+      "Verify the default undriven values of a variable versus a net before any driver activates, and reproduce the same-time-step observation lag where a continuous `assign` output has not yet updated right after a procedural write.",
+      "Test both illegal multi-driver mistakes (mixing continuous and procedural drivers, and double continuous drivers on a plain `logic` variable) and convert the failing shared line cleanly to resolve compilation errors.",
+      "Contrast modern SystemVerilog `logic` rules against classic Verilog `reg` and 2-state `bit` rules regarding continuous assignment and `X`/`Z` visibility."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog logic",
+      "url": "https://chipverify.com/systemverilog/systemverilog-data-type-logic",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

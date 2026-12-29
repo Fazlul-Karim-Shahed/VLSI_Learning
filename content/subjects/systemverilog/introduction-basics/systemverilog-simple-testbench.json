@@ -1,0 +1,156 @@
+{
+  "id": "systemverilog-simple-testbench",
+  "subjectId": "systemverilog",
+  "categoryId": "introduction-basics",
+  "title": "SystemVerilog TestBench",
+  "summary": "একটি সাধারণ binary counter যাচাই করতে signal-গুলো সরাসরি testbench variable-এ জুড়ে দিলেই চলে, কিন্তু শত শত port ও বহু test scenario-যুক্ত বড় design-এ তা modular, scalable বা reusable হয় না। তাই একটি আদর্শ **SystemVerilog testbench** দায়িত্বগুলোকে **Generator, Interface, Driver, Monitor, Scoreboard, Environment, এবং Test**—এই আলাদা component-এ ভাগ করে।",
+  "difficulty": "basic",
+  "tags": ["testbench", "dut", "duv", "generator", "driver", "interface", "monitor", "scoreboard", "environment", "test", "uvm"],
+  "addedDate": "2026-12-29",
+  "order": 3,
+  "keyRules": [
+    "একটি testbench-এর মূল কাজ ৫টি: stimulus তৈরি, DUT-এ drive করা, design-কে process করতে দেওয়া, expected output-এর সাথে যাচাই করা, এবং bug মিললে fix করে পুনরাবৃত্তি করা।",
+    "**Generator** ঠিক করে *কী data* পাঠানো হবে (class transaction); **Driver** ঠিক করে সেই data *কীভাবে pin-এ* drive হবে (interface task কল করে)।",
+    "**Monitor** একটি সম্পূর্ণ **passive (observe-only)** component—এটি কখনোই কোনো signal drive করে না।",
+    "**`interface`** নিজে top-level module-এ instantiate হয়; **Environment** এর ভেতরে শুধু একটি **`virtual interface` handle** রাখে।",
+    "**Environment** হলো reusable কাঠামো; প্রতিটি **Test** environment-এর ভেতরের code না বদলেই কেবল configuration/knob দিয়ে ভিন্ন scenario চালায়।"
+  ],
+  "usage": "Processor, GPU ও SoC sub-block-এর মতো জটিল design-এ scalable ও reusable verification environment বানাতে এই layered architecture ব্যবহৃত হয়। **UVM** ঠিক এই ভূমিকাগুলোকেই `uvm_driver`, `uvm_monitor`, `uvm_scoreboard`, `uvm_env`, এবং `uvm_test` base class হিসেবে মানক রূপ দেয়।",
+  "sections": [
+    {
+      "heading": "What Is a Testbench & DUT vs. DUV",
+      "summary": "Testbench হলো সেই simulation environment যেখানে design-টিকে বসিয়ে input stimulus drive করা হয় এবং output যাচাই করা হয়।",
+      "bullets": [
+        "**DUT (Design Under Test)**: Verilog, SystemVerilog বা VHDL-এ লেখা hardware design। সাধারণত **post-silicon validation**-এ (fabrication-এর পর) এই নাম ব্যবহৃত হয়।",
+        "**DUV (Design Under Verification)**: **pre-silicon verification**-এ একই design-কে প্রায়ই DUV বলা হয়।",
+        "**কেন সরাসরি wiring চলে না**: ৫০ লাইনের counter-এ direct signal wiring যথেষ্ট হলেও শত শত port ও বহু test-যুক্ত প্রকল্পে এটি maintain বা reuse করা অসম্ভব হয়ে পড়ে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Top-level testbench module instantiating DUT",
+          "language": "systemverilog",
+          "code": "// All verification components are placed in this top testbench module\nmodule tb_top;\n\n\t// Declare variables that need to be connected to the design instance\n\t// These variables are assigned some values that in turn gets transferred to\n\t// the design as inputs because they are connected with the ports in the design\n\treg clk;  \n\twire en;\n\twire wr;\n\twire data;\n\n\t// Instantiate the design module and connect the variables declared above\n\t// with the ports in the design\n\tdesign myDsn ( .clk (clk),\n\t               .en  (en),\n\t               .wr  (wr),\n\t               . ...\n\t               .rdata);\n\n\t// Develop rest of the testbench and write stimulus that can be driven to the design\nendmodule",
+          "explanation": "`tb_top` module-এ design-এর সব signal declare করে `myDsn` instance-এর port-এর সাথে যুক্ত করা হয়েছে। ছোট design-এ এভাবে সরাসরি connection চলে, কিন্তু বড় design-এ এই loose signal-গুলোকে `interface`-এ bundle করা হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "Components of a SystemVerilog Testbench",
+      "summary": "একটি modular ও reusable testbench প্রতিটি কাজ আলাদা component-এ ভাগ করে দেয়, যা পরবর্তীতে UVM base class-গুলোর সাথে সরাসরি মিলে যায়।",
+      "table": {
+        "headers": ["Component", "Description"],
+        "rows": [
+          ["**Generator**", "DUT-এ পাঠানোর জন্য বিভিন্ন ধরনের input stimulus (class transaction) তৈরি করে"],
+          ["**Interface**", "Design-এর signal-গুলো ধারণ করে, যেগুলো drive বা monitor করা যায়"],
+          ["**Driver**", "Generated stimulus-কে DUT-এ drive করে"],
+          ["**Monitor**", "Design-এর input-output port পর্যবেক্ষণ করে activity capture করে"],
+          ["**Scoreboard**", "Design-এর output-কে expected behavior-এর সাথে তুলনা করে"],
+          ["**Environment**", "Generator, Driver, Monitor ও Scoreboard ধারণ করে। `interface` বাইরে top-level module-এ instantiate হয়; Environment শুধু এর একটি `virtual interface` handle রাখে"],
+          ["**Test**", "নির্দিষ্ট settings/configuration সহ Environment-কে ধারণ ও পরিচালনা করে"]
+        ]
+      }
+    },
+    {
+      "heading": "Stimulus Flow: Interface, Generator & Driver",
+      "summary": "Drive path-এ data তৈরি, pin-wiggling ও signal timing—এই তিনটি কাজ আলাদা স্তরে রাখলে testbench নমনীয় ও scalable হয়।",
+      "bullets": [
+        "**Interface**: শত শত port-কে একটি single container-এ bundle করে, যাতে আলগা আলাদা signal manage করতে না হয়।",
+        "**Generator**: valid data transaction (class object) তৈরি করে Driver-এ পাঠায়।",
+        "**Driver**: transaction গ্রহণ করে interface-এ পূর্বনির্ধারিত task কল করার মাধ্যমে pin-wiggling করে। Signal-গুলোর timing সম্পর্ক interface task-এর ভেতরেই লুকানো থাকে—তাই পরে timing বদলালেও Driver নতুন করে লিখতে হয় না।"
+      ],
+      "callout": {
+        "type": "interview",
+        "title": "Quick Check",
+        "content": "Driver যদি নিজে ঠিক না করে DUT-এ কী data পাঠানো হবে, তবে কোন component তা ঠিক করে? — **Generator**। এটি data transaction তৈরি করে; Driver শুধু তা translate ও drive করে।"
+      }
+    },
+    {
+      "heading": "Checking Flow: Monitor & Scoreboard",
+      "summary": "DUT-এ data drive করা অর্ধেক কাজ মাত্র; আসল লক্ষ্য হলো output যাচাই করে functional bug ধরা।",
+      "bullets": [
+        "**Monitor**: DUT-এর pin থেকে processed activity **passively** পর্যবেক্ষণ করে, সেটিকে data object-এ রূপান্তর করে এবং checking-এর জন্য Scoreboard-এ পাঠায়।",
+        "**Common misconception**: Monitor **কখনোই** কোনো signal drive করে না—এটি কেবল observe করে; drive করার কাজ কেবল Driver-এর।",
+        "**Scoreboard**: সাধারণত এতে একটি **reference model** থাকে, যা DUT-এর expected behavior অনুকরণ করে। DUT-এ পাঠানো একই input reference model-এও পাঠানো হয়; দুইয়ের output না মিললেই functional defect ধরা পড়ে।"
+      ]
+    },
+    {
+      "heading": "Layering: Environment, Test & UVM Mapping",
+      "summary": "Environment ও Test আলাদা রাখায় হাজারো test থাকলেও একই reusable Environment পরিবর্তন না করেই চালানো যায়।",
+      "bullets": [
+        "**Environment**: Generator, Driver, Monitor ও Scoreboard-কে একটি reusable unit হিসেবে একত্র করে, যাতে বহু test ও ভবিষ্যৎ project-এ পুনরায় ব্যবহার করা যায়।",
+        "**Test**: Environment instantiate করে এবং এর exposed knobs/parameters সেট করে নির্দিষ্ট test scenario চালায়—Environment-এর ভেতরের code স্পর্শ করে না।",
+        "**UVM mapping**: UVM এই একই ভূমিকাগুলোকে `uvm_driver`, `uvm_monitor`, `uvm_scoreboard`, `uvm_env`, এবং `uvm_test` base class হিসেবে মানক রূপ দেয়।"
+      ]
+    },
+    {
+      "heading": "Abstraction Levels (Hiding the \"How\")",
+      "summary": "Raw signal assignment সরাসরি লিখলে প্রতিটি test-এ timing detail পুনরাবৃত্তি করতে হয়। সেগুলো `task`-এ মুড়ে দিলে test writer কেবল \"কখন\" ও \"কেন\" কাজটি করতে হবে তা নিয়ে ভাবেন।",
+      "codeExamples": [
+        {
+          "title": "Direct raw signal assignments",
+          "language": "systemverilog",
+          "code": "#5  resetn <= 0;\n#20 resetn <= 1;",
+          "explanation": "সরাসরি delay ও signal assignment লিখলে ঠিক কোন signal কত সময় ধরে assert করতে হবে তা test-এর ভেতরেই ছড়িয়ে পড়ে।"
+        },
+        {
+          "title": "Abstracted reusable task in tb_top",
+          "language": "systemverilog",
+          "code": "module tb_top;\n\n\tbit resetn;\n\n\ttask apply_reset ();\n\t\t#5  resetn <= 0;\n\t\t#20 resetn <= 1;\n\tendtask\n\n\tinitial begin\n\t\tapply_reset();\n\tend\nendmodule",
+          "explanation": "`apply_reset()` task-এ timing detail লুকিয়ে রাখায় test writer শুধু task-টি কল করবেন। পরে reset duration বদলাতে হলে কেবল এই task-টিতেই পরিবর্তন আনতে হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "End-to-End Transaction Data Flow",
+      "summary": "একটি transaction-এর জন্য testbench-এ দুটি আলাদা দিকে data প্রবাহিত হয়: একটি DUT-এ drive করার পথ এবং অন্যটি output check করার পথ।",
+      "bullets": [
+        "**Drive path**: `Generator` transaction তৈরি করে → `Driver` সেটি পায় → `Driver` `interface` task কল করে → `Interface` DUT-এর input pin drive করে।",
+        "**Check path**: `DUT` output pin তৈরি করে → `Interface` signal পর্যবেক্ষিত হয় → `Monitor` activity sample করে data object বানায় → `Scoreboard` reference model-এর expected ফলাফলের সাথে তুলনা করে।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Key Testbench Component Roles & UVM Equivalents",
+    "headers": ["Component", "Activity Type", "Core Role", "UVM Base Class"],
+    "rows": [
+      ["**Generator**", "Stimulus creation", "Valid class transactions তৈরি করে", "—"],
+      ["**Driver**", "Active (drives pins)", "Transaction নিয়ে interface task-এ pin drive করে", "`uvm_driver`"],
+      ["**Monitor**", "Passive (observe-only)", "Pin activity sample করে data object বানায়", "`uvm_monitor`"],
+      ["**Scoreboard**", "Checking", "Reference model-এর সাথে DUT output তুলনা করে", "`uvm_scoreboard`"],
+      ["**Environment**", "Reusable container", "Components ধারণ করে (`virtual interface` handle সহ)", "`uvm_env`"],
+      ["**Test**", "Configuration layer", "Environment instantiate ও knobs configure করে", "`uvm_test`"]
+    ]
+  },
+  "commonMistakes": [
+    "**Generator ও Driver গুলিয়ে ফেলা**: Generator ঠিক করে *কী data* পাঠানো হবে; Driver কেবল পাওয়া data pin-এ translate ও drive করে—নিজে transaction বানায় না।",
+    "**Signal timing Driver বা Test-এ রেখে দেওয়া**: কখন drive বা sample করতে হবে সেই timing `interface` task-এর ভেতরে না রাখলে DUT-এর timing বদলালে বহু জায়গায় code বদলাতে হয়।",
+    "**Environment ও Test-কে একই জিনিস মনে করা**: Environment হলো reusable verification কাঠামো; Test কেবল সেই Environment-কে নির্দিষ্ট configuration দিয়ে configure ও run করে।",
+    "**Monitor দিয়ে signal drive করা**: Monitor সম্পূর্ণ passive (observe-only)—কোনো pin drive করা সবসময় Driver-এর কাজ।"
+  ],
+  "interviewNotes": [
+    "DUT এবং DUV-এর মধ্যে পার্থক্য কী? — একই design-কে pre-silicon verification-এ প্রায়ই **DUV** (Design Under Verification) এবং post-silicon validation-এ **DUT** (Design Under Test) বলা হয়।",
+    "`interface` কোথায় instantiate হয় আর Environment কীভাবে এটি ব্যবহার করে? — `interface` top-level module-এ instantiate হয়; Environment এর ভেতরে কেবল একটি **`virtual interface` handle** রাখে।",
+    "Driver-এর বদলে interface task-এ protocol timing রাখার সুবিধা কী? — পরে interface-এর timing বদলালে শুধু task-টি বদলালেই চলে, Driver বা Test নতুন করে লিখতে হয় না।",
+    "Scoreboard কীভাবে bug শনাক্ত করে? — এটি একটি reference model রাখে, যাতে DUT-এর সমান input দিয়ে expected output বের করা হয় এবং DUT-এর আসল output-এর সাথে তুলনা করা হয়।",
+    "কখন layered testbench-এর বদলে সরাসরি signal wiring যথেষ্ট? — ৫০ লাইনের সহজ digital counter-এর মতো ক্ষুদ্র design-এ direct wiring যথেষ্ট, তবে বড় multi-port ও multi-test design-এ layered architecture অপরিহার্য।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your team is moving verification of a complex multi-port memory-mapped peripheral (`mem_ctrl`) away from a flat, directly wired testbench (`tb_top`) because new protocol timing changes and dozens of regression scenarios are breaking tests everywhere. You need to redesign it into a modular, reusable, UVM-aligned layered SystemVerilog testbench.",
+    "tasks": [
+      "Replace loose top-level port wiring with a bundled interface placed in the right hierarchy level, explaining how reusable class-based components connect to it without instantiating the interface inside the environment.",
+      "Encapsulate low-level bus timing and reset sequencing behind reusable abstraction tasks so future protocol timing tweaks never force edits across driver or test code.",
+      "Separate stimulus creation, pin-level driving, passive observation, and functional checking across dedicated components—explicitly enforcing what the monitor must never do and how the scoreboard detects bugs using the same inputs.",
+      "Package the reusable components inside an environment and expose configuration controls so multiple independent tests can run different scenarios without modifying environment internals.",
+      "Trace both the end-to-end drive path and check path for a single transaction, map each component to its UVM counterpart, and note when this layering would be overkill compared to a flat testbench."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog TestBench",
+      "url": "https://chipverify.com/systemverilog/systemverilog-simple-testbench",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}
