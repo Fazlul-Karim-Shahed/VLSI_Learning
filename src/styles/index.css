@@ -1134,7 +1134,7 @@ kbd {
   border: 1px solid var(--code-outer-border);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  background: var(--code-bg);
+  background: var(--surface);
 }
 
 .code-header {
@@ -1309,7 +1309,7 @@ kbd {
 }
 
 .code-explanation {
-  border-top: 1px solid var(--border);
+  border-top: 0;
   background: var(--surface);
   padding: 15px 20px;
   font-size: 0.93rem;

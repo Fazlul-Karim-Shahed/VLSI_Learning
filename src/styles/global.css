@@ -66,16 +66,16 @@
   --surface: #ffffff;
   --surface-subtle: #f3f1ec;
   --surface-hover: #eeebe4;
-  /* Code Box — ALWAYS Dark Mode (even when page is in Light Mode) */
-  --code-bg: #17191c;
-  --code-header: #1e2126;
-  --code-header-hover: #252930;
-  --code-output-bg: #1c1f24;
-  --code-border: rgba(255, 255, 255, 0.06);
-  --code-outer-border: rgba(28, 25, 20, 0.08);
+  /* Code Box — ALWAYS Dark Mode (soft charcoal, whisper-soft borders) */
+  --code-bg: #1c1f24;
+  --code-header: #22262c;
+  --code-header-hover: #282d35;
+  --code-output-bg: #181b20;
+  --code-border: rgba(255, 255, 255, 0.04);
+  --code-outer-border: transparent;
   --code-text: #ece9e2;
   --code-text-secondary: #a8a49b;
-  --code-text-muted: #7c7a74;
+  --code-text-muted: #7e7c76;
   --code-accent: #82b5c4;
 
   /* Chrome & Overlays */
@@ -168,8 +168,8 @@
   --code-header: #1e2126;
   --code-header-hover: #252930;
   --code-output-bg: #1c1f24;
-  --code-border: rgba(255, 255, 255, 0.055);
-  --code-outer-border: rgba(255, 255, 255, 0.055);
+  --code-border: rgba(255, 255, 255, 0.04);
+  --code-outer-border: rgba(255, 255, 255, 0.04);
   --code-text: #ece9e2;
   --code-text-secondary: #a8a49b;
   --code-text-muted: #76736b;
