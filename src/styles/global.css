@@ -31,7 +31,7 @@
   --sidebar-width: 280px;
   --page-pad-x: 28px;
   --prose-max-width: 860px;
-  --search-modal-width: min(820px, 92vw);
+  --search-modal-width: min(1040px, 94vw);
 
   --section-gap: 44px;
   --block-gap: 18px;

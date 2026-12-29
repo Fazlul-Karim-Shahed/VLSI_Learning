@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, CornerDownLeft, FileText, Layers, Search, X } from 'lucide-react';
+import { ArrowRight, BookOpen, CornerDownLeft, FileText, Layers, Search, X } from 'lucide-react';
+import { knowledgeBase } from '../lib/content';
 import { searchKnowledgeBase, type SearchResultType } from '../lib/search';
 
 interface SearchModalProps {
@@ -8,31 +9,51 @@ interface SearchModalProps {
   onClose: () => void;
 }
 
+type TypeFilter = 'all' | SearchResultType;
+
 const SUGGESTIONS = ['logic', 'class', 'constraint', 'always_ff', 'virtual', 'mailbox', 'covergroup', 'assert'];
 
 function ResultIcon({ type }: { type: SearchResultType }) {
   switch (type) {
     case 'subject':
-      return <BookOpen size={15} strokeWidth={1.8} />;
+      return <BookOpen size={16} strokeWidth={1.75} />;
     case 'chapter':
-      return <Layers size={15} strokeWidth={1.8} />;
+      return <Layers size={16} strokeWidth={1.75} />;
     default:
-      return <FileText size={15} strokeWidth={1.8} />;
+      return <FileText size={16} strokeWidth={1.75} />;
   }
 }
 
 export function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  const results = useMemo(() => searchKnowledgeBase(query, 24), [query]);
+  const allMatches = useMemo(() => searchKnowledgeBase(query, 40), [query]);
+
+  const counts = useMemo(() => {
+    const c = { all: allMatches.length, topic: 0, chapter: 0, subject: 0 };
+    for (const r of allMatches) c[r.type] += 1;
+    return c;
+  }, [allMatches]);
+
+  const results = useMemo(() => {
+    const filtered = typeFilter === 'all' ? allMatches : allMatches.filter((r) => r.type === typeFilter);
+    return filtered.slice(0, 24);
+  }, [allMatches, typeFilter]);
+
+  const quickChapters = useMemo(
+    () => knowledgeBase.allCategories.filter((c) => c.topics.length > 0).slice(0, 8),
+    []
+  );
 
   useEffect(() => {
     if (isOpen) {
       setQuery('');
+      setTypeFilter('all');
       setSelectedIdx(0);
       requestAnimationFrame(() => inputRef.current?.focus());
     }
@@ -40,7 +61,7 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
 
   useEffect(() => {
     setSelectedIdx(0);
-  }, [query]);
+  }, [query, typeFilter]);
 
   useEffect(() => {
     const active = listRef.current?.querySelector('.search-result-item.selected');
@@ -71,11 +92,13 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
     }
   };
 
+  const hasQuery = query.trim().length > 0;
+
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search knowledge base">
       <div className="search-modal" onClick={(e) => e.stopPropagation()} onKeyDown={handleKeyDown}>
         <div className="search-modal-input-row">
-          <Search size={19} className="search-modal-icon" />
+          <Search size={20} className="search-modal-icon" />
           <input
             ref={inputRef}
             className="search-modal-input"
@@ -103,25 +126,79 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
           </button>
         </div>
 
+        {hasQuery && allMatches.length > 0 && (
+          <div className="search-filter-bar" role="tablist" aria-label="Filter results by type">
+            {(
+              [
+                ['all', 'All'],
+                ['topic', 'Topics'],
+                ['chapter', 'Chapters'],
+                ['subject', 'Subjects'],
+              ] as Array<[TypeFilter, string]>
+            )
+              .filter(([key]) => key === 'all' || counts[key] > 0)
+              .map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={typeFilter === key}
+                  className={`search-filter-tab ${typeFilter === key ? 'active' : ''}`}
+                  onClick={() => {
+                    setTypeFilter(key);
+                    inputRef.current?.focus();
+                  }}
+                >
+                  <span>{label}</span>
+                  <span className="search-filter-count">{counts[key]}</span>
+                </button>
+              ))}
+          </div>
+        )}
+
         <div ref={listRef} className="search-results-list">
-          {!query.trim() ? (
-            <div className="search-suggestions">
-              <p className="search-suggestions-label">Quick searches</p>
-              <div className="search-chip-row">
-                {SUGGESTIONS.map((term) => (
-                  <button
-                    key={term}
-                    type="button"
-                    className="search-suggestion-chip"
-                    onClick={() => {
-                      setQuery(term);
-                      inputRef.current?.focus();
-                    }}
-                  >
-                    {term}
-                  </button>
-                ))}
+          {!hasQuery ? (
+            <div className="search-home-grid">
+              <div className="search-home-col">
+                <p className="search-suggestions-label">Quick searches</p>
+                <div className="search-chip-row">
+                  {SUGGESTIONS.map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      className="search-suggestion-chip"
+                      onClick={() => {
+                        setQuery(term);
+                        inputRef.current?.focus();
+                      }}
+                    >
+                      {term}
+                    </button>
+                  ))}
+                </div>
               </div>
+
+              {quickChapters.length > 0 && (
+                <div className="search-home-col">
+                  <p className="search-suggestions-label">Jump to chapter</p>
+                  <div className="search-chapter-grid">
+                    {quickChapters.map((ch) => (
+                      <button
+                        key={`${ch.subjectId}/${ch.id}`}
+                        type="button"
+                        className="search-chapter-btn"
+                        onClick={() => openResult(`/subjects/${ch.subjectId}/${ch.id}`)}
+                      >
+                        <span className="search-chapter-btn-name">{ch.name}</span>
+                        <span className="search-chapter-btn-meta">
+                          {ch.topics.length}
+                          <ArrowRight size={12} />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ) : results.length === 0 ? (
             <div className="search-empty">No matches found for &ldquo;{query}&rdquo;.</div>
@@ -165,9 +242,9 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
             <span><kbd className="kbd">Esc</kbd> Close</span>
           </div>
           <span>
-            {query.trim()
-              ? `${results.length} result${results.length === 1 ? '' : 's'}`
-              : 'Press / anytime to search'}
+            {hasQuery
+              ? `${results.length} of ${counts[typeFilter]} match${counts[typeFilter] === 1 ? '' : 'es'}`
+              : `${knowledgeBase.totals.subjects} subjects · ${knowledgeBase.totals.categories} chapters · ${knowledgeBase.totals.topics} topics`}
           </span>
         </div>
       </div>
