@@ -1,20 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, X } from 'lucide-react';
-import { searchKnowledgeBase } from '../lib/search';
+import { BookOpen, CornerDownLeft, FileText, Layers, Search, X } from 'lucide-react';
+import { searchKnowledgeBase, type SearchResultType } from '../lib/search';
 
 interface SearchModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const SUGGESTIONS = ['logic', 'class', 'constraint', 'always_ff', 'virtual', 'mailbox', 'covergroup', 'assert'];
+
+function ResultIcon({ type }: { type: SearchResultType }) {
+  switch (type) {
+    case 'subject':
+      return <BookOpen size={15} strokeWidth={1.8} />;
+    case 'chapter':
+      return <Layers size={15} strokeWidth={1.8} />;
+    default:
+      return <FileText size={15} strokeWidth={1.8} />;
+  }
+}
+
 export function SearchModal({ isOpen, onClose }: SearchModalProps) {
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
 
-  const results = useMemo(() => searchKnowledgeBase(query, 16), [query]);
+  const results = useMemo(() => searchKnowledgeBase(query, 24), [query]);
 
   useEffect(() => {
     if (isOpen) {
@@ -27,6 +41,13 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
   useEffect(() => {
     setSelectedIdx(0);
   }, [query]);
+
+  useEffect(() => {
+    const active = listRef.current?.querySelector('.search-result-item.selected');
+    if (active instanceof HTMLElement) {
+      active.scrollIntoView({ block: 'nearest' });
+    }
+  }, [selectedIdx]);
 
   if (!isOpen) return null;
 
@@ -54,12 +75,12 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Search knowledge base">
       <div className="search-modal" onClick={(e) => e.stopPropagation()} onKeyDown={handleKeyDown}>
         <div className="search-modal-input-row">
-          <Search size={17} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          <Search size={19} className="search-modal-icon" />
           <input
             ref={inputRef}
             className="search-modal-input"
             type="text"
-            placeholder="Search subjects, chapters, topics, or keywords..."
+            placeholder="Search subjects, chapters, topics, rules, or keywords..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Search query"
@@ -68,21 +89,39 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
             <button
               type="button"
               className="inline-search-clear"
-              onClick={() => setQuery('')}
+              onClick={() => {
+                setQuery('');
+                inputRef.current?.focus();
+              }}
               aria-label="Clear search"
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           )}
-          <button type="button" className="kbd" style={{ cursor: 'pointer' }} onClick={onClose}>
+          <button type="button" className="search-esc-btn" onClick={onClose}>
             Esc
           </button>
         </div>
 
-        <div className="search-results-list">
+        <div ref={listRef} className="search-results-list">
           {!query.trim() ? (
-            <div className="search-empty">
-              Try searching for <code>logic</code>, <code>class</code>, <code>inheritance</code>, or <code>always_ff</code>.
+            <div className="search-suggestions">
+              <p className="search-suggestions-label">Quick searches</p>
+              <div className="search-chip-row">
+                {SUGGESTIONS.map((term) => (
+                  <button
+                    key={term}
+                    type="button"
+                    className="search-suggestion-chip"
+                    onClick={() => {
+                      setQuery(term);
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : results.length === 0 ? (
             <div className="search-empty">No matches found for &ldquo;{query}&rdquo;.</div>
@@ -95,25 +134,41 @@ export function SearchModal({ isOpen, onClose }: SearchModalProps) {
                 onMouseEnter={() => setSelectedIdx(idx)}
                 onClick={() => openResult(item.url)}
               >
-                <div className="search-result-top">
-                  <span className="search-result-title">
-                    {item.title}
-                    {item.isSample && <span className="badge badge-sample">Sample</span>}
-                  </span>
-                  <span className="search-result-meta">
-                    <span className="search-result-breadcrumb">{item.breadcrumb}</span>
-                    <span className="badge badge-type">{item.type}</span>
-                  </span>
+                <span className="search-result-icon">
+                  <ResultIcon type={item.type} />
+                </span>
+                <div className="search-result-content">
+                  <div className="search-result-top">
+                    <span className="search-result-title">
+                      {item.title}
+                      {item.isSample && <span className="badge badge-sample">Sample</span>}
+                    </span>
+                    <span className="search-result-meta">
+                      <span className="search-result-breadcrumb">{item.breadcrumb}</span>
+                      <span className="badge badge-type">{item.type}</span>
+                    </span>
+                  </div>
+                  <span className="search-result-sub">{item.subtitle}</span>
                 </div>
-                <span className="search-result-sub">{item.subtitle}</span>
+                <span className="search-result-enter" aria-hidden="true">
+                  <CornerDownLeft size={14} />
+                </span>
               </button>
             ))
           )}
         </div>
 
         <div className="search-modal-footer">
-          <span>↑↓ Navigate · Enter Open · Esc Close</span>
-          <span>{results.length > 0 ? `${results.length} result${results.length === 1 ? '' : 's'}` : ''}</span>
+          <div className="search-footer-hints">
+            <span><kbd className="kbd">↑</kbd> <kbd className="kbd">↓</kbd> Navigate</span>
+            <span><kbd className="kbd">Enter</kbd> Open</span>
+            <span><kbd className="kbd">Esc</kbd> Close</span>
+          </div>
+          <span>
+            {query.trim()
+              ? `${results.length} result${results.length === 1 ? '' : 's'}`
+              : 'Press / anytime to search'}
+          </span>
         </div>
       </div>
     </div>
