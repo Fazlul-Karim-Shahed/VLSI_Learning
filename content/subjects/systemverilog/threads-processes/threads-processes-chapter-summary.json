@@ -15,6 +15,7 @@
     "disable-fork"
   ],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 9,
   "keyRules": [
     "`fork...join`, `fork...join_any`, ও `fork...join_none` একইভাবে child thread তৈরি করে—পার্থক্য শুধু **parent কখন resume করবে** তাতে (সব / ১টি / ০টি thread শেষ হলে)।",
@@ -34,6 +35,14 @@
       "bullets": [
         "Verification-এ একই flow-তে signal drive + response watch অথবা `forever` loop-এ persistent background monitor চালাতে explicit fork ব্যবহৃত হয়।",
         "Control statement-এর মূল বিভাজন: অপেক্ষা করতে `wait fork`, পুরো subtree থামাতে `disable fork`, আর একক thread control করতে `process` handle।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Spawning Parallel Tasks Inside an initial Block",
+          "language": "systemverilog",
+          "code": "initial begin\n  fork\n    drive_stimulus();   // Thread 1\n    run_monitor();      // Thread 2 (parallel)\n  join\n  $display(\"Both threads finished\");\nend",
+          "explanation": "একটি `initial` block সাধারণত sequential চলে; `fork...join` ভেতরের `drive_stimulus()` এবং `run_monitor()`-কে একসাথে parallel thread হিসেবে চালু করে।"
+        }
       ]
     },
     {
@@ -42,6 +51,14 @@
       "bullets": [
         "`begin...end` ভেতরে থাকলে সেটি ১টি thread; nested `fork...join`-এর ক্ষেত্রেও outer `join` পুরো inner block-কে ১টি thread ধরে।",
         "কোনো thread infinite loop বা hung অবস্থায় থাকলে পুরো simulation hang হয়ে যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "fork...join Waiting for the Slowest Thread",
+          "language": "systemverilog",
+          "code": "fork\n  #10 $display(\"T1 at %0t\", $time);\n  begin               // single sequential thread\n    #5  $display(\"T2a at %0t\", $time);\n    #15 $display(\"T2b at %0t\", $time);\n  end\njoin                  // T2b (20ns) শেষে resume\n$display(\"All done at %0t\", $time);",
+          "explanation": "`begin...end` পুরোটি ১টি thread হিসেবে চলে (`5+15 = 20ns`), তাই `fork...join` সবচেয়ে ধীর thread শেষ না হওয়া পর্যন্ত `All done` print করে না।"
+        }
       ]
     },
     {
@@ -50,6 +67,14 @@
       "bullets": [
         "Timeout watchdog pattern-এর মূল ভিত্তি: একটি child-এ event wait ও অন্যটিতে delay দিলে যেটি আগে শেষ হবে parent তখনই এগোবে।",
         "Losing/leftover thread বন্ধ করতে `join_any`-এর পরে explicitly **`disable fork`** দিতে হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Timeout Watchdog with fork...join_any",
+          "language": "systemverilog",
+          "code": "fork\n  wait (dut_done);                 // Thread 1: event\n  #100 $error(\"Timeout hit!\");     // Thread 2: watchdog\njoin_any                           // যেটি আগে শেষ হবে\ndisable fork;                      // losing thread বন্ধ",
+          "explanation": "`dut_done` আগে ঘটলে বা `100ns` timeout হলে—যেকোনো একটি শেষ হতেই parent resume করে, তারপর `disable fork` বাকি losing thread-টি বন্ধ করে।"
+        }
       ]
     },
     {
@@ -61,7 +86,15 @@
           ["Static concurrent task", "সব call একই args/locals share করে", "Delay ঠিক, কিন্তু সব call শেষ argument print করে", "`task automatic`"],
           ["Loop + `fork...join_none`", "সব thread একই loop var `i` share করে", "সব thread loop-এর শেষ মান (`5`) print করে", "`automatic int j = i;` snapshot"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Safe Loop Snapshot with fork...join_none",
+          "language": "systemverilog",
+          "code": "for (int i = 0; i < 4; i++) begin\n  automatic int j = i;             // প্রতি thread-এর নিজস্ব copy\n  fork\n    #10 $display(\"id = %0d\", j);\n  join_none\nend\n$display(\"Parent continues immediately\");",
+          "explanation": "`join_none` child-এর জন্য wait না করেই পরের line চালায়; `automatic int j = i;` snapshot না নিলে `#10` পরে সব thread-ই `i`-এর শেষ মান (`4`) print করত।"
+        }
+      ]
     },
     {
       "heading": "5. wait fork (Synchronize Direct Children)",
@@ -69,6 +102,14 @@
       "bullets": [
         "এটি শুধু সর্বশেষ fork block নয়—আগের fork block-গুলো থেকে এখনো চলমান সব immediate child-এর জন্যও অপেক্ষা করে।",
         "Grandchild-এর জন্য অপেক্ষা করে না; কোনো background thread `forever` চললে `wait fork`-ও চিরকাল আটকে থাকবে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Waiting for Direct Children with wait fork",
+          "language": "systemverilog",
+          "code": "fork\n  #10 $display(\"Child 1 done\");\n  #25 $display(\"Child 2 done\");\njoin_none\n$display(\"Launched in background\");\nwait fork;                         // সব direct child শেষ না হওয়া পর্যন্ত wait\n$display(\"All direct children done\");",
+          "explanation": "`join_none` দিয়ে দুটি child background-এ চালু করার পর `wait fork` ঠিক `25ns` পর্যন্ত wait করে যাতে সব immediate child শেষ হয়।"
+        }
       ]
     },
     {
@@ -77,6 +118,14 @@
       "bullets": [
         "একই নামের label একাধিক class instance বা module-এ চালু থাকলে **সব active execution একসাথে বন্ধ** হয়ে যায়—যা বড় ঝুঁকি।",
         "Target চালু না থাকলে এটি কোনো error না দিয়ে **silent no-op** করে; task থেকে নিজের early exit-এর জন্য `disable task_name`-এর চেয়ে `return` বেশি নিরাপদ।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Terminating a Named Block with disable",
+          "language": "systemverilog",
+          "code": "begin : my_block\n  #10 $display(\"Step 1\");\n  if (abort) disable my_block;     // static/lexical scope বন্ধ করে\n  #20 $display(\"Step 2\");\nend",
+          "explanation": "`abort` সত্য হলে `disable my_block` সাথে সাথেই `my_block` থেকে বের হয়ে আসে; তবে reused class বা module-এ এটি একই নামের সব active instance একসাথে বন্ধ করে।"
+        }
       ]
     },
     {
@@ -85,6 +134,14 @@
       "bullets": [
         "Calling process-এর প্রত্যক্ষ ও পরোক্ষভাবে তৈরি **সব active descendant** (আগের fork block-সহ) একসাথে kill করে।",
         "আগেই শেষ হওয়া thread unaffected থাকে; আংশিক চলা thread-এর আগেই সম্পন্ন হওয়া display/drive undo হয় না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Killing the Whole Descendant Tree with disable fork",
+          "language": "systemverilog",
+          "code": "fork\n  begin : parent_t\n    fork #30 $display(\"Grandchild\"); join_none\n    #50 $display(\"Child\");\n  end\n  #10 $display(\"Fast trigger\");\njoin_any\ndisable fork;   // child ও grandchild দুটোই kill হয়",
+          "explanation": "`10ns`-এ `Fast trigger` শেষ হওয়ার পর `disable fork` চালু থাকা child এবং তার spawn করা grandchild—পুরো active descendant tree একসাথে terminate করে।"
+        }
       ]
     },
     {
@@ -103,7 +160,15 @@
           ["`FINISHED`", "স্বাভাবিকভাবে কাজ শেষ হয়েছে"],
           ["`KILLED`", "`kill()` বা `disable` দিয়ে জোর করে বন্ধ"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Single-Thread Control with process::self()",
+          "language": "systemverilog",
+          "code": "process p_mon;\nfork\n  begin\n    p_mon = process::self();        // নিজের ভেতর থেকে handle\n    forever #10 $display(\"Monitoring\");\n  end\njoin_none\n#25 p_mon.suspend();\n#20 p_mon.resume();\n#10 p_mon.kill();                   // শুধু p_mon বন্ধ হয়",
+          "explanation": "`process::self()` target thread-এর ভেতর থেকে handle নেয়; এরপর অন্য কোনো sibling thread-কে স্পর্শ না করেই `p_mon`-কে `suspend()`, `resume()` ও `kill()` করা যায়।"
+        }
+      ]
     }
   ],
   "differences": {

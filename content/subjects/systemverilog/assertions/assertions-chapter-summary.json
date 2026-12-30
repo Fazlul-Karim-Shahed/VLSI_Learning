@@ -15,6 +15,7 @@
     "properties"
   ],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 13,
   "keyRules": [
     "SVA একটি declarative ও composable ভাষা; একটি **property** দুইভাবে ভাঙে—প্রত্যাশিত আচরণ সময়মতো না ঘটলে অথবা নিষিদ্ধ ঘটনা ঘটলে।",
@@ -43,7 +44,15 @@
           ["`cover`", "সফল hit count (functional coverage) গোনে", "Scenario reachability প্রমাণ করে", "No"],
           ["`restrict`", "Simulator উপেক্ষা করে", "Formal computation constrain করে", "No"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Sequence to Property to Assertion & Cover",
+          "language": "systemverilog",
+          "code": "sequence s_req_gnt;\n  req ##1 gnt;\nendsequence\n\nproperty p_req_gnt;\n  @(posedge clk) s_req_gnt;\nendproperty\n\nassert property (p_req_gnt);\ncover  property (p_req_gnt);",
+          "explanation": "প্রথমে `sequence`-এ temporal সম্পর্ক লিখে সেটিকে clocked `property`-তে wrap করা হয়েছে, তারপর একই property দিয়ে `assert` ও `cover` চালানো হয়েছে।"
+        }
+      ]
     },
     {
       "heading": "2. Immediate vs Concurrent Assertions",
@@ -52,6 +61,14 @@
         "**Immediate assertion**: কেবল procedural block (`always`, `initial`) এর ভেতরে লেখা যায়; `0`, `X`, বা `Z` হলে fail করে এবং default `$error` দেয় (থামাতে `else $fatal` লাগে)।",
         "**Testbench ব্যবহার**: Production TB-তে `randomize()`-কে `assert(...)`-এ wrap করা জরুরি যাতে conflict নীরব warning হয়ে না থাকে।",
         "**Concurrent assertion**: Procedural block, `module`, `interface`, বা `program`—সব জায়গায় বসে; Preponed region-এ sample করে Observed region-এ evaluate হওয়ায় race-free।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Immediate vs Concurrent Assertion",
+          "language": "systemverilog",
+          "code": "// Immediate: procedural block, live value\ninitial begin\n  assert (pkt.randomize()) else $fatal(1, \"Randomize failed\");\nend\n\n// Concurrent: clocked, Preponed -> Observed region\nassert property (@(posedge clk) req |=> ack);",
+          "explanation": "Immediate `assert` procedural block-এ সাথে সাথে live value চেক করে (যেমন `randomize()` সফল হলো কি না), আর concurrent `assert property` clock edge-এ race-free ভাবে temporal শর্ত যাচাই করে।"
+        }
       ]
     },
     {
@@ -71,7 +88,15 @@
           ["`$past(x [,N [,gate]])`", "`N` cycle (বা gated cycle) আগের মান", "`0` (2-state) বা `X` (4-state)"],
           ["`$sampled(x)`", "Procedural code-এ Preponed-region মান", "Current Preponed sample"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Sampled-Value System Functions",
+          "language": "systemverilog",
+          "code": "assert property (@(posedge clk) $rose(req) |=> gnt);\nassert property (@(posedge clk) $fell(busy) |-> done);\nassert property (@(posedge clk) $stable(addr));\nassert property (@(posedge clk) out == $past(in, 1));\n\nalways @(posedge clk)\n  $display(\"sampled req=%0b\", $sampled(req));",
+          "explanation": "`$rose`, `$fell`, `$stable` ও `$past` clock edge-এ signal-এর transition বা অতীতের sampled মান চেক করে; debug print-এ Preponed মান দেখতে `$sampled()` ব্যবহার করা হয়।"
+        }
+      ]
     },
     {
       "heading": "4. Cycle Delay (##) & Overlapping Attempts",
@@ -79,6 +104,14 @@
       "bullets": [
         "`a ##N b` মানে `a` high হওয়ার ঠিক `N` cycle পর `b` high হতে হবে; `a = 0` হলে ওই attempt সাথে সাথেই fail করে।",
         "একাধিক attempt একসাথে in-flight থাকতে পারে; একটি fail করলেও অন্য attempt বাতিল হয় না (log-এ `started at Xns` দেখে আলাদা করা যায়)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Fixed & Range Cycle Delay (##)",
+          "language": "systemverilog",
+          "code": "// req হওয়ার ঠিক ২ cycle পর ack high হতে হবে\nassert property (@(posedge clk) req ##2 ack);\n\n// Range delay: ১ থেকে ৩ cycle-এর মধ্যে যেকোনো একটিতে gnt\nassert property (@(posedge clk) req ##[1:3] gnt);",
+          "explanation": "`##2` ঠিক ২ clock cycle পরের শর্ত যাচাই করে, আর `##[1:3]` নির্দিষ্ট cycle range-এর মধ্যে match খুঁজবে; এখানে `req` false হলেও ওই attempt সাথে সাথে fail করে।"
+        }
       ]
     },
     {
@@ -91,7 +124,15 @@
           ["`[->n]`", "Goto", "Yes", "ঠিক `n`-তম true occurrence-এর cycle-এ"],
           ["`[=n]`", "Non-consecutive", "Yes", "`n`-তম true-এর পর false cycle-এ slide করতে পারে"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Consecutive, Goto & Non-Consecutive Repetition",
+          "language": "systemverilog",
+          "code": "// Consecutive: req টানা ৩ cycle high\nsequence s_consec; @(posedge clk) req[*3]; endsequence\n\n// Goto: ঠিক ৩য় valid-এর পরের cycle-এ done\nsequence s_goto;   @(posedge clk) valid[->3] ##1 done; endsequence\n\n// Non-consecutive: ৩য় valid-এর পর false cycle পেরিয়েও done\nsequence s_noncon; @(posedge clk) valid[=3] ##1 done; endsequence",
+          "explanation": "`[*3]` টানা ৩ cycle true চায়; `[->3]` ঠিক ৩য় match-এ sequence শেষ করে, আর `[=3]` শেষ true-এর পরেও trailing false cycle-এ match point slide করতে দেয়।"
+        }
+      ]
     },
     {
       "heading": "6. Combining Sequences: and, or, intersect, within, throughout",
@@ -105,7 +146,15 @@
           ["`s1 within s2`", "`s1` পুরোপুরি `s2`-এর ভেতরে", "Start–end containment", "`s2` শেষ হওয়ার cycle-এ"],
           ["`bool throughout s`", "`bool` প্রতি cycle-এ সত্য", "LHS অবশ্যই plain boolean", "`s` শেষ হওয়ার cycle-এ"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Combining Sequences with All 5 Operators",
+          "language": "systemverilog",
+          "code": "sequence s_and;  (a ##1 b) and       (c ##2 d); endsequence\nsequence s_int;  (a ##1 b) intersect (c ##1 d); endsequence\nsequence s_or;   (a ##1 b) or        (c ##2 d); endsequence\nsequence s_win;  (a ##1 b) within    (start ##[1:4] stop); endsequence\nsequence s_thru; en throughout       (req ##2 ack); endsequence",
+          "explanation": "`and` ভিন্ন length-এ উভয় match চায়, `intersect` একই cycle-এ শেষ হওয়া বাধ্য করে, `or` যেকোনো একটি নেয়, `within` span containment চেক করে এবং `throughout` পুরো সময় `en` true রাখে।"
+        }
+      ]
     },
     {
       "heading": "7. Property Implication: |-> and |=>",
@@ -114,6 +163,14 @@
         "**Overlapping (`a |-> b`)**: `a` শেষ হওয়ার একই cycle-এ `b` চেক করে (`a |-> ##0 b`); multi-cycle antecedent-এ completion cycle থেকে হিসাব হয়।",
         "**Non-overlapping (`a |=> b`)**: `a` শেষ হওয়ার ১ cycle পর `b` চেক করে—এটি `a |-> ##1 b`-এর সমতুল্য।",
         "**Vacuous success**: Antecedent false হলে attempt trivially pass করে; তাই `cover` ছাড়া কখনোই নিশ্চিত হওয়া যায় না যে property-টি সত্যিই exercised হয়েছে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Overlapping (|->) vs Non-Overlapping (|=>)",
+          "language": "systemverilog",
+          "code": "// Overlapping: req-এর একই cycle-এ gnt চেক (|-> ##0)\nassert property (@(posedge clk) req |-> gnt);\n\n// Non-overlapping: req-এর পরের cycle-এ ack চেক (|-> ##1)\nassert property (@(posedge clk) req |=> ack);",
+          "explanation": "`req` true হলেই কেবল consequent চেক হয় (false হলে vacuous success); `|->` একই cycle-এ এবং `|=>` ঠিক ১ cycle পর consequent যাচাই করে।"
+        }
       ]
     },
     {
@@ -123,6 +180,14 @@
         "Syntax অবস্থান কঠোর: `disable iff (rst)` অবশ্যই clocking event-এর **ঠিক পরে** এবং property body-এর আগে বসবে।",
         "Antecedent-এ `!rst && req` দিলে কেবল নতুন attempt আটকানো যায়, কিন্তু আগে শুরু হওয়া in-flight attempt abort হয় না; `disable iff` পুরো evaluation জুড়ে সক্রিয় থাকে।",
         "Aborted attempt **pass-ও নয়, fail-ও নয়**—তা কেবল বাতিল হয়ে যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Aborting In-Flight Checks with disable iff",
+          "language": "systemverilog",
+          "code": "property p_req_ack;\n  @(posedge clk) disable iff (rst)\n    req |=> ack;\nendproperty\n\nassert property (p_req_ack);",
+          "explanation": "Clocking event-এর ঠিক পরে `disable iff (rst)` বসানোয় `rst` high হলে চলমান (in-flight) attempt-ও pass বা fail ছাড়াই সাথে সাথে abort হয়ে যায়।"
+        }
       ]
     },
     {
@@ -131,6 +196,14 @@
       "bullets": [
         "`cover` ও `assert` পরস্পর স্বাধীন—একটি ছাড়াও অন্যটি ব্যবহার করা যায়।",
         "Simulation-এ `assume` নীরবে ignore হয় না; এটি check হিসেবে চলে এবং ভাঙলে testbench constraint লঙ্ঘনের failure দেয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "One Named Property for assert, assume & cover",
+          "language": "systemverilog",
+          "code": "property p_handshake;\n  @(posedge clk) disable iff (rst) req |=> gnt;\nendproperty\n\nassert property (p_handshake);\nassume property (p_handshake);\ncover  property (p_handshake);",
+          "explanation": "একই `p_handshake` property একবার লিখে সেটিকে checker (`assert`), formal/sim input constraint (`assume`) এবং coverage (`cover`)—তিনভাবেই reuse করা যায়।"
+        }
       ]
     },
     {
@@ -140,6 +213,14 @@
         "Local variable `sequence`/`property`-এর ভেতরে declare করতে হয় এবং comma-separated `(cond, var = expr)` action দিয়ে assign করতে হয়।",
         "প্রতিটি concurrent attempt নিজের **private copy** পায়—back-to-back overlapping transaction-এও কোনো overwrite হয় না।",
         "Module-level variable দিলে সব attempt storage share করে ডেটা নষ্ট করে ফেলে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Capturing Request Address in a Local Variable",
+          "language": "systemverilog",
+          "code": "property p_addr_match;\n  logic [7:0] saved_addr;\n  @(posedge clk) disable iff (rst)\n    (req, saved_addr = addr) |-> ##2 (ack && resp_addr == saved_addr);\nendproperty\n\nassert property (p_addr_match);",
+          "explanation": "প্রতিটি concurrent attempt-এর নিজস্ব `saved_addr` copy থাকে, তাই ২ cycle পর `resp_addr`-এর সাথে তুলনা করার সময় overlapping request একে অন্যের মান overwrite করে না।"
+        }
       ]
     }
   ],

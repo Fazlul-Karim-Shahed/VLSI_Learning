@@ -14,6 +14,7 @@
     "randc"
   ],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 7,
   "keyRules": [
     "`randomize()` ও `std::randomize()` সফল হলে **`1`**, ব্যর্থ হলে **`0`** return করে—ব্যর্থ হলে variable-গুলোর আগের (stale) মান অপরিবর্তিত থাকে।",
@@ -33,6 +34,14 @@
         "`rand`, `randc` ও `constraint` শুধুমাত্র verification/testbench construct—synthesizable RTL নয়।",
         "Class method-এর ভেতর local variable randomize করতে **`std::` prefix** বাধ্যতামূলক; bare `randomize()` object-এর নিজের method ডাকে।",
         "Return value (`1`/`0`) সবসময় `if` বা `assert()` দিয়ে চেক করুন, নাহলে conflict হলে চুপচাপ stale data নিয়ে test চলবে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "obj.randomize() vs std::randomize()",
+          "language": "systemverilog",
+          "code": "int delay;\ninitial begin\n  if (!pkt.randomize() with { addr < 16; })\n    $error(\"Object randomize failed\");\n  if (!std::randomize(delay) with { delay inside {[1:5]}; })\n    $error(\"Local std::randomize failed\");\nend",
+          "explanation": "Class `rand` member-এ `pkt.randomize()` ও plain/local variable-এ `std::randomize()` চলে; দুটোরই return value (`1`/`0`) check করা জরুরি এবং `with` block existing constraint-এর সাথে AND হয়।"
+        }
       ]
     },
     {
@@ -42,6 +51,14 @@
         "**`rand`**: প্রতিটি কলে স্বাধীনভাবে uniform pick করে; পরপর একই মান আসা স্বাভাবিক আচরণ।",
         "**`randc`** (random-cyclic): এক cycle-এ প্রতিটি legal মান ঠিক একবার দেয়; তবে cycle boundary-তে back-to-back repeat legal।",
         "`randc` একই object-এর `rand` variable-গুলোর **আগে** solve হয়; পুরো permutation track করতে হয় বলে wide variable-এ `randc` ব্যবহার করা উচিত নয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "'rand' vs 'randc' Declaration",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand  bit [7:0] data; // repeats allowed\n  randc bit [1:0] ch;   // cycles 0..3 without repeat\nendclass\n// In one cycle, 'ch' visits all 4 values; solves before 'data'.",
+          "explanation": "`rand` প্রতি কলে repeat-সহ uniform মান দেয়; `randc` এক cycle-এ সব legal মান ঠিক একবার দেয় এবং একই object-এ `rand`-এর আগে solve হয়।"
+        }
       ]
     },
     {
@@ -57,6 +74,14 @@
       },
       "bullets": [
         "Derived class নিজের override না লিখলে স্বয়ংক্রিয়ভাবে base class-এর `super` version কল হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "pre_randomize() & post_randomize()",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] data;\n  bit parity;\n  function void pre_randomize();\n    $display(\"Before solve\");\n  endfunction\n  function void post_randomize();\n    parity = ^data;\n  endfunction\nendclass",
+          "explanation": "Solver চলার আগে `pre_randomize()` ও সফল solve-এর পরে `post_randomize()` (যেমন `parity` হিসাব) চলে; solve ব্যর্থ হলে `post_randomize()` skip হয় এবং এগুলো `virtual` করা যায় না।"
+        }
       ]
     },
     {
@@ -66,6 +91,14 @@
         "**Task form**: `rand_mode(0)` disable করে, `rand_mode(1)` enable করে; disabled variable reset হয় না, আগের মানই ধরে রাখে।",
         "**Function form**: argument ছাড়া `rand_mode()` বর্তমান অবস্থা (`1`/`0`) return করে।",
         "`rand_mode()` ও `constraint_mode()` আলাদা—একটি variable বন্ধ করে, অন্যটি constraint block বন্ধ করে; দুটোই per-instance।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Using rand_mode(0/1)",
+          "language": "systemverilog",
+          "code": "initial begin\n  pkt.addr.rand_mode(0);         // lock only addr\n  if (!pkt.randomize()) $error(\"Randomize failed\");\n  if (pkt.addr.rand_mode() == 0) // query current mode\n    pkt.addr.rand_mode(1);       // re-enable addr\nend",
+          "explanation": "`rand_mode(0)` নির্দিষ্ট property-কে আগের মানে freeze করে রাখে (reset করে না); argument ছাড়া `rand_mode()` বর্তমান অবস্থা (`1`/`0`) return করে।"
+        }
       ]
     },
     {
@@ -75,6 +108,14 @@
         "Probability = `branch weight ÷ sum of all weights` (যোগফল `100` হওয়া জরুরি নয়)।",
         "Weight `0` হলে ওই branch কখনোই চলে না; **সব weight `0`** হলে compile error নয়—কোনো branch চলে না ও run-time warning আসে।",
         "Solver `0` থেকে মোট weight-এর মধ্যে একটি সংখ্যা draw করে declaration order-এ (উপর থেকে নিচে) range মিলিয়ে branch বাছাই করে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Weighted randcase Statement",
+          "language": "systemverilog",
+          "code": "initial begin\n  randcase\n    70 : $display(\"Normal read\");   // 70/100\n    25 : $display(\"Burst write\");   // 25/100\n     5 : $display(\"Error inject\");  //  5/100\n  endcase\nend",
+          "explanation": "`randcase` কোনো selector ছাড়াই weight-এর অনুপাতে (`weight / total_weight`) ঠিক একটি branch execute করে; সব weight `0` হলে warning আসে।"
+        }
       ]
     },
     {
@@ -90,6 +131,14 @@
       },
       "bullets": [
         "Per-element বা index-dependent rule লিখতে constraint-এ `foreach (arr[i])` ব্যবহার করুন; পুরো array প্রিন্ট করতে `%p` specifier সুবিধাজনক।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Static, Dynamic & Queue Randomization",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] fixed_a[4];\n  rand bit [7:0] dyn_a[];\n  rand bit [7:0] q_a[$];\n  constraint c_sz {\n    dyn_a.size() inside {[2:4]};\n    q_a.size()   == 3;\n  }\nendclass",
+          "explanation": "Static array-এর size fixed থাকে, কিন্তু dynamic array (`[]`) ও queue (`[$]`)-এ `.size()` constrain না করলে solver empty (`0`) বা বিশাল length তৈরি করতে পারে।"
+        }
       ]
     }
   ],

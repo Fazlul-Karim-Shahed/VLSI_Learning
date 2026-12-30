@@ -7,6 +7,7 @@
   "difficulty": "basic",
   "tags": ["chapter-summary", "revision", "systemverilog", "arrays", "packed", "unpacked", "dynamic", "queue", "associative", "streaming"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 9,
   "keyRules": [
     "Declaration syntax দেখেই array চিনুন: compile-time range → **static**, `[]` → **dynamic**, `[$]`/`[$:N]` → **queue**, `[key_type]` → **associative**।",
@@ -28,6 +29,14 @@
         "**Dynamic** (`[]`): runtime-এ `new[]` দিয়ে allocate ও resize করা যায়।",
         "**Queue** (`[$]` / `[$:N]`): দুই প্রান্তে দ্রুত push/pop এবং strict FIFO order।",
         "**Associative** (`[key_type]`): sparse key (যেমন 32-bit transaction ID বা `string`) দিয়ে lookup; bracket-এর ভেতরের type হলো **key**, নামের আগেরটি হলো **data**।"
+      ],
+      "codeExamples": [
+        {
+          "title": "All Four Array Declarations Side-by-Side",
+          "language": "systemverilog",
+          "code": "bit [7:0] fixed_arr [4];     // static (packed + unpacked)\nint       dyn_arr   [];      // dynamic (runtime new[])\nint       q         [$];     // unbounded queue (FIFO)\nint       max_q     [$:7];   // bounded queue (max 8 items)\nint       assoc     [string];// associative (string key)",
+          "explanation": "Declaration bracket দেখেই array চেনা যায়: fixed range হলো static, `[]` হলো dynamic, `[$]`/`[$:N]` হলো queue, আর `[key_type]` হলো associative array।"
+        }
       ]
     },
     {
@@ -37,6 +46,14 @@
         "**Packed array**: contiguous bits; 1D-এ `a[i]` একটি bit দেয়, 2D+ packed-এ `a[i]` পুরো inner segment দেয়। Synthesis-এ flat vector slice-এর সমান hardware তৈরি করে।",
         "**Unpacked array**: আলাদা addressable element (`byte`, `struct`, `string`, class, ইত্যাদি); fixed-size unpacked array runtime-এ বড় করা যায় না।",
         "**Mixed indexing**: সবসময় আগে unpacked index (left-to-right), তারপর packed index। `bit [1:3][1:2] m [1:7][0:2]`-এ দ্রুত→ধীর ক্রম: `[1:2] → [1:3] → [0:2] → [1:7]`।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Combined Packed & Unpacked Array Indexing",
+          "language": "systemverilog",
+          "code": "// Packed: [1:3][1:2]  |  Unpacked: [1:7][0:2]\nbit [1:3][1:2] mem [1:7][0:2];\n\nbit [1:2] seg = mem[1][0][2];    // unpacked first, then packed\nbit       b0  = mem[1][0][2][1]; // single bit select",
+          "explanation": "Mixed array-তে সবসময় আগে unpacked index (বাম থেকে ডানে) এবং পরে packed index দিতে হয়। এখানে দ্রুততম dimension হলো নামের কাছের packed `[1:2]` এবং ধীরতম হলো নামের কাছের unpacked `[1:7]`।"
+        }
       ]
     },
     {
@@ -47,6 +64,14 @@
         "**Resize preserve**: `arr = new[arr.size()+1](arr);` — `(arr)` না দিলে আগের সব মান default হয়ে যায়।",
         "**Independent copy**: `id = arr;` element-wise copy করে (shared reference নয়)।",
         "**Clear**: `delete()` কোনো index argument নেয় না—পুরো array খালি করে `size()` `0` করে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Allocate, Resize-Preserve, Copy & Delete",
+          "language": "systemverilog",
+          "code": "int arr[], copy[];\narr = new[3];                 // allocate 3 elements (0)\narr = '{10, 20, 30};          // literal assign auto-resizes\narr = new[5](arr);            // resize preserving old values\ncopy = arr;                   // independent element-wise copy\narr.delete();                 // clears all; size() becomes 0",
+          "explanation": "`new[5](arr)`-এ `(arr)` রাখলে পুরোনো মান অক্ষুণ্ণ রেখে array বড় হয়, আর `copy = arr` একটি স্বাধীন copy তৈরি করে। `delete()` কোনো index নেয় না—পুরো array খালি করে দেয়।"
+        }
       ]
     },
     {
@@ -57,6 +82,14 @@
         "**Methods**: `size()`, `push_front()`, `push_back()`, `pop_front()`, `pop_back()`, `insert(idx, item)`, `delete([idx])`। প্রতিটি `insert`/`delete` পরের index shift করে।",
         "**Slices & idioms**: `q[$]` শেষ item, `q[$+1] = x` append, `q[1:$]` প্রথম item বাদ, `q = {}` clear (cross-simulator safety-র জন্য dedicated method উত্তম)।",
         "**Class & nested DA**: `Fruit q[$]`-এ `%p` কেবল handle দেখায় (`foreach` দিয়ে field পড়ুন); `typedef` দিয়ে queue of dynamic arrays তৈরি করা যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Bounded FIFO Queue & Safe Pop",
+          "language": "systemverilog",
+          "code": "int q[$:3] = '{1, 2, 3};      // bounded: max 4 entries (0..3)\nq.push_back(4);               // append at end\nq.push_front(0);              // if full, excess discarded w/ warning\nif (q.size() > 0) begin\n  int first = q.pop_front();  // remove & return front item\n  int last  = q[$];           // peek last item\nend",
+          "explanation": "Bounded queue `[$:3]`-এ সর্বোচ্চ `3+1 = 4`টি item থাকে; full অবস্থায় push করলে warning-সহ অতিরিক্ত item discard হয়। Empty queue থেকে default মান এড়াতে `pop_front()`/`pop_back()`-এর আগে সবসময় `q.size() > 0` চেক করুন।"
+        }
       ]
     },
     {
@@ -67,6 +100,14 @@
         "**Methods**: `num()`/`size()`, `exists(k)`, `delete([k])`, এবং `first(ref k)`/`last(ref k)`/`next(ref k)`/`prev(ref k)` (return মান হলো success `int`)।",
         "**Order**: int key ascending numeric ও string key alphabetical order-এ থাকে—insertion order নয়।",
         "**Nesting**: dynamic-of-assoc সরাসরি (`int a[][string];`), কিন্তু assoc-of-dynamic বানাতে আগে **`typedef`** লাগে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "exists() Guard & Sorted Key Traversal",
+          "language": "systemverilog",
+          "code": "int tbl[string];\nstring k;\ntbl[\"b\"] = 20;\ntbl[\"a\"] = 10;\nif (tbl.exists(\"a\")) $display(\"%0d\", tbl[\"a\"]);\nif (tbl.first(k)) do\n  $display(\"%s -> %0d\", k, tbl[k]);   // sorted: \"a\", then \"b\"\nwhile (tbl.next(k));",
+          "explanation": "Missing key পড়ার আগে `exists()` চেক করলে অপ্রয়োজনীয় warning এড়ানো যায়। `first(k)` ও `next(k)` status `int` রিটার্ন করে (key আসে `ref` argument `k`-তে) এবং সবসময় sorted key order-এ চলে।"
+        }
       ]
     },
     {
@@ -85,6 +126,14 @@
       "bullets": [
         "Expression-ভিত্তিক `unique()` কোন representative রাখবে বা কোন order-এ রিটার্ন করবে তা IEEE standard নির্ধারণ করে না।",
         "মূল array অক্ষুণ্ণ রাখতে `sort()`/`rsort()`/`reverse()`/`shuffle()` কল করার আগে copy নিন।"
+      ],
+      "codeExamples": [
+        {
+          "title": "find, sort, sum with Default Iterator item",
+          "language": "systemverilog",
+          "code": "int arr[] = '{5, 2, 8, 2, 9};\nint big[$]  = arr.find with (item > 4); // returns queue\nint total   = arr.sum();                // reduction\narr.rsort();                            // in-place descending\narr.reverse();                          // NO 'with' allowed\nint uniq[$] = arr.unique();             // distinct elements",
+          "explanation": "`find` (বা যেকোনো conditional locator)-এ `with` বাধ্যতামূলক এবং এটি নতুন queue রিটার্ন করে, যেখানে default iterator হলো `item`। `rsort()` ও `reverse()` মূল array-কে **in-place** পরিবর্তন করে, আর `reverse()`-এ `with` নিষিদ্ধ।"
+        }
       ]
     },
     {
@@ -102,6 +151,14 @@
       "bullets": [
         "LHS-এ streaming concatenation রাখলে RHS stream MSB থেকে consumer variable-এ **unpack** হয়।",
         "**Width mismatch asymmetry**: Unpacking-এ source ছোট হলে **error** (extra low-order bits ignored); packing-এ target বড় হলে left-aligned হয়ে low-order bits zero-fill হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Pack & Byte-Swap with {>>{}} and {<<{}}",
+          "language": "systemverilog",
+          "code": "logic [31:0] w = 32'h1122_3344;\nlogic [31:0] same_w, byte_swp, bit_rev;\n\nsame_w   = {>> byte {w}};   // slice size ignored -> unchanged\nbyte_swp = {<< byte {w}};   // 32'h4433_2211 (byte swap)\nbit_rev  = {<<      {w}};   // default 1-bit slice: all bits reversed",
+          "explanation": "`{>>{}}` সবসময় slice size উপেক্ষা করে একই ক্রমে stream রাখে। `{<< byte {w}}` প্রতি 8-bit chunk-এর ক্রম উল্টে byte-swap করে, আর slice size না দিলে default **1-bit** ধরে প্রতিটি bit উল্টে দেয়।"
+        }
       ]
     }
   ],

@@ -7,6 +7,7 @@
   "difficulty": "intermediate",
   "tags": ["chapter-summary", "revision", "systemverilog", "personal-qa-notes", "personal-qa", "oop", "polymorphism", "coverage", "constraints"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 8,
   "keyRules": [
     "Dynamic array runtime-এ `new[]` দিয়ে allocate, `new[arr.size() + n](arr)` দিয়ে data অক্ষত রেখে resize, `{a1, a2}` দিয়ে merge, এবং `delete()` দিয়ে clear (size `0`) করা যায়।",
@@ -27,6 +28,14 @@
         "**Dynamic array 6 scenarios**: `new[]` (runtime allocate), `.size()`, `new[size + n]` (resize, data cleared), `new[size + n](arr)` (resize & copy—valid syntax `(arr)`, `[arr]` নয়), `{a1, a2}` (merge), `.delete()` (size = `0`)।",
         "**`struct`**: `packed struct` শুধু packed/integer member নেয় ও arithmetic/logical operation-এ single vector হিসেবে কাজ করে; reusable name-এর জন্য `typedef` জনপ্রিয়।",
         "**Syntax prompt**: `int [7:0] x;` strict SV-তে অবৈধ (সঠিক: `bit [7:0] x;`, `logic [7:0] x;` বা `int x[7:0];`); `int x[];` হলো integer dynamic array।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Packed Struct and Dynamic Array Lifecycle",
+          "language": "systemverilog",
+          "code": "typedef struct packed { logic [3:0] id; logic vld; } hdr_t;\nint a[], b[];\ninitial begin\n  a = new[2]('{10, 20});\n  a = new[4](a);   // resize & copy\n  b = {a, a};      // merge arrays\n  a.delete();      // size = 0\nend",
+          "explanation": "`new[4](a)` পুরোনো data অক্ষত রেখে resize করে, `{a, a}` merge করে এবং `delete()` size `0` করে; `struct packed` single synthesizable vector হিসেবে কাজ করে।"
+        }
       ]
     },
     {
@@ -36,6 +45,14 @@
         "**Shallow copy**: `p2 = new p1;` করলে primitive field আলাদা memory-তে copy হয়, কিন্তু nested object (`t`) একই memory handle শেয়ার করে।",
         "**Deep copy**: custom method (`deep_copy`) দিয়ে nested object-সহ প্রতিটি field আলাদা memory-তে copy করা হয়, তাই এক object বদলালে অন্যটি প্রভাবিত হয় না।",
         "**`local` vs `protected`**: দুটোই module থেকে সরাসরি access করলে elaboration/compile error দেয় (getter/display method লাগে)। Child class `protected` দেখতে পারে, `local` পারে না (`Lets think:` কেসটি compile error দেয়)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Deep Copy with Encapsulated Members",
+          "language": "systemverilog",
+          "code": "class cfg; int mode; endclass\nclass pkt;\n  local     int id = 1;    // pkt only\n  protected int tag = 2;   // pkt + child\n  cfg c = new();\n  function pkt deep_copy();\n    pkt p = new this; p.c = new this.c; return p;\n  endfunction\nendclass",
+          "explanation": "`new this` কেবল shallow copy করে (nested `c` share থাকে); `p.c = new this.c;` যোগ করায় আলাদা memory-সহ deep copy তৈরি হয়।"
+        }
       ]
     },
     {
@@ -46,6 +63,14 @@
         "**`virtual` method**: base-এ body থাকে, child-এ override optional; parent handle-এ child object থাকলে (`p = c`) child override থাকলে **child-এর method** চলে (Google Doc-এ `Parent` output লেখা থাকলেও exact কোড run করলে `[Child] :: x = 10` আসবে)।",
         "**`pure virtual` method**: কোনো body বা `begin`/`end`/`endfunction` থাকতে পারে না; কেবল `virtual class`-এ declare করে concrete child-এ override করা বাধ্যতামূলক।",
         "**4 scenarios**: Normal+virtual (OK) | Normal+pure virtual (**Error**) | Virtual+virtual (OK) | Virtual+pure virtual (OK)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Virtual Class and Pure Virtual Method",
+          "language": "systemverilog",
+          "code": "virtual class base;\n  pure virtual function void show();\nendclass\nclass child extends base;\n  function void show(); $display(\"[Child]\"); endfunction\nendclass\n// In normal class: pure virtual is a compile error!\n// With virtual override: p = c; p.show(); -> [Child]",
+          "explanation": "`pure virtual` method কেবল `virtual class`-এ বৈধ এবং কোনো body থাকে না; concrete `child`-এ override করলে `p = c; p.show();` runtime-এ `[Child]` প্রিন্ট করে।"
+        }
       ]
     },
     {
@@ -55,6 +80,14 @@
         "**Handle & Memory (`p = c`)**: memory-তে একটি পূর্ণ `Child` object (`[Parent]+[Child]+vtable`) অক্ষত থাকে—নতুন object তৈরি বা slicing হয় না; `p` শুধু একই address-এ একটি ছোট `Parent` মাপের জানালা দেয়। Alias-এ (`h1 = h2`) এক handle দিয়ে বদলালে অন্যটিও নতুন মান দেখে; অন্তত একটি handle বেঁচে থাকলে garbage collection হয় না।",
         "**Method dispatch via `p = c`**: child-only method `p.child_only()` → compile error; non-virtual same-name → `Parent` (static binding); `virtual` বা `pure virtual` → `Child` (runtime dynamic dispatch); null parent handle-এ `pure virtual` কল → runtime null dereference।",
         "**Dynamic Cast (`$cast`)**: direct downcast `c2 = p` compile error; safe `if ($cast(c2, p))` একই address-এ আবার `Child` জানালা খোলে (task form ব্যর্থ হলে runtime error দেয়)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Upcast (No Slicing) and Safe $cast Downcast",
+          "language": "systemverilog",
+          "code": "base  p;\nchild c = new(), c2;\ninitial begin\n  p = c;            // same object, no slicing\n  p.show();         // virtual -> Child method\n  if ($cast(c2, p)) // safe downcast check\n    c2.child_only();\nend",
+          "explanation": "`p = c` করলে full `Child` object অক্ষত থাকে (slicing হয় না); `if ($cast(c2, p))` একই address-এ নিরাপদভাবে `Child` access ফিরিয়ে দেয়।"
+        }
       ]
     },
     {
@@ -64,6 +97,14 @@
         "**Shortest 256 bins**: `covergroup ... with function sample(seq_item item)`-এর ভেতর `bins addr[256] = {[0:$]};` পুরো range-কে 256টি bin-এ ভাগ করে।",
         "**Skip coverage on some tests**: ওই test-গুলোর simulator command-এ `-coverage all` (`-covoverwrite`, `-covtest`) switch বাদ দিতে হয়।",
         "**Functional vs Code**: Functional = user-defined testplan features; Code = tool-generated RTL metrics — **Statement/Line** (একক line), **Block** (`begin-end`/`if-else` group), **Branch/Decision** (`if-else`/`case`/`?:` true-false), **Conditional/Expression** (RHS Boolean truth-table), **FSM** (state transitions), এবং **Toggle** (bit flips)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Shortest 256-Bin Address Covergroup",
+          "language": "systemverilog",
+          "code": "covergroup addr_cg with function sample(bit [15:0] addr);\n  cp_addr: coverpoint addr {\n    bins addr[256] = {[0:$]};\n  }\nendgroup\n// CLI: omit -coverage switch on tests where coverage is skipped",
+          "explanation": "`bins addr[256] = {[0:$]};` পুরো address range-কে সংক্ষেপে 256টি bin-এ ভাগ করে; যে test-এ coverage দরকার নেই সেখানে `-coverage` switch বাদ দেওয়া হয়।"
+        }
       ]
     },
     {
@@ -72,6 +113,14 @@
       "bullets": [
         "**`@(posedge clk)` vs `$rose(clk)`**: `@(posedge clk)` procedural event control যা edge আসা পর্যন্ত wait করে ও কিছু রিটার্ন করে না; `$rose()` Preponed region (previous time slot)-এ sample করে `0`/`1` রিটার্ন করে এবং rising edge ধরতে অন্তত ২ cycle লাগে।",
         "**`mailbox` vs `queue`**: `mailbox` হলো built-in class যা semaphore ব্যবহার করে parallel thread-এ atomic FIFO push/pop নিশ্চিত করে; index (`mbx[0]`) দিয়ে access করা যায় না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Procedural @(posedge) vs Sampled $rose() & Mailbox",
+          "language": "systemverilog",
+          "code": "mailbox #(int) mbx = new(); // FIFO IPC (no mbx[0])\n// Procedural event control (waits, returns nothing):\nalways @(posedge clk) mbx.put(1);\n// Sampled edge check (Preponed, returns 0/1, 2+ cycles):\nassert property (@(posedge clk) $rose(req) |-> valid);",
+          "explanation": "`@(posedge clk)` শুধু edge-এর জন্য wait করে, আর `$rose()` Preponed region-এ sample করে `0`/`1` রিটার্ন করে; `mailbox` thread-safe FIFO IPC দেয় কিন্তু index access সমর্থন করে না।"
+        }
       ]
     },
     {
@@ -80,6 +129,14 @@
       "bullets": [
         "**৫টি bug ও fix**: (১) `rand int [3:0]` → `rand bit [3:0]` (বা plain `int`), (২) `constraint con = {` → `=` বাদ, (৩) `even%2 === 0'` → `even % 2 == 0;`, (৪) `i+1/2 === 1` (precedence bug) → `(i % 2) == 0`, (৫) `a[i] = even;` → `a[i] == even;`। শেষে `randomize()` return value check করা ভালো।",
         "**Unfinished Google Doc headings**: ডকের একদম শেষে কোনো প্রশ্ন/উত্তর ছাড়া placeholder হিসেবে `UVM`, `Project`, `APB`, `SPI` (এবং শুরুতে `Associative array`) রাখা ছিল।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Fixed Alternating Even/Odd Array Constraint",
+          "language": "systemverilog",
+          "code": "class alt_pkt;\n  rand bit [3:0] a[];\n  constraint c_alt {\n    a.size() == 6;\n    foreach (a[i])\n      if ((i % 2) == 0) (a[i] % 2) == 0;\n      else              (a[i] % 2) == 1;\n  }\nendclass",
+          "explanation": "`rand bit [3:0]`, `constraint` header-এ `=` বাদ, `(i % 2) == 0` precedence fix এবং `==` ব্যবহার করে ৫টি draft bug একসাথে ঠিক করা হয়েছে।"
+        }
       ]
     },
     {
@@ -96,7 +153,15 @@
           ["6", "Assertions & Mailbox", "Q5 + Mailbox note", "`$rose` returns `0/1` (Preponed); no `mbx[i]`"],
           ["7", "Even/Odd Constraint", "Draft debugging", "5 bugs: type, `=`, quote, precedence, `==`"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Personal Q&A Quick Reference Cheat-Sheet",
+          "language": "text",
+          "code": "Q1,Q2,Q4 : bins addr[256]={[0:$]} | skip -coverage | Code cov types\nQ3,Q6,Q8 : deep_copy | local vs protected | virtual/pure virtual\nQ5,Q9    : $rose vs posedge | mailbox vs queue | new[n](arr) | struct\nCustom   : p=c (no slice) + $cast | Even/Odd constraint (5 bug fixes)",
+          "explanation": "ব্যক্তিগত Google Doc-এর সব প্রশ্ন ও কাস্টম OOP/Constraint নোট দ্রুত revise করার এক-নজরে cheat-sheet।"
+        }
+      ]
     }
   ],
   "differences": {

@@ -7,6 +7,7 @@
   "difficulty": "basic",
   "tags": ["chapter-summary", "revision", "systemverilog", "introduction-basics", "rtl", "testbench", "uvm"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 4,
   "keyRules": [
     "SystemVerilog হলো Verilog-এর superset: প্রতিটি বৈধ Verilog ফাইলই বৈধ SystemVerilog, তবে `class`, `constraint`, `covergroup`-এর মতো verification construct synthesizable নয়।",
@@ -26,6 +27,14 @@
         "**Testbench** কখনো final chip-এর অংশ হয় না; এটি কেবল DUT-কে instantiate করে input drive ও output check করে।",
         "Traffic light FSM-এ manual `parameter` encoding-এর বদলে **`typedef enum`** ও **`always_ff`** ব্যবহার করলে auto-unique encoding, compile-time type safety, readable waveform, এবং `.name()` logging সুবিধা মেলে।",
         "Port list-এ custom type (`state_t`) ব্যবহার করতে হলে সেটি module-এর আগে বা shared `package`-এ declare করতে হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Enum FSM with always_ff and .name()",
+          "language": "systemverilog",
+          "code": "typedef enum logic [1:0] {RED, GREEN, YELLOW} state_t;\nstate_t state, next_state;\n\nalways_ff @(posedge clk or negedge rst_n) begin\n  if (!rst_n) state <= RED;\n  else        state <= next_state;\nend\n// state.name() prints readable state name in logs",
+          "explanation": "`typedef enum logic [1:0]` নিজে থেকেই unique encoding ও type safety দেয়, আর `always_ff` স্পষ্টভাবে flip-flop তৈরি করে। Simulation log-এ `.name()` ব্যবহার করলে numeric মানের বদলে readable state নাম দেখা যায়।"
+        }
       ]
     },
     {
@@ -44,7 +53,15 @@
           ["Control & Subroutines", "`always_comb`/`always_ff`, fixed `for`/`foreach`, `automatic` function", "`forever`, `while`, `repeat`, time-consuming `task`, pass-by-ref"],
           ["Architecture & TB", "`package`, `interface`/`modport`, `.name`/`.*`, SVA", "OOP/classes, constraints, covergroups, `fork`/`join`, mailbox/semaphore/event, clocking/program block, DPI, file I/O"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Synthesizable RTL Package & Combinational Block",
+          "language": "systemverilog",
+          "code": "package ctrl_pkg;\n  typedef struct packed {\n    logic       en;\n    logic [3:0] data;\n  } pkt_t;\nendpackage\n\nmodule top (input ctrl_pkg::pkt_t in_p, output logic [3:0] y);\n  always_comb y = in_p.en ? in_p.data : '0;\nendmodule",
+          "explanation": "`package`-এর ভেতরে shared `packed struct` ও `logic` রাখলে multi-file build-এ `$unit` conflict এড়ানো যায়। `always_comb` combinational hardware intent enforce করে এবং `'0` width-independent zero fill করে।"
+        }
+      ]
     },
     {
       "heading": "3. SystemVerilog TestBench: Layered Architecture & Abstraction",
@@ -66,7 +83,15 @@
           ["**Environment**", "Container", "Reusable unit (`virtual interface` সহ)", "`uvm_env`"],
           ["**Test**", "Config", "Environment instantiate ও configure করে", "`uvm_test`"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Interface, Driver & Virtual Handle Skeleton",
+          "language": "systemverilog",
+          "code": "interface bus_if(input logic clk);\n  logic valid;\n  logic [7:0] data;\n  task drive(input logic [7:0] d);\n    @(posedge clk); valid <= 1'b1; data <= d;\n  endtask\nendinterface\nclass driver;\n  virtual bus_if vif;\nendclass",
+          "explanation": "Protocol timing `interface` task (`drive`) এর ভেতরে লুকানো থাকে, আর `class`-ভিত্তিক component (`driver`/`monitor`) শুধু `virtual bus_if` handle রাখে। এতে timing বদলালেও `test` বা `driver`-এর মূল logic বদলাতে হয় না।"
+        }
+      ]
     }
   ],
   "differences": {

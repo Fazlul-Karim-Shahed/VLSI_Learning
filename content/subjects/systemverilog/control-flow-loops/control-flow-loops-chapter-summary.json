@@ -7,6 +7,7 @@
   "difficulty": "intermediate",
   "tags": ["chapter-summary", "revision", "systemverilog", "control-flow-loops", "loops", "always_comb", "always_ff", "unique-case", "fsm"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 12,
   "keyRules": [
     "RTL-এ portable synthesizable loop হলো **constant-bound `for`** এবং **fixed-size array-তে `foreach`** (timing control ছাড়া); `forever`, `while`, `do while`, `repeat` মূলত testbench-এর জন্য।",
@@ -27,6 +28,14 @@
         "**6 loops**: `forever`, `repeat`, `while`, `for`, `do while`, `foreach` (সবগুলোতে `break`/`continue` কাজ করে)।",
         "**`repeat (N)`**: entry-তে `N` **একবারই** evaluate হয় (ভেতরে বদলালেও pass সংখ্যা বদলায় না); `N` = `0`, `X`, বা `Z` হলে body একবারও চলে না।",
         "Concurrent process থেকে কল করার মতো wait task-এ **`task automatic wait_cycles`** ব্যবহার করুন; portable RTL-এ `repeat`-এর বদলে constant-bound `for` নিন।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Fixed-Count repeat Loop",
+          "language": "systemverilog",
+          "code": "int n = 3;\nrepeat (n) begin\n  @(posedge clk);\n  n = 1;            // ignored: count was read once on entry\nend\n\ntask automatic wait_cycles(input int c);\n  repeat (c) @(posedge clk);\nendtask",
+          "explanation": "`repeat (n)` শুরুতেই `n` একবার evaluate করে; তাই body-র ভেতরে `n` বদলালেও মোট pass সংখ্যা বদলায় না। একাধিক concurrent process থেকে কল করার মতো wait utility-তে `task automatic` ব্যবহার করুন।"
+        }
       ]
     },
     {
@@ -36,6 +45,14 @@
         "**Execution order**: Initialization → Condition → Body → Modifier (`j = i++` post বনাম `j = ++i` pre)।",
         "**RTL unrolling**: constant bounds ও timing control ছাড়া `for` parallel hardware-এ unroll হয়; পরের iteration আগের assignment overwrite করে priority ঠিক করে (যেমন priority encoder, popcount)।",
         "**Scope & bounds**: header-এ declare করা `i` কেবল loop-এর ভেতরে valid; multi-init/modifier comma দিয়ে লেখা যায় (initializer শুরুতে একবার চলে); narrow variable (`bit [2:0]`) wrap হয়ে infinite loop ঘটাতে পারে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Constant-Bound RTL for Loop (Popcount)",
+          "language": "systemverilog",
+          "code": "always_comb begin\n  count = '0;\n  for (int i = 0; i < 8; i++) begin\n    count += data_in[i];   // constant bounds -> unrolls in RTL\n  end\nend",
+          "explanation": "Constant bounds (`0..7`) ও timing control ছাড়া `for` loop synthesis-এ parallel hardware-এ unroll হয়। Header-এ declare করা `int i` কেবল ওই loop-এর ভেতরেই valid থাকে এবং narrow width wraparound এড়ায়।"
+        }
       ]
     },
     {
@@ -44,6 +61,14 @@
       "bullets": [
         "**`while`** (entry-controlled): minimum **0** pass; polling-এ `@(posedge clk)` ও cycle timeout রাখা জরুরি; `while (cond);` (ভুল semicolon) empty infinite loop বানায়।",
         "**`do while`** (exit-controlled): minimum **1** pass; `end while (cond);` শেষে **semicolon বাধ্যতামূলক** (status retry বা aligned candidate তৈরিতে উপযোগী)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Timeout-Protected while & Exit-Checked do-while",
+          "language": "systemverilog",
+          "code": "int tries = 0;\nwhile (!ready && tries < 10) begin   // 0+ passes\n  @(posedge clk);\n  tries++;\nend\n\ndo begin                             // 1+ pass\n  status = read_status();\nend while (status == BUSY);          // semicolon required",
+          "explanation": "`while` শর্ত আগে চেক করে বলে minimum **0** বার চলে; simulation hang এড়াতে clock wait ও timeout রাখুন। `do while` শেষে চেক করে বলে minimum **1** বার চলে এবং শেষের **semicolon (`;`)** বাধ্যতামূলক।"
+        }
       ]
     },
     {
@@ -53,6 +78,14 @@
         "**Order**: `[N]`/`[0:N-1]` → `0..N-1`; `[N-1:0]` (packed vectors সহ) → **`N-1..0`**; dynamic/queue → `0..size-1`; associative array → ascending key order (iterator takes key type)।",
         "**Iterator rule**: auto-declared, local ও **read-only** (`i++` illegal)।",
         "**Multidimensional**: portable IEEE 1800 ফর্ম comma-separated **`foreach (arr[i, j])`** (dimension skip করতে `[, j]`)। Body-র ভেতরে array-এর size পরিবর্তন করবেন না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Portable Multi-Dimensional foreach",
+          "language": "systemverilog",
+          "code": "int mem[2][3];\nlogic [3:0] vec = 4'b1010;\n\nforeach (mem[i, j]) mem[i][j] = i + j;  // i: 0..1, j: 0..2\nforeach (vec[k])    $display(\"%0d:%b\", k, vec[k]); // k: 3..0",
+          "explanation": "Multidimensional array-তে portable IEEE 1800 ফর্ম হলো comma-separated `foreach (mem[i, j])`। Iterator বাম bound থেকে ডান bound-এ যায়, তাই `[3:0]` vector-এ `k` চলে `3` থেকে `0` পর্যন্ত এবং এটি read-only।"
+        }
       ]
     },
     {
@@ -62,6 +95,14 @@
         "**Testbench use**: free-running clock generator (`#half_period`, সূক্ষ্ম `timescale`সহ) এবং class monitor/driver `run` task (`fork ... join_none` দিয়ে চালু করতে হয় যাতে caller আটকে না যায়)।",
         "**Stopping**: `$finish` (simulation বন্ধ), `break` (loop থেকে বেরোতে), বা named-block `disable` / `disable fork`।",
         "**`always` vs `forever`**: `always` module/interface procedural block (synthesizable as `always_ff`/`always_comb`, exit করা যায় না); `forever` non-synthesizable loop statement।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Clock Generator & Non-Blocking Monitor Start",
+          "language": "systemverilog",
+          "code": "// Free-running clock in testbench\ninitial begin\n  clk = 1'b0;\n  forever #5ns clk = ~clk;\nend\n\n// Start class monitor without blocking caller\nfork mon.run(); join_none",
+          "explanation": "`forever`-এ অবশ্যই timing control (`#5ns` বা `@(posedge clk)`) থাকতে হবে, নতুবা simulation hang করে। Class monitor-এর `forever`-ভিত্তিক `run()` task caller-কে না আটকাতে `fork ... join_none` দিয়ে চালু করতে হয়।"
+        }
       ]
     },
     {
@@ -71,6 +112,14 @@
         "**`break`**: innermost loop থেকে তাৎক্ষণিক বেরিয়ে যায় (RTL find-first-one/arbiter ও end-of-data marker-এ দারুণ কার্যকর)।",
         "**`continue`**: বর্তমান pass skip করে—`for`-এ সরাসরি step (`i++`)-এ যায়, কিন্তু `while`/`do while`-এ সরাসরি condition-এ যায় (increment নিচে থাকলে infinite loop!)।",
         "**Illegal scope**: loop-এর বাইরে (`return` দরকার) বা `fork ... join` boundary পার হয়ে কাজ করে না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "break for Early Exit & Safe continue",
+          "language": "systemverilog",
+          "code": "// RTL find-first-one using break\nalways_comb begin\n  idx = '0;\n  for (int i = 0; i < 8; i++) begin\n    if (!req[i]) continue;   // jumps to i++ in for loop\n    idx = 3'(i);\n    break;                   // exits innermost loop immediately\n  end\nend",
+          "explanation": "`for` loop-এ `continue` সরাসরি step (`i++`)-এ চলে যায় বলে safe, আর `break` মিল পাওয়ার সাথে সাথে innermost loop থেকে বেরিয়ে আসে। মনে রাখবেন, `break`/`continue` কখনো `fork` boundary পার হতে পারে না।"
+        }
       ]
     },
     {
@@ -87,6 +136,14 @@
       "bullets": [
         "`case`, `casez` ও `casex` সবগুলোতে প্রযোজ্য (`priority casez`-এ সবচেয়ে specific wildcard আগে রাখুন)।",
         "Check deferred হয় (`Time: 0 FS + 1`); pre-reset 4-state `X` থেকে time-0 `NOCOND` আসতে পারে, তবে reset-পরের যেকোনো violation আসল bug।"
+      ],
+      "codeExamples": [
+        {
+          "title": "unique case vs priority casez",
+          "language": "systemverilog",
+          "code": "unique case (sel)            // overlap & no-match both checked\n  2'b00: y = a;\n  2'b01: y = b;\n  default: y = '0;           // stops NOCOND, NOT overlap check\nendcase\n\npriority casez (req)         // overlap allowed; order preserved\n  3'b1??: gnt = 3'b100;\n  default: gnt = 3'b000;\nendcase",
+          "explanation": "`unique` mutual exclusivity ও completeness দুটোই যাচাই করে (`default` দিলেও overlap check চালু থাকে)। Overlapping wildcard pattern-এ অগ্রাধিকার বজায় রাখতে `priority casez` ব্যবহার করুন।"
+        }
       ]
     },
     {
@@ -105,6 +162,14 @@
       "bullets": [
         "`always @*` called function-এর ভেতরে পড়া external signal মিস করে, কিন্তু `always_comb` তা ধরে এবং time-0 execution দেয়।",
         "Event list-এ `negedge rst_n` থাকলে reset **asynchronous**; কেবল `posedge clk` থাকলে **synchronous**। `always_comb` + `always_ff` split হলো standard RTL style।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Intent-Enforcing RTL Procedural Blocks",
+          "language": "systemverilog",
+          "code": "always_comb begin            // auto sensitivity (incl. funcs)\n  next_q = en ? d : q;\nend\n\nalways_ff @(posedge clk or negedge rst_n) begin\n  if (!rst_n) q <= '0;       // asynchronous active-low reset\n  else        q <= next_q;\nend",
+          "explanation": "`always_comb` called function-এর ভেতরের signal-সহ sensitivity list infer করে এবং time 0-তে একবার চলে। `always_ff`-এ স্পষ্ট একটি edge event (`posedge`/`negedge`) থাকে এবং উভয় block-ই single-driver নিয়ম enforce করে।"
+        }
       ]
     },
     {
@@ -114,6 +179,14 @@
         "সব enum label তালিকাভুক্ত থাকলে `unique case`-এ আলাদা `default: x` দরকার হয় না; arithmetic next-state (`state + 1`)-এ explicit cast (`state_t'(...)`) লাগে, `.next`-এ লাগে না।",
         "নতুন state যোগ করলে width বাড়িয়ে সব branch-এ পূর্ণ label assign করুন—bit-select দিয়ে সরাসরি enum variable modify করবেন না।",
         "**Time-zero lock-up fix**: default 2-state `int` `0` দিয়ে শুরু হলে `always @(state)` fire করে না; সমাধান হলো **4-state `logic` base type** এবং/অথবা **`always_comb`**।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Standard 4-State Enum FSM Pattern",
+          "language": "systemverilog",
+          "code": "typedef enum logic [1:0] {IDLE=0, BUSY=1, DONE=2} st_t;\nst_t state, next_state;\nalways_ff @(posedge clk) state <= rst ? IDLE : next_state;\nalways_comb unique case (state)\n  IDLE: next_state = go ? BUSY : IDLE;\n  BUSY: next_state = DONE;\n  DONE: next_state = IDLE;\nendcase",
+          "explanation": "Explicit 4-state `logic [1:0]` base type ও `always_comb` ব্যবহার করলে default `int` enum-এর time-zero lock-up bug দূর হয়। সব enum label তালিকাভুক্ত থাকায় `unique case`-এ আলাদা `default` না দিলেও চলে।"
+        }
       ]
     }
   ],

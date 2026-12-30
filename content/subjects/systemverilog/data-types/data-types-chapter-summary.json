@@ -7,6 +7,7 @@
   "difficulty": "basic",
   "tags": ["chapter-summary", "revision", "systemverilog", "data-types", "logic", "enum", "struct", "union", "typedef"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 9,
   "keyRules": [
     "Plain `logic` হলো implicit **variable** (`var logic`, default `X`, single-driver); multi-driver net দরকার হলে **`wire logic`** (default `Z`, strength resolution) ব্যবহার করুন।",
@@ -29,6 +30,14 @@
         "**`real` ও conversion**: `real` fixed/exponential (`1e6`) মান রাখে; `int'(...)` cast round করে, আর `$rtoi()` truncate / `$itor()` real-এ রূপান্তর করে।",
         "**String literal**: source লাইন ভাঙতে `\\` (output-এ newline নয়); আসল newline-এর জন্য `\\n`।",
         "**Struct literal & `void`**: positional `'{...}`, named `'{a:1}`, `'{default:0}`, type-key `s_t'{int:1, ...}`, replication `'{3{1}}`; `function void` বৈধ কিন্তু `task void` অবৈধ।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Fill Literals, real Conversion & Struct Literal",
+          "language": "systemverilog",
+          "code": "logic [7:0] a = '1;               // fills all bits with 1\nlogic [7:0] b = '0;               // fills all bits with 0\nreal        r = 2.5;\nint         rounded = int'(r);    // rounds (.5 away from 0)\nint         trunc   = $rtoi(r);   // truncates fraction\ntypedef struct { int x; int y; } pt_t;\npt_t p = '{x:1, y:2};             // leading apostrophe required",
+          "explanation": "`'0` ও `'1` যেকোনো width-এর vector পুরোপুরি fill করে, আর struct literal-এ concatenation (`{...}`) থেকে আলাদা করতে leading apostrophe **`'{...}`** লাগে। `real` থেকে `int` করতে `int'(r)` round করে, কিন্তু `$rtoi(r)` ভগ্নাংশ truncate করে।"
+        }
       ]
     },
     {
@@ -38,6 +47,14 @@
         "Plain `logic` (= `var logic`) একটি single-driver variable: একক procedural block **অথবা** একক continuous `assign` নিতে পারে, একাধিক নয়।",
         "Classic Verilog `reg`-ও SV-তে single continuous `assign` নিতে পারে; তবে আধুনিক convention হলো `logic` (আর multi-driver tri-state bus-এ `wire logic`)।",
         "`logic` declare করলেই flip-flop হয় না: `always_ff` → FF, `always_comb`/`assign` → combinational logic।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Single-Driver logic vs Multi-Driver wire logic",
+          "language": "systemverilog",
+          "code": "logic      q;            // implicit var logic, default X (single driver)\nwire logic bus;          // net logic, default Z (multiple drivers OK)\n\nassign bus = en1 ? d1 : 1'bz;\nassign bus = en2 ? d2 : 1'bz;\nalways_ff @(posedge clk) q <= bus;",
+          "explanation": "Plain `logic` (implicit `var logic`) কেবল একটি driver নিতে পারে এবং undriven অবস্থায় `X` থাকে। একাধিক tri-state driver বা strength resolution দরকার হলে `wire logic` ব্যবহার করতে হয়, যার default মান `Z`।"
+        }
       ]
     },
     {
@@ -56,6 +73,14 @@
       "bullets": [
         "`$bits()` signed ও unsigned উভয়েই একই width দেয়; `unsigned` কেবল range shift করে।",
         "`signed'(x)` ও `unsigned'(x)` cast কেবল ওই expression-এর interpretation বদলায়—মূল variable-এর bits অপরিবর্তিত থাকে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "2-State Types, X/Z Collapse & Sign Cast",
+          "language": "systemverilog",
+          "code": "logic [3:0] s4  = 4'b1xz0;\nbit   [3:0] s2  = s4;         // X/Z silently become 0\nbyte        b   = -1;         // signed 8-bit (-128..127)\nshortint    sh  = -1;         // signed 16-bit\nint         i   = 42;         // signed 32-bit\nlongint     li  = 64'd100;    // signed 64-bit\nint         u   = unsigned'(b);",
+          "explanation": "`bit` unsigned, কিন্তু `byte`/`shortint`/`int`/`longint` default-এ signed এবং সবকটির default মান `0`। 4-state `logic` থেকে 2-state `bit`-এ assign করলে `X`/`Z` নীরবে `0` হয়, আর `unsigned'(b)` কেবল ওই expression-টির interpretation বদলায়।"
+        }
       ]
     },
     {
@@ -65,6 +90,14 @@
         "**Operators**: `==`, `!=`, lexicographic ASCII `<`/`<=`/`>`/`>=` (length নয়), concatenation `{...}`, replication `{n{s}}`, 0-based `s[i]` (out-of-range হলে `0`)।",
         "**Core methods**: `len()`, `putc(i,c)`, `getc(i)`, `tolower()`, `compare(s)` / `icompare(s)` (সমান হলে **`0`**), `substr(i,j)` (inclusive)।",
         "**Conversions**: string→num (`atoi`, `atohex`, `atooct`, `atobin`, `atoreal`) এবং num→string (`itoa`, `hextoa`, `octtoa`, `bintoa`, `realtoa`)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Common string Methods & icompare()",
+          "language": "systemverilog",
+          "code": "string s1  = \"AXI\";\nstring s2  = \"axi\";\nstring msg = {s1, \"_OK\"};         // concatenation\nint    n   = msg.len();           // length\nstring sub = msg.substr(0, 2);    // inclusive slice\nif (s1.icompare(s2) == 0)         // 0 means equal!\n  $display(\"%s (%0d)\", sub, n);",
+          "explanation": "`string` dynamic length ধরে রাখে এবং `len()`, `substr(i, j)` ও `{...}` concatenation সাপোর্ট করে। `compare()` এবং `icompare()` boolean `1` নয়—দুটি string সমান হলে **`0`** রিটার্ন করে।"
+        }
       ]
     },
     {
@@ -75,6 +108,14 @@
         "**Ranges**: `name`, `name=C`, `name[N]`, `name[N]=C`, `name[N:M]` (মান `0` থেকে—suffix শুধু নাম), `name[N:M]=C`।",
         "**Methods**: `first()`, `last()`, `next()`, `prev()` (**declaration order**), `num()`, `name()`।",
         "**Strong typing & synthesis**: explicit cast (`e_t'(1)`) ছাড়া raw integer assign অবৈধ (simulator ভেদে error/warning); comparison-এ auto-cast হয়। FSM-এ default `int`-এর বদলে explicit `logic [W-1:0]` দিলে extra FF/gate এড়ানো যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Typed Enum Declaration & next()",
+          "language": "systemverilog",
+          "code": "typedef enum logic [1:0] {\n  IDLE = 2'd0,\n  RUN  = 2'd2,\n  DONE = 2'd1\n} fsm_e;\nfsm_e st = IDLE;\nfsm_e nx = st.next();   // declaration order: RUN (not DONE)",
+          "explanation": "`typedef enum logic [1:0]` RTL-এ অতিরিক্ত FF এড়ায় এবং waveform-এ readable নাম দেখায়। Non-sequential মান থাকলেও `next()`/`prev()` numeric ক্রমে নয়, বরং **declaration order** মেনে চলে।"
+        }
       ]
     },
     {
@@ -83,6 +124,14 @@
       "bullets": [
         "**Unpacked `struct` (default)**: প্রতি member আলাদা storage; `string`/`real` রাখতে পারে; `%p` দিয়ে print হয়; fixed, dynamic ও associative array-তে রাখা যায় (associative array সবসময় **sorted key order**-এ iterate করে)।",
         "**`struct packed`**: কোনো gap ছাড়া contiguous bit vector; প্রথম member **MSB**; raw vector সরাসরি assign করা যায়; synthesis-এ plain vector slice-এর **হুবহু সমান** cell count।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Unpacked vs Packed struct",
+          "language": "systemverilog",
+          "code": "typedef struct {\n  string tag;\n  int    id;\n} rec_t;                     // unpacked: allows string\n\ntypedef struct packed {\n  logic [3:0] opcode;        // MSB (bits [11:8])\n  logic [7:0] data;          // LSB (bits [7:0])\n} cmd_t;                     // packed: 12-bit vector",
+          "explanation": "Unpacked `struct`-এ `string`/`real`-সহ যেকোনো type রাখা যায় এবং প্রতিটি field আলাদা storage নেয়। `struct packed` একটি contiguous bit vector তৈরি করে যেখানে প্রথম field (`opcode`) থাকে **MSB**-তে।"
+        }
       ]
     },
     {
@@ -91,6 +140,14 @@
       "bullets": [
         "**Packed untagged union**: প্রতিটি member-এর bit width **হুবহু সমান** হতে হবে; free-form bit reinterpretation দেয় (type checking নেই) এবং extra hardware খরচ শূন্য (অব্যবহৃত bits optimize out হয়)।",
         "**Tagged union (`union tagged`)**: explicit tag রাখায় ভিন্ন width-এর member থাকতে পারে ও type safety দেয়, তবে free-form reinterpretation থাকে না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Packed Untagged vs Tagged union",
+          "language": "systemverilog",
+          "code": "typedef struct packed { logic [3:0] hi, lo; } nib_t;\n\ntypedef union packed {\n  logic [7:0] raw;\n  nib_t       nib;     // equal 8-bit width required\n} byte_u;\n\ntypedef union tagged { logic [7:0] b; logic [3:0] n; } safe_u;",
+          "explanation": "`union packed` (untagged)-এ সব member একই 8-bit storage share করে বলে সমান width বাধ্যতামূলক এবং `raw` দিয়ে লিখে `nib` দিয়ে পড়া যায়। ভিন্ন width ও type safety লাগলে `union tagged` ব্যবহার করতে হয়।"
+        }
       ]
     },
     {
@@ -99,6 +156,14 @@
       "bullets": [
         "**`typedef`**: width বা silent truncation behavior বদলায় না; multi-file project-এ shared `package`-এ রেখে import করা উচিত।",
         "**`alias`**: কোনো নতুন storage বানায় না; **IEEE 1800 §10.11** অনুযায়ী variable (`logic`) ও hierarchical reference সম্পূর্ণ নিষিদ্ধ—কেবল net (`wire`)-এ বৈধ (যেমন bidirectional pad/pin)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "typedef vs alias (Net Only)",
+          "language": "systemverilog",
+          "code": "typedef logic [7:0] byte_t;   // renames a type\nbyte_t data_a, data_b;        // two independent variables\n\nwire pad_pin, dbg_tap;\nalias pad_pin = dbg_tap;      // same physical net (wire only)\n// alias data_a = data_b;     // ILLEGAL: variables forbidden",
+          "explanation": "`typedef` কেবল একটি type-কে নতুন নাম দেয় এবং একাধিক আলাদা variable declare করতে কাজে লাগে। বিপরীতে `alias` কোনো storage না বানিয়ে দুটি `wire` net-কে একই physical node বানায়—এটি `logic` variable-এ অবৈধ।"
+        }
       ]
     }
   ],

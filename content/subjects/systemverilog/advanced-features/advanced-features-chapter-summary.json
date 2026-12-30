@@ -7,6 +7,7 @@
   "difficulty": "advanced",
   "tags": ["chapter-summary", "revision", "systemverilog", "advanced-features", "define", "package", "dpi", "callback", "extern", "functions-tasks"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 11,
   "keyRules": [
     "`` `define `` হলো pre-compile **text substitution** (function নয়); string-এর ভেতর arg substitution ও token concatenation-এর জন্য grave accent syntax ব্যবহার করতে হয়।",
@@ -28,6 +29,14 @@
         "Macro name ও `(`-এর মাঝে whitespace বৈধ, এবং Verilog keyword (`module`, `wire`) formal arg হতে পারে।",
         "String-এ সাধারণ `\"...\"` literal থাকে; ভেতরের arg replace করতে quote-এর আগে grave accent বসাতে হয় এবং token জোড়া দিতে double grave accent (``) লাগে।",
         "`$display(\"%s\", ...)`-এ unquoted identifier পাঠালে hierarchical lookup error হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Default Arg, Stringify and Token Concatenation",
+          "language": "systemverilog",
+          "code": "`define LOG_VAL(name, val=0) \\\n  $display(`\"name = %0d`\", val)\n`define MAKE_SIG(p, n) p``_``n\n\nmodule tb;\n  int `MAKE_SIG(cnt, 0) = 5;\n  initial `LOG_VAL(cnt_0, cnt_0);\nendmodule",
+          "explanation": "String-এর ভেতর arg replace করতে grave-accent quote এবং দুটি token জোড়া দিতে double grave accent ব্যবহৃত হয়; `val=0` default argument হিসেবে কাজ করে।"
+        }
       ]
     },
     {
@@ -37,6 +46,14 @@
         "Object `new()` ছাড়াই `ClassName::static_member` access করা যায়।",
         "`extern` method-এর implementation যুক্ত করতে `ClassName::method_name` লাগে।",
         "`import` ছাড়াই compiled package-এর member `pkg::member` দিয়ে ব্যবহার করা যায় এবং local shadowing disambiguate করে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Package Constant and Static Class Member Access",
+          "language": "systemverilog",
+          "code": "package cfg_pkg;\n  localparam int WIDTH = 8;\nendpackage\nclass pkt;\n  static int count = 0;\nendclass\n// No import / no new() needed:\nint w = cfg_pkg::WIDTH;\nint c = pkt::count;",
+          "explanation": "`::` ব্যবহার করলে `import` ছাড়াই package-এর constant এবং `new()` ছাড়াই class-এর `static` member সরাসরি access করা যায়।"
+        }
       ]
     },
     {
@@ -47,6 +64,14 @@
         "ANSI default args যেকোনো অবস্থানে থাকতে পারে; positional ও named (`.arg(val)`) মেশালে **সব positional আগে** বসতে হবে।",
         "Pass-by-value caller-কে অপরিবর্তিত রাখে; `ref` সরাসরি mutate করে; `const ref` বড় array/struct zero-copy read-only রাখে—উভয়ের জন্যই `automatic` বাধ্যতামূলক।",
         "Task-এ bare `return;` বৈধ (`return val;` অবৈধ); সব arg default হলে `()` বাদ দেওয়া যায়, কিন্তু non-void function-এ অন্তত `()` লাগে। Time-consuming task-এ `ref` পরিবর্তন সাথে সাথে দেখা যায়, `output` কেবল return-এর সময় copy হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Automatic Function with ref / const ref and Task Default",
+          "language": "systemverilog",
+          "code": "function automatic void scale(ref int d, const ref int k);\n  d = d * k;\nendfunction\n\ntask automatic wait_n(input int n = 2);\n  repeat (n) #5;\nendtask",
+          "explanation": "`ref` সরাসরি caller-এর variable mutate করে আর `const ref` zero-copy read-only রাখে—উভয়ের জন্যই `automatic` বাধ্যতামূলক; সময়-সাপেক্ষ `#5` কেবল `task`-এ বৈধ।"
+        }
       ]
     },
     {
@@ -57,6 +82,14 @@
         "`protected`: host ও derived class-এ accessible; বাইরে compile error (`*E,CLSNPO`)।",
         "`local`: কেবল declaring class-এর সব method-এ accessible; child ও বাইরে compile error (`*E,CLSNLO`)।",
         "Restriction কেবল member-এর ওপর—ওই member ব্যবহারকারী public method inherit বা override করা যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "local vs protected Member Visibility",
+          "language": "systemverilog",
+          "code": "class base;\n  local     int secret = 1; // base only\n  protected int shared = 2; // base + child\n  function int get_secret(); return secret; endfunction\nendclass\nclass child extends base;\n  function int read_ok(); return shared; endfunction\n  // secret; -> compile error (*E,CLSNLO)\nendclass",
+          "explanation": "Derived class `protected` member দেখতে পায় কিন্তু `local` member সরাসরি access করলে compile error (`CLSNLO`) দেয়; বাইরে থেকে access-এ public method লাগে।"
+        }
       ]
     },
     {
@@ -66,6 +99,14 @@
         "Constructor (`new`), `task`, `function` এবং `virtual` method—সবই `extern` হতে পারে।",
         "`extern` ও `virtual` শুধু class body-এর ভেতরেই বসে; বাইরে repeat করলে syntax error।",
         "In-class declaration ও external body-এর argument, default value ও return type হুবহু মিলতে হবে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Out-of-Class Method Definition Using extern",
+          "language": "systemverilog",
+          "code": "class packet;\n  bit [7:0] data;\n  extern virtual function void display();\nendclass\n\nfunction void packet::display();\n  $display(\"data = 0x%0h\", data);\nendfunction",
+          "explanation": "`extern` ও `virtual` শুধু class-এর ভেতরের declaration-এ বসে; বাইরের `packet::display()` body-তে repeat করা যায় না এবং signature হুবহু মিলতে হয়।"
+        }
       ]
     },
     {
@@ -75,6 +116,14 @@
         "ফাইল কীভাবে compilation unit-এ group হবে তা tool-specific; `include` করা ফাইল মূল ফাইলের `$unit`-এর অংশ হয়।",
         "`$unit::name` কেবল local shadowing ভাঙতে লাগে—এটি কোনো forward visibility দেয় না (declare-before-use বাধ্যতামূলক)।",
         "নামহীন হওয়ায় `import $unit::*;` অবৈধ এবং এটি নিজের compilation unit-এর বাইরে দেখা যায় না।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Disambiguating Local Shadowing with $unit::",
+          "language": "systemverilog",
+          "code": "int g_id = 10; // lives in $unit scope\nmodule top;\n  int g_id = 20; // shadows $unit::g_id\n  initial begin\n    $display(\"local=%0d unit=%0d\", g_id, $unit::g_id);\n  end\nendmodule",
+          "explanation": "একই নামের local variable `g_id` থাকলে `$unit::g_id` দিয়ে compilation unit-এর top-level variable আলাদা করে পড়া যায়।"
+        }
       ]
     },
     {
@@ -85,6 +134,14 @@
         "**Search order**: local → specific import → wildcard import → `$unit` (local চুপচাপ wildcard import-কে shadow করে)।",
         "Import **transitive নয়**: `Z` `Y` import করলেও `Y`-এর ভেতরের `X` symbol সরাসরি দেখতে পাবে না।",
         "Synthesis-এ কেবল parameter/localparam/constants, `typedef`, static-মুক্ত `automatic` task/function ও অন্য package-এর `import` সমর্থিত; সাধারণ variable simulation-only।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Shared Enum Package with Explicit Label Access",
+          "language": "systemverilog",
+          "code": "package bus_pkg;\n  typedef enum logic [1:0] {IDLE, BUSY} state_t;\nendpackage\n\nmodule dut;\n  import bus_pkg::*;\n  state_t st = bus_pkg::IDLE;\nendmodule",
+          "explanation": "`package` দিয়ে shared type একাধিক module-এ reuse করা যায়; `import bus_pkg::state_t;` নিলে enum label-গুলো আলাদাভাবে বা `bus_pkg::IDLE` দিয়ে access করতে হয়।"
+        }
       ]
     },
     {
@@ -94,6 +151,14 @@
         "**4-step explicit pattern**: Define (base `virtual` callback class) → Register (host-এ handle store) → Implement (subclass override) → Invoke (`if (cb != null)` চেক করে call)।",
         "**Empty placeholder pattern**: base class-এর মূল flow-এ empty `virtual` hook (`pre_`, `mid_`, `post_`) রেখে subclass-এ কেবল প্রয়োজনীয় hook override করা।",
         "`virtual` ছাড়া override কখনোই fire করবে না; `cb != null` বাদ দিলে unregistered call crash করবে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Explicit Registration Callback Pattern",
+          "language": "systemverilog",
+          "code": "class drv_cb;\n  virtual task automatic pre_drive(ref int data); endtask\nendclass\nclass driver;\n  drv_cb cb;\n  task automatic drive(int data);\n    if (cb != null) cb.pre_drive(data);\n    $display(\"drive %0d\", data);\n  endtask\nendclass",
+          "explanation": "Base callback class-এ `virtual` method ও driver-এ `if (cb != null)` চেক রাখলে মূল driver না বদলেই runtime-এ custom behavior যুক্ত করা যায়।"
+        }
       ]
     },
     {
@@ -111,7 +176,15 @@
           ["`real` / `shortreal` / `string`", "`double` / `float` / `const char*`"],
           ["Wide 2-state / 4-state packed vector", "`svBitVecVal` / `svLogicVecVal`"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "DPI-C Import and Export Declaration",
+          "language": "systemverilog",
+          "code": "import \"DPI-C\" function int c_add(input int a, input int b);\nexport \"DPI-C\" function sv_log;\n\nfunction void sv_log(input int v);\n  $display(\"From C: %0d\", v);\nendfunction\n\n// Call C directly (link compiled .c/.cpp object):\n// int sum = c_add(3, 4);",
+          "explanation": "`import \"DPI-C\"` দিয়ে SV থেকে C function এবং `export \"DPI-C\"` দিয়ে C থেকে SV function সরাসরি call করা যায় (C++ compiler-এ `extern \"C\"` আবশ্যক)।"
+        }
+      ]
     },
     {
       "heading": "10. Quick Refresher: RTL, Verification & Synthesis Essentials",
@@ -121,6 +194,14 @@
         "**Blocks & Directives**: `always_comb` (`=`), `always_ff` (`<=`), `always_latch` (`=`); `unique` (full+parallel), `unique0` (parallel), `priority` (full)।",
         "**DV Stack**: `interface`/`modport`/`clocking` (`input #1step output #0`), `virtual interface`, OOP + `$cast`, constraints (`inside`, `dist`, `->`, `foreach`, `solve...before`), SVA (`|->`, `|=>`, `$stable`, `$past`, `disable iff`), `covergroup` + `cross`, IPC (`event`, `mailbox`, `semaphore`)।",
         "**Synthesizable vs Verification-only**: `logic`, packed struct/union, enum, `always_*`, `unique`/`priority`, interface/modport, package (constants/types/auto funcs) synthesizable; class, dynamic/queue, randomization, coverage, IPC, DPI, `program` verification-only।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Synthesizable RTL Core Syntax Refresher",
+          "language": "systemverilog",
+          "code": "typedef struct packed { logic [3:0] op; logic en; } cmd_t;\nalways_ff @(posedge clk or negedge rst_n) begin\n  if (!rst_n) q <= '0;\n  else        q <= d;\nend\nalways_comb begin\n  unique case (sel) 1'b0: y = a; default: y = b; endcase\nend",
+          "explanation": "Synthesizable RTL-এ `struct packed`, `always_ff` (`<=`), `always_comb` (`=`), ও `unique case` ব্যবহার করে lint-clean ও latch-free logic লেখা হয়।"
+        }
       ]
     }
   ],

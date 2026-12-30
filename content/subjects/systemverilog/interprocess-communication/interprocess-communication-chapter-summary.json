@@ -15,6 +15,7 @@
     "mailbox"
   ],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 5,
   "keyRules": [
     "**`event`** কেবল synchronize করে (কোনো data বহন করে না, queue হয় না); **`semaphore`** key bucket দিয়ে shared resource access নিয়ন্ত্রণ করে (data বহন করে না); **`mailbox`** semaphore-backed atomic FIFO-তে data/handle পাঠায়।",
@@ -34,6 +35,14 @@
       "bullets": [
         "`mailbox.get()` কেবল mailbox খালি থাকলেই block করে; আর `semaphore.get()` কেবল পর্যাপ্ত key না থাকলেই block করে।",
         "`mailbox` দিয়ে class object পাঠালে deep copy নয়, বরং **object handle** pass হয়—তাই sender ও receiver একই object-কে point করে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Declaring the Three IPC Primitives",
+          "language": "systemverilog",
+          "code": "event          ev_reset_done;     // শুধু synchronization\nsemaphore      bus_lock = new(1); // shared resource mutex (1 key)\nmailbox #(int) mbx      = new(4); // bounded FIFO (max 4 items)",
+          "explanation": "Signal sync-এর জন্য `event`, shared bus locking-এর জন্য 1-key `semaphore`, এবং ordered data transfer-এর জন্য parameterized bounded `mailbox` declare করা হয়েছে।"
+        }
       ]
     },
     {
@@ -51,7 +60,15 @@
           ["`-> event`", "Immediate trigger (Active region)", "No (with `@`)"],
           ["`->> event`", "Deferred trigger (Non-blocking region)", "Yes (even with `@`)"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Race-Safe Event Trigger & wait_order",
+          "language": "systemverilog",
+          "code": "event ev_a, ev_b;\nfork\n  ->> ev_a;                      // non-blocking trigger (race-safe)\n  wait (ev_a.triggered);         // একই time step-এও মিস হয় না\njoin\nwait_order(ev_a, ev_b)\n  $display(\"Order OK\");\nelse\n  $error(\"Wrong order\");",
+          "explanation": "`->>` এবং `wait(ev_a.triggered)` একসাথে একই time step-এ trigger miss হওয়ার race এড়ায়; আর `wait_order` একাধিক event নির্দিষ্ট ক্রমে ঘটেছে কি না তা যাচাই করে।"
+        }
+      ]
     },
     {
       "heading": "3. Semaphore: Mutual Exclusion & Key Pools",
@@ -60,6 +77,14 @@
         "**`get(n)`** (`task`): `n`টি key না পাওয়া পর্যন্ত FIFO order-এ block করে।",
         "**`try_get(n)`** (`function`): non-blocking; সফল হলে key **নিয়ে নেয়** এবং positive int দেয় (কাজ শেষে অবশ্যই `put()` করতে হবে), নাহলে `0`।",
         "**`put(n)`** (`function`): key ফেরত দেয় বা যোগ করে (count capped নয়)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Mutex Locking with get, try_get & put",
+          "language": "systemverilog",
+          "code": "semaphore sem = new(1);            // mutex: ১টি key\nsem.get(1);                        // blocking task (FIFO wait)\n// ... shared bus access ...\nsem.put(1);                        // কাজ শেষে key ফেরত\n\nif (sem.try_get(1)) begin          // non-blocking function\n  // ... access granted ...\n  sem.put(1);                      // অবশ্যই ফেরত দিতে হবে\nend",
+          "explanation": "`get(1)` key না পেলে FIFO order-এ block করে, আর `try_get(1)` block না করে key থাকলে নিয়ে নেয়; উভয় ক্ষেত্রেই deadlock এড়াতে কাজ শেষে `put(1)` বাধ্যতামূলক।"
+        }
       ]
     },
     {
@@ -78,7 +103,15 @@
           ["Backpressure / blocking", "No", "Yes (when bounded)", "Yes (when bounded)"],
           ["Type mismatch caught", "Compile time", "Run time", "Compile time (`TYCMPAT`)"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Bounded Parameterized Mailbox Operations",
+          "language": "systemverilog",
+          "code": "mailbox #(int) mbx = new(2);       // bounded & compile-time type-safe\nint data;\nmbx.put(42);                       // full হলে block (backpressure)\nmbx.peek(data);                    // remove না করে দেখে\nmbx.get(data);                     // FIFO order-এ নেয়\nif (!mbx.try_put(99))\n  $display(\"Mailbox full!\");",
+          "explanation": "`mailbox #(int)` compile-time type safety দেয় এবং `new(2)` bound থাকায় full হলে `put()` block করে backpressure তৈরি করে; `peek()` item না সরিয়েই copy নেয় ও `try_put()` non-blocking থাকে।"
+        }
+      ]
     }
   ],
   "differences": {

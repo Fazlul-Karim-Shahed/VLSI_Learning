@@ -7,6 +7,7 @@
   "difficulty": "basic",
   "tags": ["chapter-summary", "revision", "systemverilog", "scheduling-semantics", "delta-cycles", "zero-delay", "race-condition", "nba", "strobe"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 5,
   "keyRules": [
     "একটি time step-এর ৭টি মূল region ক্রমানুসারে: **Preponed → Active → Inactive → NBA → Observed → Reactive → Postponed**।",
@@ -36,6 +37,14 @@
       },
       "bullets": [
         "2-stage shift register ও swap-এ `<=` দিলে সব RHS pre-edge মান পড়ে ও NBA-তে একসাথে লিখে—`=` দিলে pipeline collapse হয় ও swap নষ্ট হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "7 Core Scheduling Regions per Time Step",
+          "language": "text",
+          "code": "Preponed (assert sample)\n  -> [ Active (=, assign, $display, NBA RHS)\n       -> Inactive (#0)\n       -> NBA (<= LHS) ]  <-- loops via delta cycles\n  -> Observed (assert eval) -> Reactive (program) -> Postponed ($strobe)",
+          "explanation": "প্রতিটি time step-এ এই ৭টি region নির্দিষ্ট ক্রমে চলে; এর মধ্যে কেবল **Active–Inactive–NBA** cluster নতুন event পেলে একই `$time`-এ loop করে। Concurrent assertion ও `program` block আলাদা region-এ থাকায় design race এড়ায়।"
+        }
       ]
     },
     {
@@ -45,6 +54,14 @@
         "**Hang indicator**: slow simulation-এ `$time` ধীরে ধীরে বাড়ে; **delta-cycle hang**-এ `$time` পুরোপুরি স্থির থাকে (বা `too many iterations without advancing time` error আসে)।",
         "**`always @(a) a <= ~a;` vs `a = ~a;`**: nonblocking update `@(a)`-তে ফেরার পর apply হয় বলে **hang করে**; blocking update block শেষ হওয়ার আগেই হয় বলে নিজের change নিজে দেখে না (hang করে না)।",
         "**Odd vs Even ring**: 3-inverter ring (odd) hang করে; 2-inverter ring (even) stable fixed point-এ settle করে; `posedge clk` যোগ করলে সাধারণ toggle FF হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "NBA Self-Inversion Hang vs Blocking",
+          "language": "systemverilog",
+          "code": "logic a = 1'b0, b = 1'b0;\n\n// HANGS (infinite delta cycles at same $time):\nalways @(a) a <= ~a;\n\n// Does NOT hang (updates before returning to @(b)):\nalways @(b) b = ~b;",
+          "explanation": "Nonblocking `a <= ~a` update block `@(a)`-তে ফেরার পর NBA-তে apply হয় বলে একই `$time`-এ বারবার trigger হয়ে infinite delta-cycle hang ঘটায়। Blocking `b = ~b` block শেষ হওয়ার আগেই update হয়ে যায় বলে নিজেকে পুনরায় trigger করে না।"
+        }
       ]
     },
     {
@@ -54,6 +71,14 @@
         "একই `posedge clk`-এ `a <= 5;` থাকলে immediate `$display` (Active) এবং `#0; $display` (Inactive) দুটোই পুরোনো stale মান দেখায়; কেবল **`$strobe`** (Postponed) `5` দেখায়।",
         "**`#0` vs `#1`**: `#0` একই time step-এ region বদলায়; `#1` (nonzero delay) simulation-কে সম্পূর্ণ নতুন time step-এ নিয়ে যায়।",
         "Race condition ঠিক করার generic workaround হিসেবে `#0` ব্যবহার করা poor practice।"
+      ],
+      "codeExamples": [
+        {
+          "title": "$display, #0 & $strobe on Same Clock Edge",
+          "language": "systemverilog",
+          "code": "always @(posedge clk) begin\n  a <= 5;\n  $display(\"Active:    a=%0d\", a);  // stale (before NBA)\n  #0 $display(\"Inactive: a=%0d\", a);// still stale (before NBA!)\n  $strobe(\"Postponed:  a=%0d\", a);  // settled final value (5)\nend",
+          "explanation": "`#0` statement-কে কেবল Active থেকে **Inactive** region-এ সরায়, যা এখনো NBA-এর আগে চলে—তাই দুটো `$display`-ই পুরোনো মান দেখে। একই time step-এ settled মান পড়তে হলে Postponed region-এর **`$strobe`** (বা `$monitor`) ব্যবহার করতে হয়।"
+        }
       ]
     },
     {
@@ -63,6 +88,14 @@
         "কোনো compile/runtime warning ছাড়াই simulator, seed বা সামান্য code বদলে ফলাফল উল্টে যেতে পারে—`$display` কেবল **সেই একটি run**-এর order দেখায়।",
         "**Nonblocking fix**: `<=` block execution order fixed করে না, বরং write NBA-তে defer করে order-টিকে **irrelevant** বানায়।",
         "**Coding guidelines**: sequential/latch-এ `<=`, combinational-এ `=`, একই block-এ mix না করা, একটি variable-এ একটাই `always` block, settled log-এ `$strobe`/`$monitor`, এবং TB-DUT boundary-তে **clocking block** (explicit input skew)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Race-Free Pipeline & Swap with NBA (<=)",
+          "language": "systemverilog",
+          "code": "// Race-free 2-stage pipeline (Active reads, NBA writes)\nalways_ff @(posedge clk) begin\n  q1 <= d;\n  q2 <= q1;      // reads pre-edge q1 regardless of order\nend\n// Race-free register swap\nalways_ff @(posedge clk) begin\n  x <= y;\n  y <= x;\nend",
+          "explanation": "Sequential block-এ `<=` ব্যবহার করলে সব RHS Active-এ pre-edge মান পড়ে এবং সব LHS NBA-তে একসাথে update হয়। ফলে execution order সম্পূর্ণ অপ্রাসঙ্গিক হয়ে যায় এবং pipeline collapse ও swap corruption দূর হয়।"
+        }
       ]
     }
   ],

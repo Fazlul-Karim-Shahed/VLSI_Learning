@@ -15,6 +15,7 @@
     "virtual-interface"
   ],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 12,
   "keyRules": [
     "DUT-connected interface signal সাধারণত 4-state **`logic`** হিসেবে declare করুন—এটি `assign` ও procedural দুই থেকেই drive হয় এবং `X`/`Z` ধরে রাখে (2-state `bit` নীরবে `0` বানায়)।",
@@ -35,6 +36,14 @@
         "`logic` ব্যবহারে continuous ও procedural—দুই assignment-ই চলে এবং `X`/`Z` দৃশ্যমান থাকে; `bit` দিলে uninitialized bug `0` হয়ে লুকিয়ে যায়।",
         "Plain Verilog DUT-এর সাথে যুক্ত করলেও port-by-port map করতে হয়; কেবল SystemVerilog DUT-এ single handle pass করা যায়।",
         "একাধিক instance-এ একই interface instance দিলে তারা একই wire share করে; আলাদা signal চাইলে পৃথক instance বা **interface array** লাগবে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Basic Interface Declaration & Instantiation",
+          "language": "systemverilog",
+          "code": "interface bus_if (input logic clk);\n  logic req, gnt;\n  logic [7:0] data;\nendinterface\n\nmodule top;\n  logic clk = 0;\n  bus_if b_if (clk);   // port-less হলে b_if ();\n  dut u_dut (.b(b_if));\nendmodule",
+          "explanation": "`interface` সংশ্লিষ্ট `logic` signal-গুলোকে একসাথে bundle করে; তারপর একটি single handle হিসেবে DUT-এ pass করা যায় (port-less হলেও `()` বাধ্যতামূলক)।"
+        }
       ]
     },
     {
@@ -48,7 +57,15 @@
           ["Multiple uses per instance", "Allowed (one per port)", "Illegal (max once)"],
           ["`.sig` vs `.sig()`", "`.sig` connects implicitly", "`.sig()` explicitly unconnected"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Implicit Port Connections: .name & .*",
+          "language": "systemverilog",
+          "code": "// Named implicit: শুধু একই নামের matching signal যুক্ত হয়\ndut u_named (.clk, .rst_n, .data, .valid);\n\n// Wildcard: সব matching port যুক্ত হয়; .unused() মানে খোলা রাখা\ndut u_wild  (.*, .unused());",
+          "explanation": "`.name` প্রতিটি matching port আলাদাভাবে ধরে (missing হলে error), আর `.*` একসাথে সব matching port যুক্ত করে যেখানে `.unused()` port-টিকে ইচ্ছাকৃতভাবে unconnected রাখে।"
+        }
+      ]
     },
     {
       "heading": "3. Interface Bundles & Modports",
@@ -57,6 +74,14 @@
         "**Named bundle** (`myInterface if0`): নির্দিষ্ট type নেয় (ANSI বা non-ANSI)। **Generic bundle** (`interface a`): যেকোনো interface নেয়, কেবল ANSI syntax-এ বৈধ, এবং `.*` কখনো generic port connect করতে পারে না।",
         "**Named port bundle** (`myInterface.dut0 _if`): DUT নিজেই modport fix করে; **Connecting port bundle**: TB instantiation-এ `._if(_if.dut0)` pass করে।",
         "Passive `monitor` modport-এ সব signal `input` থাকে; async reset-এর মতো signal clocking block-এর বাইরে modport-এ plain `input`/`output` হিসেবে রাখা উচিত।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Defining DUT, TB & Monitor Modports",
+          "language": "systemverilog",
+          "code": "interface bus_if (input logic clk);\n  logic req, gnt;\n  modport DUT (input  req, output gnt);\n  modport TB  (output req, input  gnt);\n  modport MON (input  req, input  gnt);\nendinterface\n\nmodule dut (bus_if.DUT b);\nendmodule",
+          "explanation": "প্রতিটি `modport` ব্যবহারকারী module-এর perspective থেকে direction ঠিক করে (passive `MON`-এ সব `input`), আর `bus_if.DUT` named port bundle দিয়ে DUT-এর view fixed করা হয়েছে।"
+        }
       ]
     },
     {
@@ -66,6 +91,14 @@
         "**Value parameter** (`#(parameter W = 8)`): partial override-এ বাদ দেওয়া parameter default রাখে; interface ও DUT-এ আলাদাভাবে override না করলে silent truncation/zero-extension হতে পারে।",
         "**Type parameter** (`#(parameter type T = ...)`): পরের value parameter আগের `T` ব্যবহার করতে পারে (`parameter T RESET_VAL = '0`); `defparam` ও hierarchical override অবৈধ; module, interface ও program-এ চলে।",
         "**Interface array** (`myIf bus [3:0] ();`): প্রতিটি element স্বাধীন physical instance; port-less array-এও `()` বাধ্যতামূলক। Module port হিসেবে variable default-এ `ref` এবং net `inout`।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Value/Type Parameters & Interface Array",
+          "language": "systemverilog",
+          "code": "interface ch_if #(\n  parameter int  W = 8,\n  parameter type T = logic [W-1:0]\n) ();\n  T data;\nendinterface\n\n// ৪টি স্বাধীন parameterized interface instance\nch_if #(.W(16)) ch [3:0] ();",
+          "explanation": "এখানে value parameter `W` পরের type parameter `T`-এ ব্যবহৃত হয়েছে, এবং `ch [3:0] ()` একই definition থেকে ৪টি স্বাধীন 16-bit interface instance তৈরি করেছে।"
+        }
       ]
     },
     {
@@ -84,7 +117,15 @@
           ["`#0` (default)", "Output", "Re-NBA", "Design NBA-এর পর drive হয় (literal 0 নয়)"],
           ["`#N` / `#Nns`", "Input / Output", "Timed offset", "Input আগে, Output পরে sample/drive"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Clocking Block with Default Skews",
+          "language": "systemverilog",
+          "code": "interface bus_if (input logic clk, input logic rst_n);\n  logic req, gnt;\n  clocking cb @(posedge clk);\n    default input #1step output #0; // Preponed / Re-NBA\n    input  gnt;                     // TB reads\n    output req;                     // TB drives\n  endclocking\n  modport TB (clocking cb, input rst_n);\nendinterface",
+          "explanation": "Testbench viewpoint থেকে `input gnt` `#1step` (Preponed) এ sample হয় ও `output req` `#0` (Re-NBA) এ drive হয়; async `rst_n` clocking block-এর বাইরে plain input রাখা হয়েছে।"
+        }
+      ]
     },
     {
       "heading": "6. Virtual Interface (Bridging Static RTL & Dynamic OOP)",
@@ -93,6 +134,14 @@
         "Declaration কোনো নতুন signal তৈরি করে না; unassigned handle default-এ **`null`** থাকে এবং compile pass করে **run-time error** দেয়।",
         "Physical interface constructor/method-এ pass করলে explicit cast ছাড়াই virtual handle হয়ে যায়; modport দিলে (`virtual if_t.TB`) access সীমাবদ্ধ থাকে।",
         "Clocking event (`@(vif.cb)`) অপেক্ষা করে sample করতে `function`-এর বদলে অবশ্যই **`task`** ব্যবহার করতে হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Using a Modport-Scoped Virtual Interface in a Class",
+          "language": "systemverilog",
+          "code": "class driver;\n  virtual bus_if.TB vif;           // default: null\n  function new(virtual bus_if.TB vif);\n    this.vif = vif;\n  endfunction\n  task send();\n    @(vif.cb);\n    vif.cb.req <= 1'b1;\n  endtask\nendclass",
+          "explanation": "Class-এর ভেতরে static interface instantiate করা যায় না বলে `virtual bus_if.TB` handle নেওয়া হয়েছে; আর `@(vif.cb)` wait করার জন্য `send()` অবশ্যই একটি `task`।"
+        }
       ]
     }
   ],

@@ -15,6 +15,7 @@
     "casting"
   ],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 18,
   "keyRules": [
     "`class` হলো reference type (blueprint); শুধু handle declare করলে memory allocate হয় না ও তার default মান থাকে **`null`**—`new()` কল করলেই আসল object তৈরি হয়।",
@@ -43,7 +44,15 @@
           ["`a == b`", "Compares field values", "Compares handle identity"],
           ["Synthesizable", "Yes (esp. `packed`)", "No (testbench only)"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Class vs Struct Basic Syntax",
+          "language": "systemverilog",
+          "code": "typedef struct packed {\n  bit [7:0] addr, data;\n} pkt_s;\n\nclass Packet;\n  bit [7:0] addr, data;\n  function void display();\n    $display(\"addr=0x%0h data=0x%0h\", addr, data);\n  endfunction\nendclass",
+          "explanation": "`struct` কেবল value-type data রাখে (synthesizable), কিন্তু `class` হলো reference-type যা data ও method একত্রে ধারণ করে (`new()` দিয়ে object তৈরি হয়)।"
+        }
+      ]
     },
     {
       "heading": "3. Class Handle, Null & Arrays of Objects",
@@ -53,6 +62,14 @@
         "**Fixed** (`Packet a[5]`), **Dynamic** (`new[n]`), ও **Associative** (`Packet a[string]` বা `[*]`)—সবক্ষেত্রেই handle slot তৈরির পর প্রতিটি object-এর জন্য আলাদা `new()` লাগে।",
         "Associative array-তে wildcard `[*]` কেবল integral expression key নেয়; string key-এর জন্য `string` index দিন এবং `foreach` order guaranteed ধরে নেবেন না।",
         "Scoreboard-এ transaction ID বা address-কে key করে associative array of objects lookup-এ বহুল ব্যবহৃত।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Handle Null Check & Array Allocation",
+          "language": "systemverilog",
+          "code": "Packet p, arr[3];\ninitial begin\n  if (p == null) p = new();\n  foreach (arr[i])\n    arr[i] = new();\n  arr[0].addr = 8'hAA;\nend",
+          "explanation": "Handle declare করলে default মান `null` থাকে (keyword, string নয়); array-এর প্রতিটি slot-এ `new()` কল করে object allocate না করলে runtime null dereference error হয়।"
+        }
       ]
     },
     {
@@ -64,6 +81,14 @@
         "**Constructor chaining**: `sub::new()` → `super.new()` (base শেষ হয়) → child property defaults → child `new()` body।",
         "`new()`-এ `local`/`protected` বৈধ, কিন্তু **`virtual` বা `static` দিলে compile error (`BADQAL`)**।",
         "**Typed constructor**: `Base b = Derived::new;` এক ধাপেই derived object তৈরি করে base handle-এ বসায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Constructor Chaining & 'this'",
+          "language": "systemverilog",
+          "code": "class Base;\n  int id;\n  function new(int id = 0); this.id = id; endfunction\nendclass\n\nclass Child extends Base;\n  function new(int id = 1); super.new(id); endfunction\nendclass",
+          "explanation": "`this.id = id;` property ও constructor argument-এর name shadowing দূর করে; child `new()`-এ `super.new(id)` সবার আগে base class initialize করে।"
+        }
       ]
     },
     {
@@ -81,7 +106,15 @@
           ["Can be `static`?", "Yes", "No"],
           ["Value across objects", "Same for all", "Can differ per instance"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Global/Instance 'const' & Forward Declaration",
+          "language": "systemverilog",
+          "code": "typedef class Def;\nclass Abc;\n  static const int VER = 1; // global const\n  const int id;             // instance const\n  Def d;\n  function new(int i); id = i; endfunction\nendclass\nclass Def; Abc a; endclass",
+          "explanation": "`typedef class Def;` forward declaration দিয়ে mutual handle dependency সমাধান হয়; `static const` declaration-এ এবং instance `const` কেবল `new()`-এ একবার assign করা যায়।"
+        }
+      ]
     },
     {
       "heading": "8. Copying Objects: Handle Assign vs Shallow vs Deep Copy",
@@ -96,6 +129,14 @@
       },
       "bullets": [
         "SystemVerilog-এ built-in deep copy নেই; `p2.copy(p1)` কল করার আগে অবশ্যই `p2` ও তার nested handle-গুলো construct করে নিতে হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Handle Assign vs Shallow vs Deep Copy",
+          "language": "systemverilog",
+          "code": "class Packet;\n  int addr;\n  Header hdr;\n  function void copy(Packet src);\n    this.addr = src.addr;\n    this.hdr.copy(src.hdr);\n  endfunction\nendclass\n// Assign: p2 = p1;  Shallow: p2 = new p1;  Deep: p2.copy(p1);",
+          "explanation": "`p2 = p1` শুধু handle share করে, `p2 = new p1` nested handle share করে (shallow), আর custom `copy()`-তে `p2` ও nested object আগেই `new()` করে deep copy করা হয়।"
+        }
       ]
     },
     {
@@ -106,6 +147,14 @@
         "`ClassName::fn()` ও `obj.fn()` উভয়ই একই shared state-এ কাজ করে।",
         "`static` method কেবল `static` member access করতে পারে—non-static member access করলে compile error (`CLSNSU`)।",
         "`static` method কখনো **`virtual`** হতে পারে না (কারণ object ছাড়াও কল সম্ভব)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Static Counter & Class Method",
+          "language": "systemverilog",
+          "code": "class Packet;\n  static int count = 0;\n  function new();\n    count++;\n  endfunction\n  static function int get_count();\n    return count;\n  endfunction\nendclass\n// Call without object: Packet::get_count();",
+          "explanation": "`static` property সব object-এর মাঝে একটিই copy share করে; `static function` object ছাড়াই `Packet::get_count()` দিয়ে কল হয় কিন্তু non-static member access করতে পারে না।"
+        }
       ]
     },
     {
@@ -115,6 +164,14 @@
         "Child class parent-এর properties/methods redeclare না করেই পায়; parent `new()`-এ default-বিহীন argument থাকলে `super.new(...)` বাধ্যতামূলক।",
         "`extends` ছাড়া কোনো class-এ `super` ব্যবহার করলে compile error (`CLSSPX`) হয়।",
         "Override parent method-কে সম্পূর্ণ replace করে; `super.method()` কেবল **এক লেভেল ওপরে** কল করে—মাঝের class বাদ দিলে ancestor chain থেমে যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Method Override with 'super'",
+          "language": "systemverilog",
+          "code": "class Base;\n  function void display(); $display(\"Base\"); endfunction\nendclass\n\nclass Child extends Base;\n  function void display();\n    super.display();\n    $display(\"Child\");\n  endfunction\nendclass",
+          "explanation": "`Child` `extends` দিয়ে `Base`-এর member পায়; overridden method-এ `super.display()` না লিখলে parent-এর behavior সম্পূর্ণ replace হয়ে যায়।"
+        }
       ]
     },
     {
@@ -124,6 +181,14 @@
         "শুধু base declaration-এ `virtual` দিলেই যথেষ্ট; override-এর signature (return type ও arguments) হুবহু মিলতে হবে।",
         "Base handle দিয়ে child-only **property** access করা সবসময় compile error (`NOTCLM`), method `virtual` হলেও।",
         "**Upcasting** (`base = child`) সরাসরি বৈধ; **downcasting** (`child = base`) সরাসরি compile error (`TYCMPAT`) দেয়—সেখানে `$cast(child, base)` ব্যবহার করতে হয় এবং return value চেক করা জরুরি।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Virtual Dispatch via Base Handle",
+          "language": "systemverilog",
+          "code": "class Base;\n  virtual function void print(); $display(\"Base\"); endfunction\nendclass\nclass Child extends Base;\n  function void print(); $display(\"Child\"); endfunction\nendclass\nBase b; Child c;\ninitial begin\n  c = new(); b = c; b.print(); // calls Child::print()\nend",
+          "explanation": "Base class-এ `virtual` থাকায় base handle (`b`) runtime-এ actual object (`Child`)-এর `print()` কল করে; কিন্তু child-only property কখনো `b` দিয়ে access করা যায় না।"
+        }
       ]
     },
     {
@@ -134,6 +199,14 @@
         "**`$cast` task form** (`$cast(dst, src);`): ব্যর্থ হলে runtime error (`INVCST`/`BCLCST`) দেয় ও `dst` অপরিবর্তিত রাখে।",
         "**`$cast` function form** (`if ($cast(dst, src))`): সফল হলে `1`, ব্যর্থ হলে error ছাড়াই `0` রিটার্ন করে ও `dst` অপরিবর্তিত রাখে।",
         "Enum assignment-এ plain `enum = int` simulator-ভেদে ভিন্ন আচরণ করে; `$cast` সব simulator-এ portable।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Static Cast vs Dynamic $cast",
+          "language": "systemverilog",
+          "code": "int r = int'(6.57); // rounds to 7 ($rtoi gives 6)\nBase b; Child c;    // assume b holds an object\ninitial begin\n  if ($cast(c, b)) $display(\"Downcast OK\");\n  else             $display(\"Downcast failed\");\nend",
+          "explanation": "Static cast `int'(6.57)` compile time-এ check হয়ে round (`7`) করে; কিন্তু downcast-এর জন্য runtime type-checked `$cast(c, b)` দরকার, যা function form-এ ব্যর্থ হলে error ছাড়াই `0` দেয়।"
+        }
       ]
     },
     {
@@ -143,6 +216,14 @@
         "**Abstract class**: `virtual class` সরাসরি `new()` বা `Base::new` দিয়ে instantiate করলে compile error (`CNIABC`); extend করলে (required arg না থাকলে) base constructor তবুও চলে।",
         "**`pure virtual` method**: শুধু prototype ও `;` থাকে (body নেই)। Subclass সব `pure virtual` method implement না করলে নিজেও abstract থাকে।",
         "**Parameterized class**: `class Name #(int W = 8, type T = int)` — positional `#(16)`, named `#(.W(16))`, ও `typedef` alias সমর্থিত; narrower parameterized type-এ বড় মান assign করলে warning ছাড়াই নীরবে **truncate** হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Abstract & Parameterized Class Syntax",
+          "language": "systemverilog",
+          "code": "virtual class Base #(int W = 8, type T = int);\n  pure virtual function void send(bit [W-1:0] addr, T data);\nendclass\n\nclass WordPkt extends Base #(16, logic [7:0]);\n  function void send(bit [15:0] addr, logic [7:0] data);\n    $display(\"addr=%0h data=%0h\", addr, data);\n  endfunction\nendclass",
+          "explanation": "`virtual class` সরাসরি `new()` করা যায় না; subclass-এ সব `pure virtual` method implement করতে হয়, আর `#(W, T)` দিয়ে reusable parameterized class তৈরি হয়।"
+        }
       ]
     }
   ],

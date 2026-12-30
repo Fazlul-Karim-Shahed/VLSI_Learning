@@ -7,6 +7,7 @@
   "difficulty": "intermediate",
   "tags": ["chapter-summary", "revision", "systemverilog", "testbench-components", "program-block", "plusargs", "file-io", "layered-testbench"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 7,
   "keyRules": [
     "`program` block simulation cycle-এর **reactive region**-এ চলে design-এর সাথে race condition এড়ায়; এর ভেতর `always`, `module`, `interface` বা nested `program` নিষিদ্ধ।",
@@ -27,6 +28,14 @@
         "সব `initial` block শেষ হলে `program` implicitly `$exit` করে (একাধিক `initial` থাকলে সবচেয়ে দেরিতে শেষ হওয়া block-ই exit সময় নির্ধারণ করে); সব `program` শেষ হলে `$finish` ছাড়াই simulation থেমে যায়।",
         "Continuous কাজের জন্য `always`-এর বদলে `initial`-এর ভেতরে `forever` loop ব্যবহৃত হয় (`disable` বা `break` দিয়ে থামানো যায়)।",
         "`$exit` শুধু বর্তমান `program` বন্ধ করে, `$finish` পুরো simulation বন্ধ করে, আর `final` block zero time-এ simulation শেষে একবার চলে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Minimal Program Block with Final Summary",
+          "language": "systemverilog",
+          "code": "program automatic tb (input logic clk);\n  initial begin\n    forever @(posedge clk) break;\n    $display(\"Program done\");\n  end\n  final $display(\"End of simulation\");\nendprogram",
+          "explanation": "`program` block-এ `always`-এর বদলে `initial` + `forever` ব্যবহার করা হয় এবং শেষ হলে স্বয়ংক্রিয়ভাবে `$exit` হয়; `final` block zero time-এ simulation শেষে একবার চলে।"
+        }
       ]
     },
     {
@@ -46,7 +55,15 @@
           ["`%e` / `%f` / `%g`", "Real exponential / decimal / either"],
           ["`%s`", "String (no numeric conversion)"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Checking Flag and Reading Value via Plusargs",
+          "language": "systemverilog",
+          "code": "int seed = 1;\ninitial begin\n  if ($test$plusargs(\"DEBUG\"))\n    $display(\"Debug mode ON\");\n  if ($value$plusargs(\"SEED=%0d\", seed))\n    $display(\"seed = %0d\", seed);\nend",
+          "explanation": "`$test$plusargs` prefix presence চেক করে, আর `$value$plusargs` `=`-এর পরের মান format specifier অনুযায়ী extract করে; match না হলে `seed` আগের মানেই (`1`) থাকে।"
+        }
+      ]
     },
     {
       "heading": "3. File Operations ($fopen, $fgets, $fscanf & mcd)",
@@ -57,6 +74,14 @@
         "`$fgets()` trailing newline string-এ রেখে দেয় (তাই `$display`-তে double blank line আসতে পারে) এবং EOF-এ `0` রিটার্ন করে।",
         "`$fscanf()` match সংখ্যা রিটার্ন করে; `while ($fscanf(fd, ..., ...) == N)` ব্যবহার করলে `$feof`-এর trailing empty line এড়ানো যায়।",
         "Mode ছাড়া `$fopen()` দিলে `mcd` পাওয়া যায়—`mcd1 | mcd2 | 1` ব্যবহার করে এক `$fdisplay`-তে একাধিক file ও stdout-এ একসাথে লেখা যায়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Safe Read Loop (fd) and Multi-Channel Write (mcd)",
+          "language": "systemverilog",
+          "code": "int fd, mcd; string line;\ninitial begin\n  fd = $fopen(\"in.txt\", \"r\");\n  if (fd) begin\n    while ($fgets(line, fd)) $write(\"%s\", line);\n    $fclose(fd);\n  end\n  mcd = $fopen(\"out.log\");\n  $fdisplay(mcd | 1, \"Done\"); $fclose(mcd);\nend",
+          "explanation": "`if (fd)` দিয়ে open সফল হয়েছে কি না যাচাই করে `while ($fgets(...))` চালালে trailing empty line আসে না; আর `mcd | 1` একসাথে file ও stdout-এ লেখে।"
+        }
       ]
     },
     {
@@ -67,6 +92,14 @@
         "Transaction `Packet`-এ `rstn`-ও `rand` রাখা হয় যাতে reset ও active addition দুটিই verify হয়; `copy()` scoreboard-এ reference তৈরি করতে সাহায্য করে।",
         "Driver ও combinational DUT একই clock edge-এ update হয় বলে monitor-এ `#1` settling delay (বা clocking skew) ছাড়া stale মান পড়া হতে পারে; valid gating না থাকলে generator থামার পরও monitor repeated steady-state sample পাঠায়।",
         "**Polarity ও Mutation Check**: signal-এর নাম `rstn` হলেও আসল RTL logic যাচাই করা জরুরি; design-এ ইচ্ছা করে reset polarity উল্টে (mutation testing) scoreboard সত্যিই Sum/Carry mismatch ধরছে কি না তা যাচাই করা হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Combinational Monitor Sampling with #1 Settle",
+          "language": "systemverilog",
+          "code": "task run();\n  forever begin\n    Packet pkt = new();\n    @(posedge m_clk_vif.tb_clk);\n    #1; // wait for combinational DUT to settle\n    pkt.a   = m_adder_vif.a;\n    pkt.sum = m_adder_vif.sum;\n    scb_mbx.put(pkt);\n  end\nendtask",
+          "explanation": "Clockless combinational DUT driver-এর সাথে একই mock clock edge-এ update হয় বলে `#1` settling delay দিয়ে stale মান পড়া এড়ানো হয়।"
+        }
       ]
     },
     {
@@ -77,6 +110,14 @@
         "Driver `ready` high হওয়া পর্যন্ত অপেক্ষা করে `vif.sel <= 0` ও `->drv_done` করে; monitor read-এর সময় ১ extra `@(posedge vif.clk)` অপেক্ষা করে `rdata` sample করে `scb_mbx`-এ পাঠায়।",
         "Scoreboard `refq[256]` রাখে; কোনো address-এ প্রথমবার read হলে (`refq[addr] == null`) DUT-এর `RESET_VAL` (`16'h1234`)-এর সাথে compare করে।",
         "সব component `forever` loop-এ চলায় `env::run()`-এ `join_any` কখনো return করে না (`join_none` বেশি মানানসই) এবং simulation থামাতে explicit `$finish` আবশ্যক।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Scoreboard Reset-Value Reference Check",
+          "language": "systemverilog",
+          "code": "task check(reg_item item);\n  if (!item.wr) begin\n    bit [15:0] exp = (refq[item.addr] == null) ? 16'h1234 : refq[item.addr].wdata;\n    if (item.rdata !== exp)\n      $error(\"Mismatch addr=%0h exp=%0h got=%0h\", item.addr, exp, item.rdata);\n  end else begin\n    refq[item.addr] = item;\n  end\nendtask",
+          "explanation": "Write হলে `refq[item.addr]`-এ transaction save হয়, আর প্রথমবার read হলে (`null`) DUT-এর default `RESET_VAL` (`16'h1234`)-এর সাথে `rdata` compare করা হয়।"
+        }
       ]
     },
     {
@@ -87,6 +128,14 @@
         "`generator` নির্দিষ্ট `num` items তৈরি করে প্রতিটির পর `@(drv_done)` wait করে—ফলে back-to-back traffic চলে এবং `g0.run()` আসলেই শেষ হয়।",
         "`env::run()`-এর `join_any` এখানে অর্থবহ; plain blocking `t0.run()` সব item তৈরি হওয়া পর্যন্ত wait করে এবং পরের `#50` কেবল in-flight drain buffer।",
         "Monitor-এ `semaphore(1)`-সহ দুটি thread offset ছাড়া একই clock edge-এ শুরু হলে back-to-back `vld` pulse-এ race করে; একটি thread-কে ১ clock stagger করার variation অবশ্যই simulation করে verify করতে হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Terminating Generator with drv_done Pacing",
+          "language": "systemverilog",
+          "code": "task run();\n  for (int i = 0; i < num; i++) begin\n    switch_item item = new();\n    if (!item.randomize()) $fatal(\"Randomize failed\");\n    drv_mbx.put(item);\n    @(drv_done);\n  end\nendtask",
+          "explanation": "প্রতিটি packet পাঠিয়ে `@(drv_done)`-এ অপেক্ষা করায় driver-এর সাথে pace বজায় থাকে এবং `num` item শেষ হলে `run()` terminate করে `join_any` resolve করতে পারে।"
+        }
       ]
     },
     {
@@ -99,7 +148,15 @@
           ["Example 1 (`reg_ctrl`)", "Synchronous, 1-cycle read stall", "No (direct in `test`)", "`refq[]` reset check, `ready` handshake, `join_none` intent"],
           ["Example 2 (`switch`)", "Pipelined 1-cycle address route", "Yes (`num` items)", "`drv_done` pacing, `join_any` exit, 2-thread `semaphore` monitor"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "3 Testbench Architectures Cheat-Sheet",
+          "language": "text",
+          "code": "my_adder : clk_if + #1 settle  -> join_any (loop done) + mutation check\nreg_ctrl : direct test->mbx    -> join_none (forever)  + explicit $finish\nswitch   : gen + @(drv_done)   -> join_any (gen done)  + 2-thread sem mon",
+          "explanation": "তিনটি layered testbench-এর clock/stimulus ধরন, termination কৌশল এবং মূল verification mechanism এক লাইনে মনে রাখার cheat-sheet।"
+        }
+      ]
     }
   ],
   "differences": {

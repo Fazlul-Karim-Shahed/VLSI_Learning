@@ -14,6 +14,7 @@
     "soft-constraints"
   ],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 15,
   "keyRules": [
     "সব active constraint block **simultaneously** (logical AND হিসেবে) solve হয়; লেখার ক্রম কোনো priority দেয় না ও conflict হলে **runtime-এ** `randomize()` `0` রিটার্ন করে।",
@@ -34,6 +35,14 @@
         "`rand` ছাড়া variable solver উপেক্ষা করে; duplicate block নাম compile error, empty block `{}` legal no-op।",
         "**External constraints**: `extern constraint c;` দিলে body না লিখলে **compile error**; implicit `constraint c;` দিলে কেবল warning ও no-op।",
         "Child class-এ একই নামে constraint লিখলে parent-এর block-টি AND না হয়ে **সম্পূর্ণ override (replace)** হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Named & External Constraint Blocks",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] addr;\n  constraint c_align { addr[1:0] == 2'b00; }\n  extern constraint c_range;\nendclass\n\nconstraint Packet::c_range {\n  addr inside {[8'h10:8'hF0]};\n}",
+          "explanation": "Constraint block declarative (`==`, `{}`), আর `extern constraint` দিলে class-এর বাইরে `Packet::c_range` body না লিখলে compile error হয়।"
+        }
       ]
     },
     {
@@ -43,6 +52,14 @@
         "**`inside`**: `{4, 7, 9}` discrete set, `{[4:9]}` inclusive range; `if` ও ternary-তেও বৈধ। Negation: `!(x inside {...})`।",
         "**`lhs -> rhs`**: `lhs` সত্য হলে `rhs` বাধ্যতামূলক; `lhs` মিথ্যা হলে `rhs` পুরোপুরি **মুক্ত (unconstrained)** থাকে।",
         "**`if`/`else`**: উভয় শাখায় constraint ও nesting সম্ভব; একাধিক statement থাকলে `{ }` ব্যবহার বাধ্যতামূলক।"
+      ],
+      "codeExamples": [
+        {
+          "title": "'inside', Implication '->' & 'if'/'else'",
+          "language": "systemverilog",
+          "code": "constraint c_ctrl {\n  addr inside {[8'h00:8'h3F]};\n  !(addr inside {8'h10, 8'h14});\n  wr -> (len inside {[1:4]});\n  if (wr) { data != 0; }\n  else    { data == 0; }\n}",
+          "explanation": "`inside` range উভয় প্রান্তেই inclusive এবং negate করতে `!(x inside {...})` লিখতে হয়; `->` কেবল LHS সত্য হলে RHS বাধ্যতামূলক করে, নাহলে RHS মুক্ত থাকে।"
+        }
       ]
     },
     {
@@ -53,6 +70,14 @@
         "Mixed multidimensional `foreach` আগে **unpacked**, তারপর **packed** dimension iterate করে; adjacent element-এ `if (i > 0)` guard দিন।",
         "`sum()`-এ narrow element overflow/truncation এড়াতে **`with (int'(item))`** cast জরুরি।",
         "**`unique`**: pool-এর চেয়ে বেশি element হলে pigeonhole failure; literal বাদ দিতে auxiliary pinned variable লাগে। (`unique` = single-call across vars; `randc` = multi-call single var।)"
+      ],
+      "codeExamples": [
+        {
+          "title": "'foreach', Safe 'sum()' & 'unique'",
+          "language": "systemverilog",
+          "code": "class Frame;\n  rand bit [3:0] arr[];\n  constraint c_arr {\n    arr.size() == 4;\n    foreach (arr[i])\n      if (i > 0) arr[i] > arr[i-1];\n    arr.sum() with (int'(item)) == 20;\n    unique {arr};\n  }\nendclass",
+          "explanation": "`foreach`-এ adjacent element compare করতে `if (i > 0)` guard ও narrow overflow এড়াতে `int'(item)` cast লাগে; `unique` এক `randomize()` call-এ সব element distinct রাখে।"
+        }
       ]
     },
     {
@@ -62,6 +87,14 @@
         "Inline `with { ... }` কখনো class constraint replace করে না; conflict হলে fail (`0`) করে ও stale মান থেকে যায়।",
         "`soft` keyword পুরো block নয়, কেবল ঠিক পরের **একটি expression**-এ প্রযোজ্য; একই block-এ `soft` ও hard মিশিয়ে লেখা যায়।",
         "`soft` একাই কখনো fail করায় না; inherited `soft` default মুছে নতুন `soft` দিতে **`disable soft <var>;`** ব্যবহার করুন (hard constraint অক্ষত থাকে)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "'soft' Default, 'disable soft' & Inline 'with'",
+          "language": "systemverilog",
+          "code": "class Base;\n  rand int len;\n  constraint c_def { soft len inside {[1:4]}; }\nendclass\nclass Child extends Base;\n  constraint c_ovr { disable soft len; len inside {[8:16]}; }\nendclass\n// Call site: pkt.randomize() with { len == 12; };",
+          "explanation": "`soft` কেবল ঠিক পরের expression-কে default বানায় যা conflict হলে নীরবে yield করে; inherited `soft` সরাতে `disable soft` লাগে, আর inline `with` সবসময় hard additive rule।"
+        }
       ]
     },
     {
@@ -71,6 +104,14 @@
         "এক instance-এ `static` constraint disable করলে **আগে ও পরে তৈরি সব instance**-এ সেটি বন্ধ হয়ে যায়; logic কিন্তু একই থাকে।",
         "**`constraint_mode()`**: built-in (non-overrideable)। Task form `(0)`/`(1)` state বদলায়; function form `()` বর্তমান state (`0`/`1`) দেয়।",
         "Disable করলে variable তার full natural range পায়; ভুল নামে কল করলে compile-time error (`NOTCLM`)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Static Constraint & constraint_mode()",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit [7:0] addr;\n  static constraint c_low { addr < 8'h20; }\nendclass\n// Disables c_low on ALL instances:\n// p1.c_low.constraint_mode(0);\n// Query mode: if (p2.c_low.constraint_mode() == 0) ...",
+          "explanation": "`static constraint` শুধু `constraint_mode()`-এর enable/disable state সব instance-এ share করে; `p1`-এ disable করলে `p2`-সহ সব instance-এ সেটি বন্ধ হয়ে যায়।"
+        }
       ]
     },
     {
@@ -80,6 +121,14 @@
         "উদাহরণ (`a -> b == 3'h3`): default-এ `P(a=1) = 1/5 (20%)`; `solve a before b;` দিলে `P(a=1) = 1/2 (50%)`।",
         "Legal solution set কখনো বদলায় না—শুধু probability distribution বদলায়।",
         "**Restrictions**: `randc` নিষিদ্ধ, integral type আবশ্যক, circular dependency (`a before b` + `b before a`) অবৈধ।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Re-weighting with 'solve...before'",
+          "language": "systemverilog",
+          "code": "class Packet;\n  rand bit       a;\n  rand bit [1:0] b;\n  constraint c_ab { a -> b == 2'd3; }\n  constraint c_ord { solve a before b; }\nendclass",
+          "explanation": "`solve a before b;` legal solution set না বদলে শুধু probability distribution বদলায় (এখানে `P(a=1)` `20%` থেকে `50%` হয়); `randc` ও circular dependency অবৈধ।"
+        }
       ]
     },
     {
@@ -89,6 +138,14 @@
         "Chained comparison `0 < min < typ < max` left-associative হয়ে ভুল তুলনা করে—আলাদা আলাদা expression লিখুন।",
         "`dist` উদাহরণ (`[1:5]`): `:= 50` প্রতিটি মানকে `50` weight দেয় (মোট `250`); `:/ 50` ৫টি মানকে সমানভাবে `10` করে ভাগ করে (মোট `50`)।",
         "Bidirectional solving: `val >= 5; val <= 20;` এবং `val <= 12;` একসাথে দিলে valid range তাদের intersection **`5..12`**।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Weighted 'dist' (:= vs :/) & Chained Bounds",
+          "language": "systemverilog",
+          "code": "constraint c_dist {\n  0 < min; min < typ; typ < max; // never chain!\n  val_each  dist { [1:5] := 50 }; // 50 each (sum 250)\n  val_split dist { [1:5] :/ 50 }; // 10 each (sum 50)\n  bound >= 5; bound <= 20;\n  bound <= 12;                    // intersects to 5..12\n}",
+          "explanation": "Relational operator chain না করে আলাদা লিখতে হয়; `dist`-এ `:=` প্রতিটি মানকে পূর্ণ weight দেয় আর `:/` পুরো range-এ weight সমানভাবে ভাগ করে।"
+        }
       ]
     },
     {
@@ -104,7 +161,15 @@
           ["Partitions With Gaps", "`m_space.size() == N - 1` + `sum()`", "Guard `if (i < m_space.size())` in loops"],
           ["Program / Data / Space", "3 dynamic arrays + `inside` + `dist` + `sum()`", "Check per-value vs range weight (`:/`)"]
         ]
-      }
+      },
+      "codeExamples": [
+        {
+          "title": "Aligned Burst & Inclusive Memory Partition",
+          "language": "systemverilog",
+          "code": "class MemCfg;\n  rand bit [7:0] start_a, end_a;\n  rand int unsigned part[];\n  constraint c_mem {\n    start_a[1:0] == 2'b00;\n    part.size() == 3;\n    part.sum() == (end_a - start_a + 1);\n    foreach (part[i]) part[i] inside {[4:16]};\n  }\nendclass",
+          "explanation": "Bus/memory constraint-এ alignment-এর পাশাপাশি পুরো inclusive byte count (`end_a - start_a + 1`) এবং প্রতিটি partition-এর valid size range constrain করতে হয়।"
+        }
+      ]
     }
   ],
   "differences": {
