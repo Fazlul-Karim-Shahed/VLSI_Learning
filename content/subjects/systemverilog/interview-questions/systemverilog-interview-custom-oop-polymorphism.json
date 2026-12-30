@@ -3,9 +3,9 @@
   "subjectId": "systemverilog",
   "categoryId": "interview-questions",
   "title": "SystemVerilog Custom Set: OOP, Polymorphism & $cast",
-  "summary": "Abstract class (`virtual class`), polymorphism, `virtual` বনাম `pure virtual` method, parent-child handle assignment ও access limit, method overriding-এর runtime/compile-time প্রভাব, এবং dynamic casting (`$cast`)-এর ওপর সাজানো ১৩টি কাস্টম ইন্টারভিউ প্রশ্ন ও উত্তর।",
+  "summary": "Abstract class (`virtual class`), polymorphism, `virtual` বনাম `pure virtual` method, parent-child handle assignment ও memory concept, access limit, method overriding-এর প্রভাব, এবং dynamic casting (`$cast`)-এর ওপর সাজানো ১৪টি কাস্টম ইন্টারভিউ প্রশ্ন ও উত্তর।",
   "difficulty": "intermediate",
-  "tags": ["interview", "custom", "oop", "abstract class", "polymorphism", "virtual method", "pure virtual", "handle", "overriding", "dynamic cast", "$cast"],
+  "tags": ["interview", "custom", "oop", "abstract class", "polymorphism", "virtual method", "pure virtual", "handle", "memory", "overriding", "dynamic cast", "$cast"],
   "addedDate": "2026-12-30",
   "order": 8,
   "keyRules": [
@@ -79,6 +79,32 @@
         "**Properties (variables)**: সবসময় parent class-এর property access হয় (child-এ একই নামে থাকলেও handle type অনুযায়ী)।",
         "**Non-virtual methods**: parent class-এর method-ই execute হয়।",
         "**`virtual` / `pure virtual` methods**: child class override করে থাকলে runtime-এ **child-এর method** execute হয়।"
+      ]
+    },
+    {
+      "heading": "প্যারেন্ট হ্যান্ডেলে চাইল্ড অবজেক্ট অ্যাসাইন করলে মেমোরিতে (Memory) আসলে কী ঘটে? বিগিনার ফ্রেন্ডলি ব্যাখ্যা।",
+      "summary": "সহজ কথায়: **object** হলো memory-তে থাকা আসল বাড়ি (যেখানে `Parent` ও `Child`—দুজনের সব data-ই থাকে), আর **handle** হলো শুধু সেই বাড়ির address লেখা একটি চাবি বা জানালা। `p = c;` করলে memory-তে নতুন কোনো object তৈরি হয় না, এবং `Child`-এর কোনো data-ও মুছে বা কেটে (slice হয়ে) যায় না—দুটো handle একই address-কে point করে।",
+      "bullets": [
+        "**১. Object তৈরি (`c = new();`)**: Memory-তে (heap) একটি পূর্ণ `Child` object তৈরি হয়, যার ভেতরে `[Parent অংশ] + [Child অংশ] + [Object-এর আসল type তথ্য (vtable)]` সবই একসাথে থাকে।",
+        "**২. Assignment (`p = c;`)**: শুধু `c`-এর ভেতর থাকা memory address-টি `p`-তে copy হয়। `Child`-এর extra variable বা method memory থেকে কখনো হারিয়ে যায় না।",
+        "**৩. Handle হলো জানালার মতো (Visibility)**: `p`-এর type `Parent` হওয়ায় compiler তাকে একটি ছোট **`Parent` মাপের জানালা** দেয়—তাই `p` দিয়ে কেবল `Parent` অংশটুকুই দেখা যায়, পেছনের `Child` অংশটুকু আড়ালে থাকে।",
+        "**৪. `virtual` ও `$cast` কেন কাজ করে**: Memory-তে আসল `Child` object অক্ষত আছে বলেই **`virtual` method** কল করলে runtime সেই object-এর আসল type দেখে `Child`-এর method চালায়; আর **`$cast(c2, p)`** করলে কোনো নতুন object না বানিয়েই ঠিক ওই একই address-এর জন্য আবার একটি বড় **`Child` মাপের জানালা** খুলে যায়।",
+        "**৫. Shared Object & Cleanup**: `p`, `c`, `c2` একই memory address ধরে থাকায় যেকোনো একটি দিয়ে shared value বদলালে বাকি সব handle-এও নতুন value দেখা যাবে। যতক্ষণ অন্তত একটি handle ওই address-এ point করে আছে, ততক্ষণ object-টি memory থেকে মুছে যায় না (garbage collection হয় না)।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Memory picture: Parent handle keeps full Child object intact",
+          "language": "text",
+          "code": "Handles (Stack / Variable)          Heap Memory (Single Object @ 0x1000)\n--------------------------          ------------------------------------\nChild  c  --[0x1000]----------->   +------------------------------------+\nParent p  --[0x1000]----------->   | Real Type: Child (vtable -> Child) |\n  (sees only Parent window)        |------------------------------------|\n                                   | Parent part: parent_val = 10       | <-- visible via p, c, c2\nChild  c2 --[0x1000] (after $cast) |------------------------------------|\n  (sees full Child window)         | Child part : child_val  = 99       | <-- hidden from p, intact!\n                                   +------------------------------------+",
+          "explanation": "`c`, `p`, এবং `$cast`-এর পর `c2`—তিনটি handle-ই একই memory address (`0x1000`)-এ point করে। `p` দিয়ে শুধু `Parent part` দেখা গেলেও `Child part` memory-তে পুরোপুরি অক্ষত থাকে।"
+        },
+        {
+          "title": "Verifying intact Child memory and shared Parent state",
+          "language": "systemverilog",
+          "code": "class Parent;\n  int parent_val = 10;\nendclass\n\nclass Child extends Parent;\n  int child_val = 99;\nendclass\n\nmodule tb;\n  Parent p;\n  Child  c = new();\n  Child  c2;\n  initial begin\n    c.child_val = 777;\n    p = c;              // Only address copied; NO slicing, NO new object\n    p.parent_val = 55;  // Changes the single shared object in memory\n\n    $display(\"c.parent_val = %0d\", c.parent_val);\n    if ($cast(c2, p)) begin\n      $display(\"c2.parent_val = %0d, c2.child_val = %0d\", c2.parent_val, c2.child_val);\n    end\n  end\nendmodule",
+          "output": "c.parent_val = 55\nc2.parent_val = 55, c2.child_val = 777",
+          "explanation": "`p.parent_val = 55` করার সাথে সাথে `c.parent_val`-ও `55` হয়ে যায় (কারণ দুজন একই object)। আর `$cast(c2, p)` করার পর দেখা যায় `c2.child_val` এখনো `777`—অর্থাৎ `p = c` করার সময় `Child`-এর কোনো data হারিয়ে যায়নি।"
+        }
       ]
     },
     {
@@ -180,7 +206,8 @@
     "Normal class-এ কি `virtual` method থাকতে পারে? — হ্যাঁ, `virtual` method-এর জন্য class-টিকে `virtual class` হওয়া বাধ্যতামূলক নয়।",
     "Parent-এ `virtual` লিখে child-এ `virtual` বাদ দিলে কি polymorphism কাজ করবে? — হ্যাঁ, base class-এ একবার `virtual` দিলে তা নিচের সব subclass-এ `virtual` থাকে।",
     "Task form `$cast(c, p);` এবং function form `if ($cast(c, p))`-এর পার্থক্য কী? — Task form ব্যর্থ হলে runtime error দেয়; function form `0` রিটার্ন করে নিরাপদে error handle করতে দেয়।",
-    "Null parent handle থেকে `pure virtual` method কল করলে কী হয়? — Compile pass করলেও runtime-এ null handle dereference error হয়।"
+    "Null parent handle থেকে `pure virtual` method কল করলে কী হয়? — Compile pass করলেও runtime-এ null handle dereference error হয়।",
+    "`p = c` করলে কি `Child`-এর extra data memory থেকে মুছে (slice হয়ে) যায়? — না; `p` শুধু একই address ধরে রাখে। `Child` অংশ memory-তে অক্ষত থাকে এবং `$cast(c2, p)` দিয়ে আবার access করা যায়।"
   ],
   "practiceQuestion": {
     "title": "Practice Question",
