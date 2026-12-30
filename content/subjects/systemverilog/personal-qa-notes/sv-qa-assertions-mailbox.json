@@ -3,10 +3,11 @@
   "subjectId": "systemverilog",
   "categoryId": "personal-qa-notes",
   "title": "Assertions & Mailbox vs Queue Q&A",
-  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `@(posedge CLK)` বনাম `$rose(CLK)` (Q5) এবং `mailbox` বনাম `queue` ও mailbox-এর ব্যবহার।",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `@(posedge CLK)` বনাম `$rose(CLK)` (Q5) এবং `mailbox` বনাম `queue` ও mailbox-এর ব্যবহার—সম্পূর্ণ মূল উত্তরসহ।",
   "difficulty": "intermediate",
   "tags": ["personal-qa", "assertions", "rose", "posedge", "mailbox", "queue", "ipc"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 5,
   "keyRules": [
     "`$rose(sig)` Preponed region-এ sample করে, rising edge detection-এর জন্য অন্তত ২টি cycle লাগে এবং `0`/`1` রিটার্ন করে।",
@@ -17,17 +18,18 @@
   "sections": [
     {
       "heading": "5. What is @(posedge CLK) and what is $rose(CLK)? Any difference between them?",
-      "summary": "**`$rose`** একটি system function যা **Preponed region**-এ signal sample করে rising edge হয়েছে কি না তা যাচাই করে (অন্তত 2 cycle লাগে) এবং **`0`/`1` রিটার্ন করে**। বিপরীতে **`@(posedge CLK)`** হলো একটি event control যা positive edge আসা পর্যন্ত procedural block-কে অপেক্ষা করায় এবং কোনো value রিটার্ন করে না।",
+      "summary": "Preponed Region: **Previous time slot.** Executed once in a single time slot.",
       "bullets": [
-        "**Preponed region**: প্রতিটি time slot-এর শুরুতে (previous time slot-এর শেষে স্থির হওয়া মান) একবার sample করা হয়।",
-        "**মূল পার্থক্য**: `$rose()` `0`/`1` boolean মান রিটার্ন করে; `@(posedge clk)` কিছু রিটার্ন করে না।"
+        "**`$rose`:** This system task checks the rising edge of the clock in the **preponed region.** It needs at least 2 cycle to detect.",
+        "**Posedge clk:** It is a procedural block that wait for positive edge of clock.",
+        "**Main difference is - Rose return 0/1 but Posedge clock do not return anything.**"
       ]
     },
     {
-      "heading": "SystemVerilog Mailbox vs Queue & where is a mailbox used?",
-      "summary": "`mailbox` দেখতে queue-এর মতো হলেও এটি আসলে একটি built-in class যা ভিতরে **semaphore** ব্যবহার করে atomic FIFO push/pop নিয়ন্ত্রণ করে। `queue` থেকে front/back push-pop এবং index দিয়ে সরাসরি access করা গেলেও `mailbox`-এ index access নেই—কেবল FIFO order-এ item নেওয়া যায়।",
+      "heading": "SystemVerilog Mailbox vs Queue & Where is a mailbox used?",
+      "summary": "Although a SystemVerilog mailbox essentially behaves like a *queue*, it is quite different from the `queue` data type. A simple queue can only push and pop items from either the front or the back. However, a *mailbox* is a built-in class that uses semaphores to have atomic control the push and pop from the queue. Moreover, you cannot access a given index within the mailbox queue, but only retrieve items in FIFO order.",
       "bullets": [
-        "**Where is a mailbox used?**: যখন একাধিক parallel thread-এর মধ্যে deterministic ও conflict-free উপায়ে data share করতে হয় (যেমন generator → driver বা monitor → scoreboard)।"
+        "**Where is a mailbox used ?** A SystemVerilog `mailbox` is typically used when there are multiple threads running in parallel and want to share data for which a certain level of determinism is required."
       ]
     }
   ],
@@ -60,6 +62,12 @@
       "title": "Personal SystemVerilog Notes (Q&A tab)",
       "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
       "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    },
+    {
+      "title": "SystemVerilog Semaphore (linked in mailbox note)",
+      "url": "https://www.chipverify.com/systemverilog/systemverilog-semaphore",
+      "site": "ChipVerify",
       "accessedAt": "2026-12-30"
     }
   ]

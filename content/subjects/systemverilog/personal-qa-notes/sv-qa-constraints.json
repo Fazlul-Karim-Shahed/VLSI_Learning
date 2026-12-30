@@ -3,10 +3,11 @@
   "subjectId": "systemverilog",
   "categoryId": "personal-qa-notes",
   "title": "Alternating Even/Odd Constraint Q&A",
-  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া dynamic array-এ alternating even/odd constraint লেখার draft কোড এবং তার syntax/logic ভুলগুলোর সংশোধিত ব্যাখ্যা।",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া dynamic array-এ alternating even/odd constraint লেখার মূল draft কোড এবং তার ৫টি syntax/logic ভুলের ব্যাখ্যা (প্লাস ডকের শেষের placeholder নোট: UVM, Project, APB, SPI)।",
   "difficulty": "advanced",
   "tags": ["personal-qa", "constraints", "randomization", "foreach", "dynamic array"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 6,
   "keyRules": [
     "`constraint` block-এ `=` (assignment) নয়, বরং `==` (equality) ও block header-এ `constraint con { ... }` (কোনো `=` ছাড়া) ব্যবহার করতে হয়।",
@@ -26,6 +27,11 @@
           "explanation": "মূল ভুলগুলো: (১) `int [3:0]` → **`bit [3:0]`** (অথবা plain `int`), (২) `constraint con = {` → **`=` বাদ দিতে হবে**, (৩) `even%2 === 0'` → **`even % 2 == 0;`** (constraint-এ `==` ও শেষে `;`, single quote নয়), (৪) `i+1/2 === 1` → **`(i % 2) == 0`**, এবং (৫) `a[i] = even;` → **`a[i] == even;`** (`constraint`-এ equality `==`)। আর শেষে `randomize()`-এর return value check (`assert(pkt.randomize());`) করা ভালো অভ্যাস।"
         }
       ]
+    },
+    {
+      "heading": "Remaining topic placeholders in Google Doc Q&A tab",
+      "summary": "Google Doc-এর Q&A ট্যাবের একদম নিচে কোনো প্রশ্ন/উত্তর ছাড়া শুধু নিচের ৪টি placeholder হেডিং রাখা ছিল:",
+      "bullets": ["UVM", "Project", "APB", "SPI"]
     }
   ],
   "commonMistakes": [

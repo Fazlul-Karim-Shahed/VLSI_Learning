@@ -3,10 +3,11 @@
   "subjectId": "systemverilog",
   "categoryId": "personal-qa-notes",
   "title": "Virtual Class, Virtual & Pure Virtual Q&A",
-  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `virtual class` (abstract class), `virtual` method ও `pure virtual` method (Q8)-এর ৪টি কোড উদাহরণ, ৪টি scenario চেকলিস্ট এবং একটি output গটচা।",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `virtual class` (abstract class), `virtual` method ও `pure virtual` method (Q8)-এর সম্পূর্ণ মূল উত্তর, ৪টি কোড উদাহরণ, ৪টি scenario ও reference লিংক।",
   "difficulty": "intermediate",
   "tags": ["personal-qa", "virtual class", "abstract", "virtual method", "pure virtual"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 3,
   "keyRules": [
     "`virtual class` সরাসরি instantiate (`new()`) করা যায় না—শুধু derive (`extends`) করা যায়।",
@@ -17,17 +18,16 @@
   "sections": [
     {
       "heading": "8. What is virtual class and what is virtual function?",
-      "summary": "**Virtual/Abstract class** হলো subclass-এর একটি prototype যা সরাসরি `new()` করা যায় না। **`virtual` method**-এ default implementation থাকে এবং override ঐচ্ছিক। **`pure virtual` method**-এ কোনো implementation থাকে না, এটি কেবল `virtual class`-এ লেখা যায় এবং concrete child-এ অবশ্যই override করতে হয়।",
+      "summary": "**Virtual/Abstract class**: It's a **prototype** of sub class. It can't be instantiated but it can be derived. Usage: Base Class are usually declared as virtual in testbench, but not mandatory.",
       "bullets": [
-        "**4 scenarios to remember**:",
-        "Normal class → `virtual` method (বৈধ)",
-        "Normal class → `pure virtual` method (অবৈধ — compile error)",
-        "`virtual class` → `virtual` method (বৈধ)",
-        "`virtual class` → `pure virtual` method (বৈধ — concrete child-এ override বাধ্যতামূলক)"
+        "**Virtual Method**: It is a prototype method. A virtual method **can be overridden** by a derived class. It has an implementation in base class. If there is no implementation in the derived class, the base class’s virtual method will call. Otherwise, the derived class’s method will be called. **As base class is referring to derived class, so assign the derived class to base class.**",
+        "**Pure Virtual:** It has to be called in an abstract class. It is called a pure virtual method. It is also a prototype method, but it doesn't have any implementation in base class even begin/end. It **must be overridden** by derived class. If there is no implementation in the derived class, the method will remain abstract. **As base class is referring to derived class, so assign the derived class to base class.**",
+        "**Summary:** All three are prototypes. Virtual Class can't be instantiated. Virtual methods can be overridden. Pure virtual methods must be overridden and declared in virtual class.",
+        "**4 scenarios to remember -** Normal class -> virtual | Normal class -> pure virtual | Virtual class -> virtual | Virtual class -> pure virtual"
       ],
       "codeExamples": [
         {
-          "title": "Virtual (abstract) class extended by Child",
+          "title": "Virtual/Abstract class extended by Child",
           "language": "systemverilog",
           "code": "virtual class Parent;\n  int x = 10;\n  function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  function void display();\n    $display(\"[Child] :: x = %0d\", x);\n  endfunction\nendclass\nmodule main();\n  Child c;\n  initial begin\n    c = new();\n    c.x = 20;\n    c.display(); \n  end\nendmodule",
           "output": "# KERNEL: [Child] :: x = 20",
@@ -37,11 +37,11 @@
           "title": "Virtual method with parent handle holding child object",
           "language": "systemverilog",
           "code": "class Parent;\n  int x = 10;\n  virtual function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  function void display();\n    $display(\"[Child] :: x = %0d\", x);\n  endfunction\nendclass\nmodule main();\n  Parent p;\n  Child c;\n  initial begin\n    c = new();\n    p = c;\n    p.display(); \n  end\nendmodule",
-          "output": "# KERNEL: [Parent] :: x = 10  (note from doc: only if Child omits display())",
-          "explanation": "**গুরুত্বপূর্ণ নোট**: Google Doc-এ এই অংশে `# KERNEL: [Parent] :: x = 10` পেস্ট করা ছিল এবং নিচে লেখা ছিল যে *`Child`-এ `display()` না থাকলে* `Parent`-এর version চলে। যেহেতু এই কোডে `Child::display()` define করা আছে এবং `Parent::display()` হলো `virtual`, তাই আসলে runtime-এ **`[Child] :: x = 10`** প্রিন্ট হবে!"
+          "output": "# KERNEL: [Parent] :: x = 10\nIf display() is not implemented in derived class, It will call parent class’s display()",
+          "explanation": "**গুরুত্বপূর্ণ নোট**: Google Doc-এ এই আউটপুট ও লাইনটি রাখা ছিল। তবে যেহেতু উপরের কোডে `Child::display()` define করা আছে এবং `Parent::display()` হলো `virtual`, তাই এই exact কোডটি run করলে আসলে **`[Child] :: x = 10`** প্রিন্ট হবে (আর `Child`-এ `display()` না থাকলেই `[Parent] :: x = 10` প্রিন্ট হয়)।"
         },
         {
-          "title": "Wrong code: pure virtual method with a body",
+          "title": "Wrong Code: it doesn't have any implementation in base class even begin/end",
           "language": "systemverilog",
           "code": "virtual class Parent;\n  int x = 10;\n  pure virtual function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  function void display();\n    $display(\"[Child] :: x = %0d\", x);\n  endfunction\nendclass\nmodule main();\n  Child c;\n  initial begin\n    c = new();\n    c.display(); \n  end\nendmodule",
           "explanation": "`pure virtual` method-এর ভেতর কোনো implementation (`$display(...)` বা `endfunction`) লেখা যায় না—তাই এই কোডে compile error হবে।"
@@ -87,6 +87,12 @@
       "title": "Personal SystemVerilog Notes (Q&A tab)",
       "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
       "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    },
+    {
+      "title": "SystemVerilog Interview Questions Set 3 — virtual vs pure virtual function",
+      "url": "https://www.chipverify.com/systemverilog/systemverilog-interview-questions-set-3#difference-between-virtual-and-pure-virtual-function",
+      "site": "ChipVerify",
       "accessedAt": "2026-12-30"
     }
   ]

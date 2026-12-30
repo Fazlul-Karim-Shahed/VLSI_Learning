@@ -3,10 +3,11 @@
   "subjectId": "systemverilog",
   "categoryId": "personal-qa-notes",
   "title": "Functional & Code Coverage Q&A",
-  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `coverpoint`-এ সংক্ষেপে 256 bins তৈরি (Q1), নির্দিষ্ট কিছু test-এ coverage বন্ধ রাখা (Q2), এবং Functional বনাম Code Coverage-এর ধরনসমূহ (Q4)।",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `coverpoint`-এ সংক্ষেপে 256 bins তৈরি (Q1), নির্দিষ্ট কিছু test-এ coverage বন্ধ রাখা (Q2), এবং Functional বনাম Code Coverage (Q4)-এর সম্পূর্ণ মূল উত্তর ও কোড উদাহরণ।",
   "difficulty": "intermediate",
   "tags": ["personal-qa", "coverage", "covergroup", "bins", "code coverage", "functional coverage"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 4,
   "keyRules": [
     "`bins addr[256] = {[0:$]};` হলো সবচেয়ে সংক্ষিপ্ত উপায়ে 256টি auto-partitioned bin তৈরির syntax।",
@@ -16,8 +17,8 @@
   "usage": "Coverage interview প্রশ্ন এবং regression command control রিভিশনের জন্য।",
   "sections": [
     {
-      "heading": "1. Can you write a covergroup? Let's say you have an item called address; how will you write the coverpoint to generate 256 bins (shortest way)?",
-      "summary": "Coverage হলো একটি user-defined metric যা আমাদের testbench দিয়ে কয়টি feature বা RTL line exercised হয়েছে তা পরিমাপ করে। সবচেয়ে সংক্ষিপ্তভাবে 256টি bin বানাতে `bins addr[256] = {[0:$]};` লেখা হয়।",
+      "heading": "1. Can you write a covergroup? Let’s say you have an item called address; how will you write the coverpoint to generate 256 bins. (Shortest Way)?",
+      "summary": "Coverage is a user-defined matrix that tells us how many functions/features/lines of code are covered by our testbench.",
       "codeExamples": [
         {
           "title": "UVM subscriber covergroup with 256 address bins",
@@ -28,11 +29,11 @@
       ]
     },
     {
-      "heading": "2. Suppose you have 100 tests; among these tests we don't need coverage for some tests. How will you do that?",
-      "summary": "যে test-গুলোতে coverage প্রয়োজন নেই, সেগুলোর simulation command-এ **coverage switch** (`-coverage all`) যোগ করবেন না।",
+      "heading": "2. Suppose you have 100 tests among these tests we don’t need coverage for some tests. How will you do that?",
+      "summary": "Not to add the coverage switch for the tests.",
       "codeExamples": [
         {
-          "title": "Xcelium/Incisive command enabling coverage",
+          "title": "Coverage simulator switch command",
           "language": "bash",
           "code": "irun -access +rwc -coverage all -covoverwrite -covtest spi_transfer_test_$i",
           "explanation": "যে test-গুলোর coverage দরকার, শুধু সেগুলোতেই `-coverage all` (এবং `-covoverwrite`, `-covtest`) flag রাখা হয়; বাকি test-গুলোতে এগুলো বাদ দিয়ে run করলে coverage সংগ্রহ বন্ধ থাকে।"
@@ -40,25 +41,30 @@
       ]
     },
     {
-      "heading": "4. What are Code Coverage and Functional Coverage?",
-      "summary": "**Functional Coverage** হলো user-defined metric যা testplan-এর কয়টি feature cover হয়েছে তা যাচাই করে। **Code Coverage** tool নিজেই তৈরি করে এবং RTL-এর কতটুকু line/branch/expression/FSM/toggle run হয়েছে তা মাপে।",
+      "heading": "4. What Code Coverage and Functional Coverage?",
+      "summary": "**Functional Coverage:** It is a user defined matrix that checks how many functionalities/features are covered by our testplan. **Code Coverage:** It is done by tools and checks how many lines/expressions etc of rtl are exercised by our testplan.",
       "bullets": [
-        "**Statement/Line coverage**: Simulation-এ কয়টি executable line বা statement run হয়েছে তা মাপে।",
-        "**Block coverage**: `begin-end`, `if-else`, `case`, `while`, বা `for` block-এর মতো statement group কতটুকু cover হয়েছে তা দেখে।",
-        "**Branch/Decision coverage**: `if-else`, `case`, ও ternary (`?:`)-এর true ও false উভয় পথ exercised হয়েছে কি না তা মাপে।",
-        "**Conditional & Expression coverage**: Boolean condition কতবার true/false হয়েছে এবং RHS expression-এর সব truth-table combination কতটুকু cover হয়েছে তা যাচাই করে।",
-        "**FSM coverage**: সব state ও state transition cover হয়েছে কি না তা মাপে।",
-        "**Toggle coverage**: সব bit `0→1` এবং `1→0` transition করেছে কি না তা দেখে।"
+        "**The code coverage is further divided as:** Block coverage – To check how many lines of code have been covered. Expression coverage – To check whether all combinations of inputs have been driven to cover expression completely. FSM coverage – To check whether all state transitions are covered. Toggle coverage – To check whether all bits in variables have changed their states.",
+        "**1) Statement/Line coverage:** This measures how many statements (lines) are covered during simulation of tests. This is generally considered important and is targeted to be 100% covered for verification closure. In the following example code, you can see there are 4 lines or statements which will be measure in statement/line coverage.",
+        "**2) Block coverage:** A group of statements between a begin-end or if-else or case statement or while loop or for loop is called a block. Block coverage measures whether these types of block codes are covered during simulation. Block coverage looks similar to statement coverage with the difference being that block coverage looks for coverage on a group of statements. In the same example code as shown below you can see there are three blocks of code (Enclosed in the begin … end).",
+        "**3) Branch/Decision coverage:** Branch/Decision coverage evaluates conditions like if-else, case statements and the ternary operator (`?:`) statements in the HDL code and measures if both true and false cases are covered. In the same example above there is a single branch (`if X > Y`) and the true and false conditions will be measured in this type of coverage.",
+        "**4) Conditional Coverage and Expression coverage:** Conditional coverage looks at all Boolean expressions in the HDL and counts the number of times the expression was true or false. Expression coverage looks at the right-hand side of an assignment, evaluates all the possible cases as a truth table, and measures how well those cases are covered. Following is an expression of 3 Boolean variables that can cause the Result variable to be true or false."
       ],
       "codeExamples": [
         {
-          "title": "Statement, block & branch coverage example",
+          "title": "1) Statement/Line coverage example (4 lines/statements)",
           "language": "systemverilog",
-          "code": "always @ (posedge clk) begin //always block\n  if( X > Y) begin // if block (Line 1)\n    Result = X - Y; // Line 2\n  end else begin // else block (Line 3)\n    Result = X + Y; // Line 4\n  end\nend",
-          "explanation": "এই উদাহরণে ৪টি line/statement, ৩টি block (`always`, `if`, `else`), এবং ১টি branch (`if (X > Y)`—true ও false উভয় case) পরিমাপ হয়।"
+          "code": "always @ (posedge clk) begin\n\n  if( X > Y) begin //Line 1\n\n    Result = X - Y; //Line 2\n\n  end else begin //Line 3\n\n    Result = X + Y; //Line 4\n\n  end\n\nend",
+          "explanation": "এখানে ৪টি executable line/statement (`Line 1` থেকে `Line 4`) পরিমাপ করা হয়।"
         },
         {
-          "title": "Expression coverage example",
+          "title": "2) Block coverage example (3 begin...end blocks)",
+          "language": "systemverilog",
+          "code": "always @ (posedge clk) begin //always block\n\n  if( X > Y) begin // if block\n\n    Result = X - Y;\n\n  end else begin // else block\n\n    Result = X + Y;\n\n  end\n\nend",
+          "explanation": "এখানে ৩টি block (`always block`, `if block`, `else block`) এবং একই সাথে `if (X > Y)` branch-এর true ও false উভয় পথ (Branch/Decision coverage) পরিমাপ হয়।"
+        },
+        {
+          "title": "4) Expression coverage example (3 Boolean variables)",
           "language": "systemverilog",
           "code": "Result = (X && Y) || (Z)",
           "explanation": "৩টি Boolean input (`X`, `Y`, `Z`)-এর কোন কোন truth-table combination `Result`-কে true বা false করেছে তা expression coverage track করে।"

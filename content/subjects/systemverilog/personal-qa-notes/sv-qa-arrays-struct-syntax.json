@@ -3,10 +3,11 @@
   "subjectId": "systemverilog",
   "categoryId": "personal-qa-notes",
   "title": "Arrays, Struct & Syntax Q&A",
-  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া static বনাম dynamic array (Q9 ও ৬টি scenario), packed বনাম unpacked `struct`, এবং declaration syntax (`int [7:0] x;` বনাম `int x[]`) সংক্রান্ত প্রশ্নোত্তর ও কোড উদাহরণ।",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া static বনাম dynamic array (Q9, ৩টি কোড উদাহরণ ও ৬টি scenario), packed বনাম unpacked `struct`-এর সম্পূর্ণ উত্তর, এবং syntax prompt (`int [7:0] x;` বনাম `int x[]`)।",
   "difficulty": "basic",
   "tags": ["personal-qa", "dynamic array", "struct", "packed", "unpacked", "syntax", "resize", "merge"],
   "addedDate": "2026-12-30",
+  "updatedDate": "2026-12-30",
   "order": 1,
   "keyRules": [
     "Dynamic array একটি unpacked array যার size runtime-এ `new[]` দিয়ে allocate, resize এবং `delete()` দিয়ে clear করা যায়।",
@@ -16,16 +17,17 @@
   "usage": "Dynamic array resize/copy/merge syntax এবং RTL-এ packed struct নির্বাচন নিয়ে দ্রুত রিভিশনের জন্য।",
   "sections": [
     {
-      "heading": "9. What is a static and dynamic array? How and when is memory allocated for them?",
-      "summary": "**Static array**-এর size compile-time-এ স্থির থাকে। অন্যদিকে **Dynamic array** হলো একটি unpacked array, যেখানে `new[]` ব্যবহার করে **runtime**-এ memory allocate করা যায় এবং প্রয়োজনমতো resize ও delete করা যায়।",
+      "heading": "9. What is a static and dynamic array? How and when memory will be allocated for them?",
+      "summary": "**Dynamic Array:** It is an unpacked array. Using the `new[]` keyword we can allocate size in run time. We can resize, delete in run time.",
       "bullets": [
-        "**6 scenarios to remember**:",
-        "`new[]` → runtime-এ array তৈরি করা",
-        "`array.size()` → বর্তমান size জানা",
-        "`new[array.size() + n]` → resize করা (নতুন করে empty allocation)",
-        "`new[array.size() + n](another_array)` → resize ও পুরোনো data copy করা",
-        "`array = {array1, array2}` → দুটি array merge করা",
-        "`array.delete()` → সব element মুছে দেওয়া (size `0` হয়)"
+        "**6 scenarios to remember**",
+        "`New[]` -> create at run time",
+        "`array.size()` -> get size",
+        "`New[array.size() + n]` -> resize",
+        "`New[array.size() + n] [another_array]` -> resize & copy *(valid SV syntax: `new[array.size() + n](another_array)`)*",
+        "`Array = {array1, array2}` -> merge",
+        "`array.delete()` -> delete. Size will be 0",
+        "Associative array: *(Google Doc-এ শুধু heading placeholder রাখা ছিল)*"
       ],
       "codeExamples": [
         {
@@ -36,14 +38,14 @@
           "explanation": "`new[array.size() + 5](array)` দিলে আগের `1, 2, 3` copy হয়ে নতুন `8` সাইজের array তৈরি হয় এবং বাকি ঘরগুলো `0` দিয়ে initialize হয়।"
         },
         {
-          "title": "Copying into a separate dynamic array",
+          "title": "Another example: Copying into a separate dynamic array",
           "language": "systemverilog",
           "code": "module main();\n  int array[];\n  int new_array[];\n  initial begin\n    array = new[3];\n    array = {1,2,3};\n    $display(\"Size of array : %0d\", array.size());\n    new_array = new [array.size() + 5] (array);\n    $display(\"Size of new array : %0d\", new_array.size());\n    new_array[3] = 4;\n    foreach(new_array[i]) begin\n      $display(\"%0d: %0d\", i, new_array[i]);\n    end\n  end\nendmodule",
           "output": "# KERNEL: Size of array : 3\n# KERNEL: Size of new array : 8\n# KERNEL: 0: 1\n# KERNEL: 1: 2\n# KERNEL: 2: 3\n# KERNEL: 3: 4\n# KERNEL: 4: 0\n# KERNEL: 5: 0\n# KERNEL: 6: 0\n# KERNEL: 7: 0",
           "explanation": "`array` অপরিবর্তিত রেখে নতুন `new_array`-তে `array`-এর মান copy করে অতিরিক্ত `5`টি element বাড়ানো হয়েছে।"
         },
         {
-          "title": "Merging two dynamic arrays",
+          "title": "Array merge",
           "language": "systemverilog",
           "code": "module main();\n  int array1[];\n  int array2[];\n  int new_array[];\n  initial begin\n    array1 = new[3];\n    array2 = new [5];\n    array1 = {1,2,3};\n    array2 = {1,2,3,4,5};\n    $display(\"Size of array1 : %0d\", array1.size());\n    $display(\"Size of array2 : %0d\", array2.size());\n    new_array = new[array1.size() + array2.size()];\n    $display(\"Size of new array : %0d\", new_array.size());\n    new_array = {array1, array2};\n    foreach(new_array[i]) begin\n      $display(\"%0d: %0d\", i, new_array[i]);\n    end\n  end\nendmodule",
           "output": "# KERNEL: Size of array1 : 3\n# KERNEL: Size of array2 : 5\n# KERNEL: Size of new array : 8\n# KERNEL: 0: 1\n# KERNEL: 1: 2\n# KERNEL: 2: 3\n# KERNEL: 3: 1\n# KERNEL: 4: 2\n# KERNEL: 5: 3\n# KERNEL: 6: 4\n# KERNEL: 7: 5",
@@ -52,17 +54,16 @@
       ]
     },
     {
-      "heading": "What is the difference between a packed and an unpacked struct in SystemVerilog?",
-      "summary": "RTL code-এ **packed struct** সবচেয়ে বেশি কাজে লাগে কারণ এটি memory-তে gap ছাড়া একটি single vector হিসেবে সাজানো থাকে। **Unpacked struct** হলো default mode, যেখানে memory layout tool-dependent এবং synthesis tool সাধারণত এটি RTL-এ support করে না।",
+      "heading": "Struct (Packed vs Unpacked Struct)",
+      "summary": "When used in RTL code, a **packed** SystemVerilog struct is the most useful. A packed struct is treated as a single vector, and each data type in the structure is represented as a bit field. The entire structure is then packed together in memory without gaps. Only packed data types and integer data types are allowed in a packed struct. Because it is defined as a vector, the entire structure can also be used as a whole with arithmetic and logical operators.",
       "bullets": [
-        "**Packed `struct`**: শুধু packed data type ও integer data type allowed; পুরো struct-টিকে একটি vector হিসেবে arithmetic ও logical operator-এ ব্যবহার করা যায়।",
-        "**Unpacked `struct`**: `packed` keyword না দিলে এটিই default; RTL-এর বদলে testbench বা high-level modeling-এ বেশি ব্যবহৃত হয়।",
-        "অনেক ফাইলে সহজে reuse করার জন্য `struct` সাধারণত **`typedef`**-এর সাথে define করা হয়।"
+        "An **unpacked** SystemVerilog struct, on the other hand, does not define a packing of the data types. It is tool-dependent how the structure is packed in memory. Unpacked struct probably will not be synthesized by your synthesis tool, so I would avoid it in RTL code. It is, however, the default mode of a structure if the **packed** keyword is not used when defining the structure.",
+        "SystemVerilog struct is often defined with the **typedef** keyword to give the structure type a name so it can be more easily reused across multiple files."
       ]
     },
     {
-      "heading": "Syntax check: `int [7:0] x;` vs `int x[];`",
-      "summary": "Google Doc-এ শুধু prompt হিসেবে দুটি declaration দেওয়া ছিল (কোনো উত্তর লেখা ছিল না)। মূল পার্থক্য হলো packed vector বনাম dynamic unpacked array declaration।",
+      "heading": "Syntax: `int [7:0] x;` vs `int x[]`",
+      "summary": "Google Doc-এ শুধু নিচের syntax prompt-টি রাখা ছিল (কোনো উত্তর লেখা ছিল না)।",
       "codeExamples": [
         {
           "title": "Prompt snippet from personal notes",
