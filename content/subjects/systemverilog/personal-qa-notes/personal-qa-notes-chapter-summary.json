@@ -3,11 +3,11 @@
   "subjectId": "systemverilog",
   "categoryId": "personal-qa-notes",
   "title": "Chapter Summary: Personal Q&A Notes",
-  "summary": "এই chapter-এ ব্যক্তিগত Google Doc Q&A ট্যাব থেকে নেওয়া ৬টি high-frequency SystemVerilog interview note সাজানো হয়েছে: dynamic array ও `struct` syntax, shallow vs deep copy ও `local`/`protected`, `virtual`/`pure virtual` scenarios, coverage bins ও code coverage, `@(posedge clk)` vs `$rose()` ও `mailbox` vs `queue`, এবং alternating even/odd constraint debugging। দ্রুত ২ মিনিটে প্রতিটি ব্যক্তিগত নোটের মূল পয়েন্ট ও ডকের অমীমাংসিত placeholder/সতর্কতাগুলো রিভাইজ করার জন্য এই summary তৈরি করা হলো।",
+  "summary": "এই chapter-এ ব্যক্তিগত Google Doc Q&A ট্যাব ও কাস্টম OOP/Polymorphism/`$cast`/Memory সেট মিলিয়ে ৭টি high-frequency SystemVerilog নোট সাজানো হয়েছে: dynamic array ও `struct` syntax, shallow vs deep copy ও `local`/`protected`, `virtual`/`pure virtual`, abstract class ও memory concept-সহ `$cast`, coverage bins ও code coverage, `@(posedge clk)` vs `$rose()` ও `mailbox` vs `queue`, এবং alternating even/odd constraint debugging। দ্রুত ২ মিনিটে প্রতিটি ব্যক্তিগত নোটের মূল পয়েন্ট রিভাইজ করার জন্য এই summary তৈরি করা হলো।",
   "difficulty": "intermediate",
-  "tags": ["chapter-summary", "revision", "systemverilog", "personal-qa-notes", "personal-qa", "oop", "coverage", "constraints"],
+  "tags": ["chapter-summary", "revision", "systemverilog", "personal-qa-notes", "personal-qa", "oop", "polymorphism", "coverage", "constraints"],
   "addedDate": "2026-12-30",
-  "order": 7,
+  "order": 8,
   "keyRules": [
     "Dynamic array runtime-এ `new[]` দিয়ে allocate, `new[arr.size() + n](arr)` দিয়ে data অক্ষত রেখে resize, `{a1, a2}` দিয়ে merge, এবং `delete()` দিয়ে clear (size `0`) করা যায়।",
     "Strict SystemVerilog-এ `int` আগে থেকেই 32-bit packed বলে `int [7:0] x;` অবৈধ—vector-এর জন্য `bit [7:0]`/`logic [7:0]` এবং dynamic array-এর জন্য `int x[];` ব্যবহার করতে হয়।",
@@ -49,7 +49,16 @@
       ]
     },
     {
-      "heading": "4. Functional & Code Coverage (Q1, Q2, Q4)",
+      "heading": "4. Custom Set: OOP, Polymorphism, Memory & $cast (14 Custom Q&A)",
+      "summary": "Abstract class, polymorphism, parent-child handle assignment-এর memory model, method dispatch এবং safe downcasting (`$cast`)-এর সম্পূর্ণ কাস্টম ইন্টারভিউ সেট।",
+      "bullets": [
+        "**Handle & Memory (`p = c`)**: memory-তে একটি পূর্ণ `Child` object (`[Parent]+[Child]+vtable`) অক্ষত থাকে—নতুন object তৈরি বা slicing হয় না; `p` শুধু একই address-এ একটি ছোট `Parent` মাপের জানালা দেয়। Alias-এ (`h1 = h2`) এক handle দিয়ে বদলালে অন্যটিও নতুন মান দেখে; অন্তত একটি handle বেঁচে থাকলে garbage collection হয় না।",
+        "**Method dispatch via `p = c`**: child-only method `p.child_only()` → compile error; non-virtual same-name → `Parent` (static binding); `virtual` বা `pure virtual` → `Child` (runtime dynamic dispatch); null parent handle-এ `pure virtual` কল → runtime null dereference।",
+        "**Dynamic Cast (`$cast`)**: direct downcast `c2 = p` compile error; safe `if ($cast(c2, p))` একই address-এ আবার `Child` জানালা খোলে (task form ব্যর্থ হলে runtime error দেয়)।"
+      ]
+    },
+    {
+      "heading": "5. Functional & Code Coverage (Q1, Q2, Q4)",
       "summary": "সংক্ষিপ্ত 256-bin `coverpoint`, regression-এ selective coverage বন্ধ রাখা এবং code coverage-এর ধরন।",
       "bullets": [
         "**Shortest 256 bins**: `covergroup ... with function sample(seq_item item)`-এর ভেতর `bins addr[256] = {[0:$]};` পুরো range-কে 256টি bin-এ ভাগ করে।",
@@ -58,7 +67,7 @@
       ]
     },
     {
-      "heading": "5. Assertions & Mailbox vs Queue (Q5 + Mailbox Note)",
+      "heading": "6. Assertions & Mailbox vs Queue (Q5 + Mailbox Note)",
       "summary": "Edge detection sampling region এবং multi-thread FIFO communication।",
       "bullets": [
         "**`@(posedge clk)` vs `$rose(clk)`**: `@(posedge clk)` procedural event control যা edge আসা পর্যন্ত wait করে ও কিছু রিটার্ন করে না; `$rose()` Preponed region (previous time slot)-এ sample করে `0`/`1` রিটার্ন করে এবং rising edge ধরতে অন্তত ২ cycle লাগে।",
@@ -66,7 +75,7 @@
       ]
     },
     {
-      "heading": "6. Alternating Even/Odd Constraint Draft & Remaining Placeholders",
+      "heading": "7. Alternating Even/Odd Constraint Draft & Remaining Placeholders",
       "summary": "Google Doc-এর live-coding constraint draft-এ থাকা ৫টি ক্লাসিক ভুল এবং শেষের placeholder তালিকা।",
       "bullets": [
         "**৫টি bug ও fix**: (১) `rand int [3:0]` → `rand bit [3:0]` (বা plain `int`), (২) `constraint con = {` → `=` বাদ, (৩) `even%2 === 0'` → `even % 2 == 0;`, (৪) `i+1/2 === 1` (precedence bug) → `(i % 2) == 0`, (৫) `a[i] = even;` → `a[i] == even;`। শেষে `randomize()` return value check করা ভালো।",
@@ -75,16 +84,17 @@
     },
     {
       "heading": "Personal Q&A Quick Reference Table",
-      "summary": "৬টি personal note file-এর এক নজরে mapping।",
+      "summary": "৭টি personal note file-এর এক নজরে mapping।",
       "table": {
         "headers": ["Order", "Topic", "Original Q# / Focus", "Core Trap to Remember"],
         "rows": [
           ["1", "Arrays, Struct & Syntax", "Q9 + Struct + Syntax", "`new[n](arr)` ও `int [7:0]` illegal"],
           ["2", "Shallow/Deep Copy & Encapsulation", "Q3, Q6", "Nested handle sharing & child access to `local`"],
           ["3", "Virtual / Pure Virtual", "Q8 (4 scenarios)", "Normal+pure virtual error & Doc output note"],
-          ["4", "Coverage Q&A", "Q1, Q2, Q4", "`bins addr[256] = {[0:$]};` ও `-coverage` skip"],
-          ["5", "Assertions & Mailbox", "Q5 + Mailbox note", "`$rose` returns `0/1` (Preponed); no `mbx[i]`"],
-          ["6", "Even/Odd Constraint", "Draft debugging", "5 bugs: type, `=`, quote, precedence, `==`"]
+          ["4", "Custom Set: OOP, Polymorphism & $cast", "14 custom Q&A + Memory", "`p = c` does NOT slice; use `if ($cast(c2, p))`"],
+          ["5", "Coverage Q&A", "Q1, Q2, Q4", "`bins addr[256] = {[0:$]};` ও `-coverage` skip"],
+          ["6", "Assertions & Mailbox", "Q5 + Mailbox note", "`$rose` returns `0/1` (Preponed); no `mbx[i]`"],
+          ["7", "Even/Odd Constraint", "Draft debugging", "5 bugs: type, `=`, quote, precedence, `==`"]
         ]
       }
     }

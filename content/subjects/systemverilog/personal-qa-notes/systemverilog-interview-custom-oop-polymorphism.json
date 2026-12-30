@@ -1,13 +1,13 @@
 {
   "id": "systemverilog-interview-custom-oop-polymorphism",
   "subjectId": "systemverilog",
-  "categoryId": "interview-questions",
+  "categoryId": "personal-qa-notes",
   "title": "SystemVerilog Custom Set: OOP, Polymorphism & $cast",
   "summary": "Abstract class (`virtual class`), polymorphism, `virtual` বনাম `pure virtual` method, parent-child handle assignment ও memory concept, access limit, method overriding-এর প্রভাব, এবং dynamic casting (`$cast`)-এর ওপর সাজানো ১৪টি কাস্টম ইন্টারভিউ প্রশ্ন ও উত্তর।",
   "difficulty": "intermediate",
   "tags": ["interview", "custom", "oop", "abstract class", "polymorphism", "virtual method", "pure virtual", "handle", "memory", "overriding", "dynamic cast", "$cast"],
   "addedDate": "2026-12-30",
-  "order": 8,
+  "order": 4,
   "keyRules": [
     "`virtual class` (abstract class) সরাসরি `new()` দিয়ে instantiate করা যায় না; এটি শুধু subclass-এর base blueprint হিসেবে ব্যবহৃত হয়।",
     "`pure virtual` method শুধুমাত্র `virtual class`-এর ভেতর declare করা যায়, এর কোনো body থাকে না, এবং প্রতিটি concrete child class-এ এটি implement করা বাধ্যতামূলক।",

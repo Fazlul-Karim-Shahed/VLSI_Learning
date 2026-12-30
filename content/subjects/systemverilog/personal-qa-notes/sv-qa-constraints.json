@@ -8,7 +8,7 @@
   "tags": ["personal-qa", "constraints", "randomization", "foreach", "dynamic array"],
   "addedDate": "2026-12-30",
   "updatedDate": "2026-12-30",
-  "order": 6,
+  "order": 7,
   "keyRules": [
     "`constraint` block-এ `=` (assignment) নয়, বরং `==` (equality) ও block header-এ `constraint con { ... }` (কোনো `=` ছাড়া) ব্যবহার করতে হয়।",
     "Strict SystemVerilog-এ `rand bit [3:0]` বৈধ; `rand int [3:0]` অবৈধ কারণ `int` আগে থেকেই 32-bit packed।",

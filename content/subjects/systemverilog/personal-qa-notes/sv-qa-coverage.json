@@ -8,7 +8,7 @@
   "tags": ["personal-qa", "coverage", "covergroup", "bins", "code coverage", "functional coverage"],
   "addedDate": "2026-12-30",
   "updatedDate": "2026-12-30",
-  "order": 4,
+  "order": 5,
   "keyRules": [
     "`bins addr[256] = {[0:$]};` হলো সবচেয়ে সংক্ষিপ্ত উপায়ে 256টি auto-partitioned bin তৈরির syntax।",
     "নির্দিষ্ট কিছু regression test-এ coverage না চাইলে ওই test-গুলোর simulator command-এ `-coverage` switch বাদ দিতে হয়।",

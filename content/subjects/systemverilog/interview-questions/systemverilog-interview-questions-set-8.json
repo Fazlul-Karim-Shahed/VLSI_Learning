@@ -7,7 +7,7 @@
   "difficulty": "advanced",
   "tags": ["interview-questions", "program-block", "inline-constraints", "cross-coverage", "constraints", "dynamic-array", "repeat-loop", "overriding", "overloading", "always-comb"],
   "addedDate": "2026-12-29",
-  "order": 9,
+  "order": 8,
   "keyRules": [
     "`program` block নির্দিষ্ট সময়ে শেষ হওয়ার উদ্দেশ্যে তৈরি; তাই এতে চিরকাল চলমান `always` block রাখা যায় না।",
     "Inline constraint (`with { ... }`) সরাসরি randomize call-এর সাথে অতিরিক্ত শর্ত যোগ করে।",

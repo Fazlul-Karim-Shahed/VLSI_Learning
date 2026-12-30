@@ -3,11 +3,11 @@
   "subjectId": "systemverilog",
   "categoryId": "interview-questions",
   "title": "Chapter Summary: Interview Questions",
-  "summary": "এই chapter-এ SystemVerilog ও DV interview-এর Sets 1–10 এবং Custom OOP/Polymorphism/`$cast`/Memory সেট মিলিয়ে ১১০+ প্রশ্ন একত্রিত রয়েছে। Interview-এর আগে দ্রুত ২ মিনিটে পুরো question bank recall করার জন্য সবগুলো topic-কে thematic group-এ সাজিয়ে core rule, coding pattern এবং master contrast table নিচে দেওয়া হলো।",
+  "summary": "এই chapter-এ SystemVerilog ও DV interview-এর Sets 1–10 মিলিয়ে ১০০টি প্রশ্ন একত্রিত রয়েছে। Interview-এর আগে দ্রুত ২ মিনিটে পুরো question bank recall করার জন্য সবগুলো topic-কে thematic group-এ সাজিয়ে core rule, coding pattern এবং master contrast table নিচে দেওয়া হলো।",
   "difficulty": "intermediate",
   "tags": ["chapter-summary", "revision", "systemverilog", "interview-questions", "oop", "constraints", "coverage", "sva", "ipc"],
   "addedDate": "2026-12-30",
-  "order": 12,
+  "order": 11,
   "keyRules": [
     "Data types ও defaults: 2-state (`bit`, `int`) default `0`, 4-state (`logic`, `reg`, `integer`) default `X`, unconnected input port `Z`; X/Z ধরতে `$isunknown()`, `$countbits()`, এবং `=== 'Z` ব্যবহৃত হয়।",
     "Arrays & IPC: runtime-sized random access-এ dynamic array, sparse memory-তে associative array, FIFO/LIFO-তে queue, আর thread-safe blocking communication-এ `mailbox` (mutex-এ `semaphore`) ব্যবহৃত হয়।",
@@ -17,7 +17,7 @@
     "Scheduling & RTL: `program` Reactive region-এ চলে (`always` নিষিদ্ধ); `always_comb` time-0-তে চলে ও called function-এর ভেতরের signal-এ sensitive; race এড়াতে `clocking block` skew ও `<=` ব্যবহৃত হয়।",
     "Simulator phases ও closure: Compilation → Elaboration → Simulation; verification closure-এ code coverage (statement/branch/expression/toggle/assertion/FSM) ও functional coverage (bins, `ignore_bins`, `cross`, `option.weight = 0`) উভয়ই জরুরি।"
   ],
-  "usage": "VLSI/DV technical interview-এর আগে ১০–১৫ মিনিটের rapid mock-revision এবং প্রতিটি প্রশ্ন সেটে (Sets 1–10 + Custom OOP) কোন ধরনের প্রশ্ন আসে তার complete checklist হিসেবে এই summary ব্যবহার করুন।",
+  "usage": "VLSI/DV technical interview-এর আগে ১০–১৫ মিনিটের rapid mock-revision এবং প্রতিটি প্রশ্ন সেটে (Sets 1–10) কোন ধরনের প্রশ্ন আসে তার complete checklist হিসেবে এই summary ব্যবহার করুন।",
   "sections": [
     {
       "heading": "1. Data Types, Defaults, X/Z Checks & RTL Blocks (Sets 2, 3, 4, 5, 7, 8, 9)",
@@ -41,15 +41,13 @@
       ]
     },
     {
-      "heading": "3. OOP, Inheritance, Encapsulation & Custom Polymorphism/$cast/Memory Set (Sets 1, 3, 4, 5, 6, 8, 9, 10 + Custom)",
-      "summary": "Custom OOP সেটের ১৪টি ট্রিকি প্রশ্নসহ পুরো Chapter-এর OOP ও memory model সারসংক্ষেপ।",
+      "heading": "3. OOP, Inheritance, Encapsulation & Polymorphism (Sets 1, 3, 4, 5, 6, 8, 9, 10)",
+      "summary": "Sets 1–10-এর OOP, virtual method এবং casting সংক্রান্ত মূল সারসংক্ষেপ।",
       "bullets": [
         "**Class fundamentals**: `this` (shadowed property আলাদা করতে), `super` (child থেকে parent member/method), `extern` (class-এর বাইরে method/constraint body), `typedef class` (circular dependency ভাঙতে), parameterized class (`#(type T = int)`), `overriding` supported কিন্তু **`overloading` SV-তে unsupported**।",
         "**Encapsulation**: `local` শুধু declaring class-এ; `protected` declaring + derived class-এ visible।",
-        "**Abstract & Pure Virtual**: `virtual class` সরাসরি `new()` করা যায় না; `pure virtual` শুধু `virtual class`-এ থাকে, কোনো body নেই ও concrete child-এ override বাধ্যতামূলক। Normal class-এও `virtual` method বৈধ।",
-        "**Handle & Memory (`p = c`)**: memory-তে একটি পূর্ণ `Child` object (`[Parent]+[Child]+vtable`) অক্ষত থাকে—`p` শুধু একই address-এ একটি ছোট `Parent` মাপের জানালা দেয়। Alias-এ (`h1 = h2`) এক handle দিয়ে বদলালে অন্যটিও নতুন মান দেখে; যতক্ষণ একটি handle আছে ততক্ষণ garbage collection হয় না।",
-        "**Method dispatch**: child-only method `p.child_only()` → compile error; non-virtual same-name → `Parent` (static binding); `virtual` বা `pure virtual` → `Child` (runtime dynamic dispatch); null parent handle-এ `pure virtual` কল → runtime null dereference।",
-        "**Dynamic Cast (`$cast`)**: direct downcast `c2 = p` compile error; safe `if ($cast(c2, p))` একই address-এ আবার `Child` জানালা খোলে। Task form ব্যর্থ হলে runtime error দেয়। Hidden hierarchy puzzle-এ `$cast(parent_h, child_h)` সফল হলে `child` হলো `parent`-এর subclass।"
+        "**Abstract & Virtual**: `virtual class` সরাসরি `new()` করা যায় না; `pure virtual` শুধু `virtual class`-এ থাকে, কোনো body নেই ও concrete child-এ override বাধ্যতামূলক। Base handle দিয়ে child override চালাতে base-এ `virtual` থাকতে হয়।",
+        "**Dynamic Cast (`$cast`)**: direct downcast `c2 = p` compile error; safe `if ($cast(c2, p))` ব্যবহার করুন। Hidden hierarchy puzzle-এ `$cast(parent_h, child_h)` সফল হলে `child` হলো `parent`-এর subclass।"
       ]
     },
     {
@@ -85,7 +83,7 @@
       ]
     },
     {
-      "heading": "Chapter Coverage Index (Sets 1–10 + Custom OOP)",
+      "heading": "Chapter Coverage Index (Sets 1–10)",
       "summary": "কোন প্রশ্ন সেটে কী প্রধান topic আছে তার দ্রুত lookup তালিকা।",
       "table": {
         "headers": ["Topic File", "Difficulty", "Core Highlights Covered"],
@@ -97,7 +95,6 @@
           ["Set 5", "intermediate", "`interface`, `reg`/`logic`, `:/` vs `:=`, `rand_mode`, CC types, `$countones`, `local`/`protected`, OOP in DV, `virtual if`, why `logic`"],
           ["Set 6", "intermediate", "Unique queue push, reserved memory block, 4B aligned, `$cast` extended member, power-of-2, `mailbox`/`queue`, `rand`/`randc`, `super`, `extern`, races"],
           ["Set 7", "intermediate", "`logic`/`bit`, X/Z checks, hidden base `$cast` puzzle, random delay, `parameter`/`typedef`, `solve-before`, `alias`, queue slice, clocking/modport, `$random`/`$urandom`"],
-          ["Custom OOP", "intermediate", "14 custom Q&A: abstract class, polymorphism, `virtual`/`pure virtual`, handle aliasing, memory diagram (no slicing), overriding, `$cast`"],
           ["Set 8", "advanced", "`program` no `always`, inline constraints, `cross` coverage, uppercase hex, dyn array exclusion, `repeat` puzzle, override/overload, DV approaches, `always_comb`/`@(*)`"],
           ["Set 9", "advanced", "`timescale`, basic TB components, `typedef class`, `program` advantages, scope rand, clocking skew, 3 sim phases, casting, `shuffle`, dup-pair constraint"],
           ["Set 10", "advanced", "SVA, sign-off criteria, system tasks, assoc memory, seed, assertions in class, clocking block, abstract class, `option.weight = 0`, `super`"]
