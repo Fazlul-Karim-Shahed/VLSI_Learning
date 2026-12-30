@@ -7,7 +7,7 @@
   "difficulty": "advanced",
   "tags": ["interview-questions", "timescale", "testbench", "circular-dependency", "typedef-class", "program-block", "scope-randomization", "clocking-block", "skew", "casting", "shuffle", "constraints"],
   "addedDate": "2026-12-29",
-  "order": 9,
+  "order": 10,
   "keyRules": [
     "`timescale timeunit/precision` simulation-এর delay ও timing operation-এর একক ও সূক্ষ্মতা নির্ধারণ করে।",
     "দুটি class পরস্পরকে reference করলে circular dependency তৈরি হয়; `typedef class` forward declaration দিয়ে এটি সমাধান করা হয়।",

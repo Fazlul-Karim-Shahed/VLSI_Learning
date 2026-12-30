@@ -1,0 +1,196 @@
+{
+  "id": "systemverilog-interview-custom-oop-polymorphism",
+  "subjectId": "systemverilog",
+  "categoryId": "interview-questions",
+  "title": "SystemVerilog Custom Set: OOP, Polymorphism & $cast",
+  "summary": "Abstract class (`virtual class`), polymorphism, `virtual` বনাম `pure virtual` method, parent-child handle assignment ও access limit, method overriding-এর runtime/compile-time প্রভাব, এবং dynamic casting (`$cast`)-এর ওপর সাজানো ১৩টি কাস্টম ইন্টারভিউ প্রশ্ন ও উত্তর।",
+  "difficulty": "intermediate",
+  "tags": ["interview", "custom", "oop", "abstract class", "polymorphism", "virtual method", "pure virtual", "handle", "overriding", "dynamic cast", "$cast"],
+  "addedDate": "2026-12-30",
+  "order": 8,
+  "keyRules": [
+    "`virtual class` (abstract class) সরাসরি `new()` দিয়ে instantiate করা যায় না; এটি শুধু subclass-এর base blueprint হিসেবে ব্যবহৃত হয়।",
+    "`pure virtual` method শুধুমাত্র `virtual class`-এর ভেতর declare করা যায়, এর কোনো body থাকে না, এবং প্রতিটি concrete child class-এ এটি implement করা বাধ্যতামূলক।",
+    "Parent handle-এ child object assign করলে (`p = c`) compile-time-এ কেবল parent-এ declared member-গুলোই visible থাকে।",
+    "Non-virtual method **handle type** (compile-time) অনুযায়ী এবং `virtual`/`pure virtual` method **actual object type** (runtime) অনুযায়ী execute হয়।",
+    "Parent handle থেকে child-only member access করতে হলে `$cast(child_h, parent_h)` দিয়ে safe downcast করতে হয়।"
+  ],
+  "usage": "SystemVerilog OOP ও UVM-স্টাইল testbench interview-এর আগে abstract class, polymorphism, virtual dispatch, এবং `$cast` সম্পর্কিত ট্রিকি প্রশ্নগুলোর দ্রুত রিভিশন ও প্র্যাকটিসের জন্য।",
+  "sections": [
+    {
+      "heading": "অ্যাবস্ট্রাক্ট ক্লাস (Abstract Class) এবং পলিমরফিজম (Polymorphism) কী?",
+      "summary": "**Abstract Class** (`virtual class`) হলো একটি blueprint/template class যা সরাসরি instantiate (`new()`) করা যায় না—এটি কেবল অন্য subclass দ্বারা `extends` হওয়ার জন্য তৈরি। **Polymorphism** হলো এমন একটি OOP ক্ষমতা যার মাধ্যমে একই parent class handle দিয়ে বিভিন্ন child class object-কে hold করা যায় এবং একই method call-এ runtime-এ object অনুযায়ী ভিন্ন ভিন্ন behavior পাওয়া যায়।",
+      "bullets": [
+        "**Abstract Class**: incomplete বা সাধারণ contract/interface নির্ধারণ করে (`virtual class BasePacket;`).",
+        "**Polymorphism**: base handle-এ `virtual` method override করে এক জায়গা থেকে একাধিক derived transaction/component handle করার সুবিধা দেয়।"
+      ]
+    },
+    {
+      "heading": "অ্যাবস্ট্রাক্ট ক্লাস এবং পলিমরফিজম বাস্তবে কোন ক্ষেত্রে (Use Cases) ব্যবহৃত হয়?",
+      "summary": "Reusable verification environment ও UVM-এর মতো layered testbench-এ generic component দিয়ে অনেক ধরনের transaction বা protocol পরিচালনা করতে এ দুটি একসাথে ব্যবহৃত হয়।",
+      "bullets": [
+        "**Generic Driver / Monitor / Scoreboard**: `BasePacket` handle গ্রহণ করে `ReadPkt`, `WritePkt`, `BurstPkt`—সবই একই `drive()` বা `compare()` method দিয়ে চালানো যায়।",
+        "**UVM Architecture**: `uvm_component`, `uvm_driver`, `uvm_sequence` ইত্যাদি abstract বা base blueprint হিসেবে কাজ করে; Factory override-ও polymorphism-এর ওপরই দাঁড়িয়ে আছে।",
+        "**Protocol Contract Enforcement**: `pure virtual` method দিয়ে নিশ্চিত করা হয় যে প্রতিটি child class বাধ্যতামূলকভাবে `pack()`, `unpack()`, বা `send()` implement করেছে।"
+      ]
+    },
+    {
+      "heading": "virtual মেথড এবং pure virtual মেথডের মধ্যে পার্থক্য কী?",
+      "summary": "**`virtual` method**-এ base class-এর ভেতর implementation (body) থাকে এবং child-এ override করা ঐচ্ছিক। বিপরীতে **`pure virtual` method**-এ কোনো body থাকে না—শুধু prototype থাকে এবং concrete child class-এ override করা বাধ্যতামূলক।",
+      "table": {
+        "headers": ["বৈশিষ্ট্য", "`virtual` method", "`pure virtual` method"],
+        "rows": [
+          ["Implementation (body)", "Base class-এ body থাকে", "কোনো body থাকে না (শেষে `;`)"],
+          ["কোন class-এ লেখা যায়", "সাধারণ ও `virtual class` উভয়েই", "শুধুমাত্র `virtual class`-এ"],
+          ["Child class-এ override", "Optional (ঐচ্ছিক)", "Concrete child-এ Mandatory (বাধ্যতামূলক)"],
+          ["Runtime Polymorphism", "সমর্থন করে", "সমর্থন করে"]
+        ]
+      }
+    },
+    {
+      "heading": "virtual মেথডের সাথে virtual (অ্যাবস্ট্রাক্ট) ক্লাসের সম্পর্ক কী?",
+      "summary": "`virtual` method-এর জন্য class-টিকে `virtual class` হওয়া বাধ্যতামূলক নয়—সাধারণ class-এও `virtual` method লেখা যায়। আবার একটি `virtual class`-এর ভেতর সাধারণ (non-virtual) method, `virtual` method এবং `pure virtual` method সবই থাকতে পারে।",
+      "bullets": [
+        "Normal class + `virtual` method → বৈধ; ওই class সরাসরি `new()` দিয়ে তৈরিও করা যায় এবং subclass override-ও কাজ করে।",
+        "`virtual class` + `virtual` method → বৈধ; তবে base class-টি নিজে `new()` দিয়ে instantiate করা যায় না।"
+      ]
+    },
+    {
+      "heading": "pure virtual মেথডের সাথে virtual (অ্যাবস্ট্রাক্ট) ক্লাসের সম্পর্ক কী?",
+      "summary": "`pure virtual` method শুধুমাত্র একটি **`virtual class` (abstract class)**-এর ভেতরই declare করা যায়। সাধারণ (non-virtual) class-এ `pure virtual` method লিখলে **compile-time error** হয়।",
+      "bullets": [
+        "কারণ: `pure virtual` method-এর কোনো body নেই, তাই সেই class-কে সরাসরি instantiate করতে দেওয়া নিরাপদ নয়।",
+        "যদি কোনো child class parent-এর সব `pure virtual` method implement না করে, তবে সেই child class-কেও `virtual class` হিসেবে declare করতে হবে।"
+      ]
+    },
+    {
+      "heading": "একই ক্লাসের একটি হ্যান্ডেলের ভেতর একই ক্লাসের আরেকটি অবজেক্ট অ্যাসাইন করলে সেটি কী কী এক্সেস করতে পারে?",
+      "summary": "একই class-এর `h1 = h2;` করলে নতুন object তৈরি হয় না—দুটি handle একই memory object-কে point করে (handle aliasing)। `h1` ওই class-এর সব visible member (properties ও methods) access করতে পারে, তবে encapsulation rule (`local`, `protected`, `public`) বজায় থাকে।",
+      "bullets": [
+        "**বাইরের scope থেকে**: কেবল `public` (default) member access করা যায়।",
+        "**Class-এর ভেতর থেকে**: `local` ও `protected` member-ও access করা যায়।",
+        "`h1` দিয়ে কোনো property বদলালে `h2` দিয়েও সেই পরিবর্তিত মানই দেখা যাবে।"
+      ]
+    },
+    {
+      "heading": "প্যারেন্ট ক্লাসের হ্যান্ডেলের ভেতর চাইল্ড ক্লাসের অবজেক্ট অ্যাসাইন করলে সেটি কী কী এক্সেস করতে পারে?",
+      "summary": "`parent_h = child_obj;` (upcasting) সরাসরি বৈধ, তবে `parent_h` দিয়ে compile-time-এ **শুধু parent class-এ declared member-গুলোই** access করা যায়।",
+      "bullets": [
+        "**Properties (variables)**: সবসময় parent class-এর property access হয় (child-এ একই নামে থাকলেও handle type অনুযায়ী)।",
+        "**Non-virtual methods**: parent class-এর method-ই execute হয়।",
+        "**`virtual` / `pure virtual` methods**: child class override করে থাকলে runtime-এ **child-এর method** execute হয়।"
+      ]
+    },
+    {
+      "heading": "প্যারেন্ট ক্লাসে কোনো একটি ফাংশন নেই, কিন্তু চাইল্ড ক্লাসে আছে। এক্ষেত্রে প্যারেন্টের হ্যান্ডেলে চাইল্ডের অবজেক্ট অ্যাসাইন করে প্যারেন্ট হ্যান্ডেল দিয়ে ওই ফাংশনটি এক্সেস করতে চাইলে কী ঘটবে?",
+      "summary": "এক্ষেত্রে **compile-time error** ঘটবে। Runtime-এ `parent_h`-এর ভেতর child object থাকলেও compiler শুধু handle-টির declared type (`Parent`) দেখে যাচাই করে function-টি সেখানে আছে কি না।",
+      "codeExamples": [
+        {
+          "title": "Accessing a child-only method via parent handle",
+          "language": "systemverilog",
+          "code": "class Parent;\n  function void show(); $display(\"Parent\"); endfunction\nendclass\n\nclass Child extends Parent;\n  function void child_only(); $display(\"Child only\"); endfunction\nendclass\n\nmodule tb;\n  Parent p;\n  Child  c = new();\n  initial begin\n    p = c;\n    // p.child_only(); // Compile Error: member 'child_only' not found in class 'Parent'\n  end\nendmodule",
+          "explanation": "`p`-এর declared type `Parent`, যেখানে `child_only()` নেই—তাই `p.child_only()` লিখলে simulation শুরুর আগেই compile error হয়। এটি call করতে হলে `$cast` দিয়ে child handle-এ downcast করতে হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "প্যারেন্ট হ্যান্ডেলের ভেতর চাইল্ড অবজেক্ট অ্যাসাইন করার পর virtual ফাংশন এবং pure virtual মেথডগুলো কীভাবে প্রভাব ফেলে?",
+      "summary": "`parent_h = child_obj;` করার পর `virtual` এবং `pure virtual` দুটোই **runtime dynamic dispatch** চালু করে—অর্থাৎ handle-এর type (`Parent`) নয়, বরং তার ভেতরে থাকা প্রকৃত object (`Child`)-এর method-ই call হয়।",
+      "bullets": [
+        "**`virtual` method**: child override করলে child-এর version চলে; না করলে parent-এর default body চলে।",
+        "**`pure virtual` method**: যেহেতু concrete child-এ implementation বাধ্যতামূলক এবং abstract parent সরাসরি তৈরি করা যায় না, তাই non-null parent handle দিয়ে কল করলে সবসময় সংশ্লিষ্ট child-এর implementation-ই চলে।"
+      ]
+    },
+    {
+      "heading": "প্যারেন্ট এবং চাইল্ড উভয় ক্লাসে একই নামের ফাংশন আছে (কিন্তু কোনোটিই virtual নয়)। প্যারেন্ট হ্যান্ডেলে চাইল্ড অবজেক্ট অ্যাসাইন করে প্যারেন্ট হ্যান্ডেল দিয়ে ওই ফাংশনটি কল করলে কোনটি প্রিন্ট হবে?",
+      "summary": "**Parent class-এর function**-টি প্রিন্ট হবে। কারণ `virtual` keyword না থাকায় compiler **static binding** ব্যবহার করে এবং handle-এর declared type (`Parent`) দেখেই call-টি স্থির করে দেয়।",
+      "codeExamples": [
+        {
+          "title": "Non-virtual method call via parent handle",
+          "language": "systemverilog",
+          "code": "class Parent;\n  function void print(); $display(\"From Parent\"); endfunction\nendclass\n\nclass Child extends Parent;\n  function void print(); $display(\"From Child\"); endfunction\nendclass\n\nmodule tb;\n  Parent p;\n  Child  c = new();\n  initial begin\n    p = c;\n    p.print();\n  end\nendmodule",
+          "output": "From Parent",
+          "explanation": "`print()`-এ `virtual` না থাকায় `p`-তে `Child` object থাকলেও compile-time binding অনুযায়ী `Parent::print()` execute হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "প্যারেন্টে একটি virtual ফাংশন আছে এবং চাইল্ডেও একই নামের ফাংশন আছে। প্যারেন্ট হ্যান্ডেলে চাইল্ড অবজেক্ট অ্যাসাইন করে প্যারেন্ট হ্যান্ডেল দিয়ে ফাংশনটি কল করলে কোনটি প্রিন্ট হবে?",
+      "summary": "**Child class-এর function**-টি প্রিন্ট হবে। Parent-এ `virtual` থাকার কারণে runtime-এ **dynamic dispatch** হয় এবং `p` যে `Child` object-কে point করছে তার override version-ই execute হয়।",
+      "codeExamples": [
+        {
+          "title": "Virtual method call via parent handle",
+          "language": "systemverilog",
+          "code": "class Parent;\n  virtual function void print(); $display(\"From Parent\"); endfunction\nendclass\n\nclass Child extends Parent;\n  function void print(); $display(\"From Child\"); endfunction\nendclass\n\nmodule tb;\n  Parent p;\n  Child  c = new();\n  initial begin\n    p = c;\n    p.print();\n  end\nendmodule",
+          "output": "From Child",
+          "explanation": "Parent-এ `virtual` থাকায় child-এ `virtual` আবার না লিখলেও override-টি polymorphic হয়, তাই `p.print()` থেকে `From Child` প্রিন্ট হয়।"
+        }
+      ]
+    },
+    {
+      "heading": "প্যারেন্ট ক্লাসে একটি pure virtual মেথড আছে এবং চাইল্ড ক্লাসে সেটি ইমপ্লিমেন্ট করা হয়েছে। এক্ষেত্রে প্যারেন্ট হ্যান্ডেলে চাইল্ড অবজেক্ট অ্যাসাইন করে ফাংশনটি কল করলে কী ঘটবে?",
+      "summary": "সফলভাবে **child class-এর implementation**-টি execute হবে। Abstract parent class সরাসরি instantiate করা যায় না বলে valid (non-null) parent handle সবসময় কোনো concrete child object-কে point করে, তাই dynamic dispatch সরাসরি সেই child-এর method-টিই চালায়।",
+      "codeExamples": [
+        {
+          "title": "Pure virtual method implemented in child",
+          "language": "systemverilog",
+          "code": "virtual class Parent;\n  pure virtual function void print();\nendclass\n\nclass Child extends Parent;\n  function void print(); $display(\"Child implements pure virtual\"); endfunction\nendclass\n\nmodule tb;\n  Parent p;\n  Child  c = new();\n  initial begin\n    p = c;\n    p.print();\n  end\nendmodule",
+          "output": "Child implements pure virtual",
+          "explanation": "`Parent` হলো `virtual class` এবং `print()` হলো `pure virtual`। `Child` সেটি implement করায় `p = c; p.print();` কোনো error ছাড়াই child-এর body execute করে। তবে `p` যদি `null` থাকে, runtime-এ null dereference error হবে।"
+        }
+      ]
+    },
+    {
+      "heading": "প্যারেন্ট হ্যান্ডেলের ভেতর চাইল্ড ক্লাসের অবজেক্ট অ্যাসাইন করা থাকলে, সেই ক্ষেত্রে ডাইনামিক কাস্টিং ($cast) কীভাবে ব্যবহার করা যায়?",
+      "summary": "প্যারেন্ট হ্যান্ডেল থেকে চাইল্ড হ্যান্ডেলে সরাসরি assignment (`c2 = p;`) **compile error** দেয়। নিরাপদে downcast করে child-এর নিজস্ব member/method access করতে **`$cast(c2, p)`** ব্যবহার করা হয়।",
+      "bullets": [
+        "**Function form (`if ($cast(c2, p))`)**: নিরাপদ ও recommended—সফল হলে `1`, ব্যর্থ হলে `0` রিটার্ন করে (simulation crash করে না)।",
+        "**Task form (`$cast(c2, p);`)**: cast ব্যর্থ হলে runtime error দেয়।",
+        "`p` যদি প্রকৃতপক্ষে `c2`-এর class বা তার subclass-এর object হয় (অথবা `null` হয়), তখনই `$cast` সফল হয়।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Safe downcasting with $cast function form",
+          "language": "systemverilog",
+          "code": "class Parent;\n  virtual function void show(); $display(\"Parent\"); endfunction\nendclass\n\nclass Child extends Parent;\n  int extra = 42;\n  function void show(); $display(\"Child\"); endfunction\n  function void child_only(); $display(\"extra=%0d\", extra); endfunction\nendclass\n\nmodule tb;\n  Parent p;\n  Child  c1 = new();\n  Child  c2;\n  initial begin\n    p = c1; // Upcast (always safe)\n    // c2 = p; // Compile Error!\n    if ($cast(c2, p)) begin\n      c2.child_only();\n    end else begin\n      $display(\"Cast failed\");\n    end\n  end\nendmodule",
+          "output": "extra=42",
+          "explanation": "`$cast(c2, p)` runtime-এ যাচাই করে দেখে যে `p`-এর ভেতরে আসলেই একটি `Child` object আছে কি না। সফল হওয়ায় `c2` দিয়ে এখন child-only `child_only()` ও `extra` উভয়ই নিরাপদে access করা যায়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Binding & Method Summary (Parent Handle Holding Child Object)",
+    "headers": ["Case", "Binding Time", "Result on `p.method()`"],
+    "rows": [
+      ["Non-virtual same name", "Compile-time (static)", "Parent-এর method চলে"],
+      ["`virtual` same name", "Runtime (dynamic)", "Child-এর overridden method চলে"],
+      ["`pure virtual` in `virtual class`", "Runtime (dynamic)", "Child-এর mandatory implementation চলে"],
+      ["Child-only method (not in parent)", "Compile-time check", "Compile error (`$cast` ছাড়া access অসম্ভব)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Abstract class instantiate করা**: `Parent p = new();` লিখলে compile error হয়—`virtual class` শুধু extend করার জন্য।",
+    "**Normal class-এ `pure virtual` লেখা**: `pure virtual` method কেবল `virtual class`-এর ভেতরই বৈধ।",
+    "**Child class-এ `pure virtual` implement না করা**: Concrete child-এ সব `pure virtual` method না লিখলে compile error হয় (অথবা child-কেও `virtual` করতে হয়)।",
+    "**`virtual` ছাড়া polymorphism আশা করা**: Parent handle দিয়ে child method ডাকতে হলে base class-এ `virtual` keyword অবশ্যই থাকতে হবে।",
+    "**Direct downcast (`child_h = parent_h`)**: `$cast` ছাড়া parent থেকে child handle-এ assign করলে compile error হয়।"
+  ],
+  "interviewNotes": [
+    "Normal class-এ কি `virtual` method থাকতে পারে? — হ্যাঁ, `virtual` method-এর জন্য class-টিকে `virtual class` হওয়া বাধ্যতামূলক নয়।",
+    "Parent-এ `virtual` লিখে child-এ `virtual` বাদ দিলে কি polymorphism কাজ করবে? — হ্যাঁ, base class-এ একবার `virtual` দিলে তা নিচের সব subclass-এ `virtual` থাকে।",
+    "Task form `$cast(c, p);` এবং function form `if ($cast(c, p))`-এর পার্থক্য কী? — Task form ব্যর্থ হলে runtime error দেয়; function form `0` রিটার্ন করে নিরাপদে error handle করতে দেয়।",
+    "Null parent handle থেকে `pure virtual` method কল করলে কী হয়? — Compile pass করলেও runtime-এ null handle dereference error হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a verification packet hierarchy for a multi-protocol bus driver. An abstract base transaction (`BaseTxn`) defines a common interface with a required formatting operation, a default diagnostic print, and a non-virtual header tag printer. Two concrete subclasses (`ReadTxn` and `WriteTxn`) extend `BaseTxn`, with `WriteTxn` adding a subclass-specific burst checksum helper that does not exist in `BaseTxn`. A generic driver loop stores incoming objects in a `BaseTxn` handle.",
+    "tasks": [
+      "Enforce at compile time that `BaseTxn` cannot be instantiated directly and that every concrete subclass implements the required formatting method.",
+      "Demonstrate side-by-side through a `BaseTxn` handle what executes for the non-virtual method, the `virtual` method, and the `pure virtual` method when holding a `WriteTxn` object.",
+      "Show why directly invoking the subclass-only burst checksum helper on the `BaseTxn` handle fails to compile, and resolve it safely using dynamic casting so an incompatible `ReadTxn` handle does not trigger a runtime crash.",
+      "Verify what happens when a second `WriteTxn` handle aliases the same object and modifies a property, and ensure an incomplete intermediate subclass compiles only under the proper class qualifier."
+    ]
+  },
+  "sources": []
+}
