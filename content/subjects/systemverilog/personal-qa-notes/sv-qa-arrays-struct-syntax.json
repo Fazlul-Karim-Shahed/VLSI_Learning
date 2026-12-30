@@ -1,0 +1,112 @@
+{
+  "id": "sv-qa-arrays-struct-syntax",
+  "subjectId": "systemverilog",
+  "categoryId": "personal-qa-notes",
+  "title": "Arrays, Struct & Syntax Q&A",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া static বনাম dynamic array (Q9 ও ৬টি scenario), packed বনাম unpacked `struct`, এবং declaration syntax (`int [7:0] x;` বনাম `int x[]`) সংক্রান্ত প্রশ্নোত্তর ও কোড উদাহরণ।",
+  "difficulty": "basic",
+  "tags": ["personal-qa", "dynamic array", "struct", "packed", "unpacked", "syntax", "resize", "merge"],
+  "addedDate": "2026-12-30",
+  "order": 1,
+  "keyRules": [
+    "Dynamic array একটি unpacked array যার size runtime-এ `new[]` দিয়ে allocate, resize এবং `delete()` দিয়ে clear করা যায়।",
+    "`new[size + n](arr)` পুরোনো data অক্ষত রেখে array বড় করে, আর `{a1, a2}` দিয়ে দুটি array merge করা যায়।",
+    "`packed struct` memory-তে gap ছাড়া একটি single vector হিসেবে থাকে এবং RTL synthesis-এ ব্যবহারযোগ্য; `unpacked struct` default mode এবং tool-dependent।"
+  ],
+  "usage": "Dynamic array resize/copy/merge syntax এবং RTL-এ packed struct নির্বাচন নিয়ে দ্রুত রিভিশনের জন্য।",
+  "sections": [
+    {
+      "heading": "9. What is a static and dynamic array? How and when is memory allocated for them?",
+      "summary": "**Static array**-এর size compile-time-এ স্থির থাকে। অন্যদিকে **Dynamic array** হলো একটি unpacked array, যেখানে `new[]` ব্যবহার করে **runtime**-এ memory allocate করা যায় এবং প্রয়োজনমতো resize ও delete করা যায়।",
+      "bullets": [
+        "**6 scenarios to remember**:",
+        "`new[]` → runtime-এ array তৈরি করা",
+        "`array.size()` → বর্তমান size জানা",
+        "`new[array.size() + n]` → resize করা (নতুন করে empty allocation)",
+        "`new[array.size() + n](another_array)` → resize ও পুরোনো data copy করা",
+        "`array = {array1, array2}` → দুটি array merge করা",
+        "`array.delete()` → সব element মুছে দেওয়া (size `0` হয়)"
+      ],
+      "codeExamples": [
+        {
+          "title": "Dynamic array resizing and copying in place",
+          "language": "systemverilog",
+          "code": "module main();\n  int array[];\n  initial begin\n    array = new[3];\n    array = {1,2,3};\n    $display(\"Size of array : %0d\", array.size());\n    array = new [array.size() + 5] (array); // Resizing & coping \n    $display(\"Size of array : %0d\", array.size());\n    array[3] = 4;\n    foreach(array[i]) begin\n      $display(\"%0d: %0d\", i, array[i]);\n    end\n  end\nendmodule",
+          "output": "# KERNEL: Size of array : 3\n# KERNEL: Size of array : 8\n# KERNEL: 0: 1\n# KERNEL: 1: 2\n# KERNEL: 2: 3\n# KERNEL: 3: 4\n# KERNEL: 4: 0\n# KERNEL: 5: 0\n# KERNEL: 6: 0\n# KERNEL: 7: 0",
+          "explanation": "`new[array.size() + 5](array)` দিলে আগের `1, 2, 3` copy হয়ে নতুন `8` সাইজের array তৈরি হয় এবং বাকি ঘরগুলো `0` দিয়ে initialize হয়।"
+        },
+        {
+          "title": "Copying into a separate dynamic array",
+          "language": "systemverilog",
+          "code": "module main();\n  int array[];\n  int new_array[];\n  initial begin\n    array = new[3];\n    array = {1,2,3};\n    $display(\"Size of array : %0d\", array.size());\n    new_array = new [array.size() + 5] (array);\n    $display(\"Size of new array : %0d\", new_array.size());\n    new_array[3] = 4;\n    foreach(new_array[i]) begin\n      $display(\"%0d: %0d\", i, new_array[i]);\n    end\n  end\nendmodule",
+          "output": "# KERNEL: Size of array : 3\n# KERNEL: Size of new array : 8\n# KERNEL: 0: 1\n# KERNEL: 1: 2\n# KERNEL: 2: 3\n# KERNEL: 3: 4\n# KERNEL: 4: 0\n# KERNEL: 5: 0\n# KERNEL: 6: 0\n# KERNEL: 7: 0",
+          "explanation": "`array` অপরিবর্তিত রেখে নতুন `new_array`-তে `array`-এর মান copy করে অতিরিক্ত `5`টি element বাড়ানো হয়েছে।"
+        },
+        {
+          "title": "Merging two dynamic arrays",
+          "language": "systemverilog",
+          "code": "module main();\n  int array1[];\n  int array2[];\n  int new_array[];\n  initial begin\n    array1 = new[3];\n    array2 = new [5];\n    array1 = {1,2,3};\n    array2 = {1,2,3,4,5};\n    $display(\"Size of array1 : %0d\", array1.size());\n    $display(\"Size of array2 : %0d\", array2.size());\n    new_array = new[array1.size() + array2.size()];\n    $display(\"Size of new array : %0d\", new_array.size());\n    new_array = {array1, array2};\n    foreach(new_array[i]) begin\n      $display(\"%0d: %0d\", i, new_array[i]);\n    end\n  end\nendmodule",
+          "output": "# KERNEL: Size of array1 : 3\n# KERNEL: Size of array2 : 5\n# KERNEL: Size of new array : 8\n# KERNEL: 0: 1\n# KERNEL: 1: 2\n# KERNEL: 2: 3\n# KERNEL: 3: 1\n# KERNEL: 4: 2\n# KERNEL: 5: 3\n# KERNEL: 6: 4\n# KERNEL: 7: 5",
+          "explanation": "concatenation `{array1, array2}` দিয়ে দুটি dynamic array একত্রে `new_array`-তে merge করা হয়েছে (মোট size `8`)।"
+        }
+      ]
+    },
+    {
+      "heading": "What is the difference between a packed and an unpacked struct in SystemVerilog?",
+      "summary": "RTL code-এ **packed struct** সবচেয়ে বেশি কাজে লাগে কারণ এটি memory-তে gap ছাড়া একটি single vector হিসেবে সাজানো থাকে। **Unpacked struct** হলো default mode, যেখানে memory layout tool-dependent এবং synthesis tool সাধারণত এটি RTL-এ support করে না।",
+      "bullets": [
+        "**Packed `struct`**: শুধু packed data type ও integer data type allowed; পুরো struct-টিকে একটি vector হিসেবে arithmetic ও logical operator-এ ব্যবহার করা যায়।",
+        "**Unpacked `struct`**: `packed` keyword না দিলে এটিই default; RTL-এর বদলে testbench বা high-level modeling-এ বেশি ব্যবহৃত হয়।",
+        "অনেক ফাইলে সহজে reuse করার জন্য `struct` সাধারণত **`typedef`**-এর সাথে define করা হয়।"
+      ]
+    },
+    {
+      "heading": "Syntax check: `int [7:0] x;` vs `int x[];`",
+      "summary": "Google Doc-এ শুধু prompt হিসেবে দুটি declaration দেওয়া ছিল (কোনো উত্তর লেখা ছিল না)। মূল পার্থক্য হলো packed vector বনাম dynamic unpacked array declaration।",
+      "codeExamples": [
+        {
+          "title": "Prompt snippet from personal notes",
+          "language": "systemverilog",
+          "code": "variable\nint [7:0] x;\nint x[]",
+          "explanation": "Strict SystemVerilog-এ `int` আগে থেকেই 32-bit packed predefined integer type হওয়ায় `int [7:0] x;` অবৈধ—এর বদলে `bit [7:0] x;` বা `logic [7:0] x;` (packed vector) অথবা `int x[7:0];` (fixed unpacked array) লিখতে হয়। অন্যদিকে `int x[];` হলো 32-bit integer-এর **dynamic array**, যার size runtime-এ `new[]` দিয়ে ঠিক করা হয়।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Packed vs Unpacked Struct",
+    "headers": ["Feature", "Packed `struct`", "Unpacked `struct`"],
+    "rows": [
+      ["Default mode?", "No (`packed` keyword লাগে)", "Yes (default)"],
+      ["Memory layout", "Gap ছাড়া single vector", "Tool-dependent"],
+      ["Allowed members", "শুধু packed/integer types", "যেকোনো data type"],
+      ["RTL synthesizable?", "Yes", "সাধারণত Avoid করা হয়"]
+    ]
+  },
+  "commonMistakes": [
+    "`new[n](arr)`-এ `(arr)` বাদ দিলে resize করার সময় আগের সব element মুছে গিয়ে `0` হয়ে যায়।",
+    "`int` একটি predefined integer type হওয়ায় `int [7:0] x;` লিখলে strict compiler-এ error দেয়।",
+    "RTL-এ `packed` keyword ছাড়া `struct` declare করলে সেটি unpacked হয়ে যায়।"
+  ],
+  "interviewNotes": [
+    "Dynamic array-কে আগের data অক্ষত রেখে resize করার syntax কী? — `arr = new[arr.size() + n](arr);`।",
+    "`array.delete()` করলে dynamic array-এর size কত হয়? — `0`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are preparing a packet buffer utility module (`pkt_buf`) for a simulation scoreboard that collects variable-length frames arriving from two independent ingress ports and stores metadata headers for RTL synthesis compatibility.",
+    "tasks": [
+      "Define a reusable metadata header type that packs cleanly with no gaps for RTL arithmetic/logical use, and contrast it with an unpacked alternative.",
+      "Store incoming frame payloads from two separate ingress arrays into dynamically allocated buffers, expand one buffer while preserving its existing contents, merge both buffers into a combined frame array, and clear the temporary buffer afterwards.",
+      "Declare both a valid 8-bit packed vector and a dynamic array of integers correctly, explaining why adding a packed dimension directly onto `int` fails in strict SystemVerilog."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Personal SystemVerilog Notes (Q&A tab)",
+      "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
+      "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    }
+  ]
+}

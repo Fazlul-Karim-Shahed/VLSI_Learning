@@ -384,7 +384,8 @@ export function TopicPage() {
   }
 
   const { subject, category, topic, prevTopic, nextTopic } = ctx;
-  const isInterviewQuestions = category.id === 'interview-questions';
+  const isInterviewQuestions =
+    category.id === 'interview-questions' || category.id === 'personal-qa-notes';
 
   return (
     <div className="reader-layout">

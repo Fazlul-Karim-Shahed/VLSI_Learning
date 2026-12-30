@@ -1,0 +1,93 @@
+{
+  "id": "sv-qa-virtual-abstract",
+  "subjectId": "systemverilog",
+  "categoryId": "personal-qa-notes",
+  "title": "Virtual Class, Virtual & Pure Virtual Q&A",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `virtual class` (abstract class), `virtual` method ও `pure virtual` method (Q8)-এর ৪টি কোড উদাহরণ, ৪টি scenario চেকলিস্ট এবং একটি output গটচা।",
+  "difficulty": "intermediate",
+  "tags": ["personal-qa", "virtual class", "abstract", "virtual method", "pure virtual"],
+  "addedDate": "2026-12-30",
+  "order": 3,
+  "keyRules": [
+    "`virtual class` সরাসরি instantiate (`new()`) করা যায় না—শুধু derive (`extends`) করা যায়।",
+    "`virtual` method-এর base class-এ body থাকে এবং child-এ override করা ঐচ্ছিক।",
+    "`pure virtual` method-এর কোনো body (`begin`/`end`) থাকতে পারে না এবং এটি কেবল `virtual class`-এর ভেতর declare করে child-এ override করা বাধ্যতামূলক।"
+  ],
+  "usage": "Base testbench class তৈরি এবং 4টি class/method combination দ্রুত মনে রাখার জন্য।",
+  "sections": [
+    {
+      "heading": "8. What is virtual class and what is virtual function?",
+      "summary": "**Virtual/Abstract class** হলো subclass-এর একটি prototype যা সরাসরি `new()` করা যায় না। **`virtual` method**-এ default implementation থাকে এবং override ঐচ্ছিক। **`pure virtual` method**-এ কোনো implementation থাকে না, এটি কেবল `virtual class`-এ লেখা যায় এবং concrete child-এ অবশ্যই override করতে হয়।",
+      "bullets": [
+        "**4 scenarios to remember**:",
+        "Normal class → `virtual` method (বৈধ)",
+        "Normal class → `pure virtual` method (অবৈধ — compile error)",
+        "`virtual class` → `virtual` method (বৈধ)",
+        "`virtual class` → `pure virtual` method (বৈধ — concrete child-এ override বাধ্যতামূলক)"
+      ],
+      "codeExamples": [
+        {
+          "title": "Virtual (abstract) class extended by Child",
+          "language": "systemverilog",
+          "code": "virtual class Parent;\n  int x = 10;\n  function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  function void display();\n    $display(\"[Child] :: x = %0d\", x);\n  endfunction\nendclass\nmodule main();\n  Child c;\n  initial begin\n    c = new();\n    c.x = 20;\n    c.display(); \n  end\nendmodule",
+          "output": "# KERNEL: [Child] :: x = 20",
+          "explanation": "`Parent` সরাসরি instantiate করা হয়নি; `Child` তাকে `extends` করে `new()`-এর মাধ্যমে `c.display()` চালিয়েছে।"
+        },
+        {
+          "title": "Virtual method with parent handle holding child object",
+          "language": "systemverilog",
+          "code": "class Parent;\n  int x = 10;\n  virtual function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  function void display();\n    $display(\"[Child] :: x = %0d\", x);\n  endfunction\nendclass\nmodule main();\n  Parent p;\n  Child c;\n  initial begin\n    c = new();\n    p = c;\n    p.display(); \n  end\nendmodule",
+          "output": "# KERNEL: [Parent] :: x = 10  (note from doc: only if Child omits display())",
+          "explanation": "**গুরুত্বপূর্ণ নোট**: Google Doc-এ এই অংশে `# KERNEL: [Parent] :: x = 10` পেস্ট করা ছিল এবং নিচে লেখা ছিল যে *`Child`-এ `display()` না থাকলে* `Parent`-এর version চলে। যেহেতু এই কোডে `Child::display()` define করা আছে এবং `Parent::display()` হলো `virtual`, তাই আসলে runtime-এ **`[Child] :: x = 10`** প্রিন্ট হবে!"
+        },
+        {
+          "title": "Wrong code: pure virtual method with a body",
+          "language": "systemverilog",
+          "code": "virtual class Parent;\n  int x = 10;\n  pure virtual function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  function void display();\n    $display(\"[Child] :: x = %0d\", x);\n  endfunction\nendclass\nmodule main();\n  Child c;\n  initial begin\n    c = new();\n    c.display(); \n  end\nendmodule",
+          "explanation": "`pure virtual` method-এর ভেতর কোনো implementation (`$display(...)` বা `endfunction`) লেখা যায় না—তাই এই কোডে compile error হবে।"
+        },
+        {
+          "title": "Right code: pure virtual prototype without body",
+          "language": "systemverilog",
+          "code": "virtual class Parent;\n  int x = 10;\n  pure virtual function void display();\nendclass\nclass Child extends Parent;\n  function void display();\n    $display(\"[Child] :: x = %0d\", x);\n  endfunction\nendclass\nmodule main();\n  Child c;\n  initial begin\n    c = new();\n    c.display(); \n  end\nendmodule",
+          "output": "# KERNEL: [Child] :: x = 10",
+          "explanation": "`pure virtual function void display();` শুধু prototype হিসেবে রেখে `Child`-এ তার body implement করায় কোডটি সঠিকভাবে `[Child] :: x = 10` প্রিন্ট করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "4 Class/Method Scenarios",
+    "headers": ["Class Type", "Method Type", "Valid?"],
+    "rows": [
+      ["Normal class", "`virtual` method", "Yes"],
+      ["Normal class", "`pure virtual` method", "No (compile error)"],
+      ["`virtual class`", "`virtual` method", "Yes"],
+      ["`virtual class`", "`pure virtual` method", "Yes (must override in concrete child)"]
+    ]
+  },
+  "commonMistakes": [
+    "`pure virtual` method-এর পর `endfunction` বা body লিখে ফেলা।",
+    "Parent-এ `virtual` থাকার পরও `Child` override থাকলে `Parent` প্রিন্ট হবে মনে করা।"
+  ],
+  "interviewNotes": [
+    "কোন class-এ `pure virtual` method declare করা অবৈধ? — Normal (non-virtual) class-এ।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a reusable verification base packet (`BasePkt`) that forces every protocol subclass to provide its own `display()` logic while optionally supporting a fallback diagnostic helper.",
+    "tasks": [
+      "Prevent `BasePkt` from being instantiated directly while enforcing that concrete subclasses implement `display()`.",
+      "Demonstrate the difference in execution when a parent handle invokes an overridden `virtual` method versus one that is not overridden in the child.",
+      "Test all four combinations of normal/virtual class with virtual/pure-virtual methods and note which combination fails to compile."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Personal SystemVerilog Notes (Q&A tab)",
+      "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
+      "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    }
+  ]
+}

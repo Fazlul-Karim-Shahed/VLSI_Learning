@@ -1,0 +1,66 @@
+{
+  "id": "sv-qa-assertions-mailbox",
+  "subjectId": "systemverilog",
+  "categoryId": "personal-qa-notes",
+  "title": "Assertions & Mailbox vs Queue Q&A",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `@(posedge CLK)` বনাম `$rose(CLK)` (Q5) এবং `mailbox` বনাম `queue` ও mailbox-এর ব্যবহার।",
+  "difficulty": "intermediate",
+  "tags": ["personal-qa", "assertions", "rose", "posedge", "mailbox", "queue", "ipc"],
+  "addedDate": "2026-12-30",
+  "order": 5,
+  "keyRules": [
+    "`$rose(sig)` Preponed region-এ sample করে, rising edge detection-এর জন্য অন্তত ২টি cycle লাগে এবং `0`/`1` রিটার্ন করে।",
+    "`@(posedge clk)` হলো একটি event control যা positive edge আসা পর্যন্ত অপেক্ষা করে এবং কোনো মান রিটার্ন করে না।",
+    "`mailbox` হলো built-in class যা semaphore ব্যবহার করে multi-thread পরিবেশে atomic FIFO push/pop নিশ্চিত করে; index দিয়ে access করা যায় না।"
+  ],
+  "usage": "Assertion sampling-এর edge check এবং testbench component-এর মধ্যে thread-safe communication নির্বাচন করার জন্য।",
+  "sections": [
+    {
+      "heading": "5. What is @(posedge CLK) and what is $rose(CLK)? Any difference between them?",
+      "summary": "**`$rose`** একটি system function যা **Preponed region**-এ signal sample করে rising edge হয়েছে কি না তা যাচাই করে (অন্তত 2 cycle লাগে) এবং **`0`/`1` রিটার্ন করে**। বিপরীতে **`@(posedge CLK)`** হলো একটি event control যা positive edge আসা পর্যন্ত procedural block-কে অপেক্ষা করায় এবং কোনো value রিটার্ন করে না।",
+      "bullets": [
+        "**Preponed region**: প্রতিটি time slot-এর শুরুতে (previous time slot-এর শেষে স্থির হওয়া মান) একবার sample করা হয়।",
+        "**মূল পার্থক্য**: `$rose()` `0`/`1` boolean মান রিটার্ন করে; `@(posedge clk)` কিছু রিটার্ন করে না।"
+      ]
+    },
+    {
+      "heading": "SystemVerilog Mailbox vs Queue & where is a mailbox used?",
+      "summary": "`mailbox` দেখতে queue-এর মতো হলেও এটি আসলে একটি built-in class যা ভিতরে **semaphore** ব্যবহার করে atomic FIFO push/pop নিয়ন্ত্রণ করে। `queue` থেকে front/back push-pop এবং index দিয়ে সরাসরি access করা গেলেও `mailbox`-এ index access নেই—কেবল FIFO order-এ item নেওয়া যায়।",
+      "bullets": [
+        "**Where is a mailbox used?**: যখন একাধিক parallel thread-এর মধ্যে deterministic ও conflict-free উপায়ে data share করতে হয় (যেমন generator → driver বা monitor → scoreboard)।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "`mailbox` vs `queue`",
+    "headers": ["Feature", "`mailbox`", "`queue`"],
+    "rows": [
+      ["Type", "Built-in class (uses semaphores)", "Unpacked dynamic data type"],
+      ["Random index access", "No (FIFO order only)", "Yes (`q[i]`)"],
+      ["Multi-thread safety", "Atomic blocking/non-blocking IPC", "No built-in thread blocking"]
+    ]
+  },
+  "commonMistakes": [
+    "`mailbox`-এর ভেতর নির্দিষ্ট index (`mbx[0]`) দিয়ে data access করার চেষ্টা করা।"
+  ],
+  "interviewNotes": [
+    "`$rose(sig)` এবং `@(posedge clk)`-এর প্রধান পার্থক্য কী? — `$rose()` Preponed region-এ sample করে `0`/`1` রিটার্ন করে; `@(posedge clk)` শুধু edge-এর জন্য wait করে, কিছু রিটার্ন করে না।",
+    "Parallel threads-এর মধ্যে FIFO communication-এ `queue`-এর বদলে `mailbox` কেন ভালো? — কারণ `mailbox` built-in semaphore ব্যবহার করে atomic push/pop নিশ্চিত করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a concurrent producer-consumer channel and an edge-detection assertion checker inside a SystemVerilog verification environment.",
+    "tasks": [
+      "Contrast when to use `@(posedge sig)` inside procedural logic versus `$rose(sig)` inside an assertion, accounting for the sampling region and return value.",
+      "Choose between a `mailbox` and a `queue` for deterministic transaction transfer between parallel generator and driver threads, justifying atomic FIFO behavior and index-access trade-offs."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Personal SystemVerilog Notes (Q&A tab)",
+      "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
+      "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    }
+  ]
+}

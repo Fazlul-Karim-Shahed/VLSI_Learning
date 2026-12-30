@@ -1,0 +1,55 @@
+{
+  "id": "sv-qa-constraints",
+  "subjectId": "systemverilog",
+  "categoryId": "personal-qa-notes",
+  "title": "Alternating Even/Odd Constraint Q&A",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া dynamic array-এ alternating even/odd constraint লেখার draft কোড এবং তার syntax/logic ভুলগুলোর সংশোধিত ব্যাখ্যা।",
+  "difficulty": "advanced",
+  "tags": ["personal-qa", "constraints", "randomization", "foreach", "dynamic array"],
+  "addedDate": "2026-12-30",
+  "order": 6,
+  "keyRules": [
+    "`constraint` block-এ `=` (assignment) নয়, বরং `==` (equality) ও block header-এ `constraint con { ... }` (কোনো `=` ছাড়া) ব্যবহার করতে হয়।",
+    "Strict SystemVerilog-এ `rand bit [3:0]` বৈধ; `rand int [3:0]` অবৈধ কারণ `int` আগে থেকেই 32-bit packed।",
+    "`i+1/2 === 1` operator precedence-এর কারণে `i + 0 == 1` হয়ে যায়; even/odd index চেক করতে `i % 2 == 0` ব্যবহার করতে হয়।"
+  ],
+  "usage": "Interview-এর live constraint coding প্রশ্নে সাধারণ syntax ও precedence ভুল এড়ানোর জন্য।",
+  "sections": [
+    {
+      "heading": "Constraint draft: Dynamic array (size 15–20) with alternating even and odd elements",
+      "summary": "নিচে Google Doc-এ রাখা মূল draft কোডটি দেওয়া হলো, যেখানে live coding-এ সাধারণত ঘটে এমন ৫টি syntax/logic ভুল আছে।",
+      "codeExamples": [
+        {
+          "title": "Original draft snippet from Google Doc (contains 5 bugs)",
+          "language": "systemverilog",
+          "code": "class packet;\n\trand int [3:0] a[];\n\trand int [3:0] even;\n\trand int [3:0] odd;\n\tconstraint con = {\n\t\ta.size() inside {[15:20]};\n\t\teven%2 === 0'\n\t\todd%2 === 1;\n\t\tforeach(a[i])\n\t\t\tif(i+1/2 === 1)\n\t\t\t\ta[i] = even;\n\t\t\telse\n\t\t\t\ta[i] = odd;\n\t}\nendclass\nmodule main;\n\tpacket pkt;\n\tinitial begin\n\t\tpkt = new();\n\t\tpkt.randomize();\n\tend\nendmodule",
+          "explanation": "মূল ভুলগুলো: (১) `int [3:0]` → **`bit [3:0]`** (অথবা plain `int`), (২) `constraint con = {` → **`=` বাদ দিতে হবে**, (৩) `even%2 === 0'` → **`even % 2 == 0;`** (constraint-এ `==` ও শেষে `;`, single quote নয়), (৪) `i+1/2 === 1` → **`(i % 2) == 0`**, এবং (৫) `a[i] = even;` → **`a[i] == even;`** (`constraint`-এ equality `==`)। আর শেষে `randomize()`-এর return value check (`assert(pkt.randomize());`) করা ভালো অভ্যাস।"
+        }
+      ]
+    }
+  ],
+  "commonMistakes": [
+    "`constraint` block-এ `=` লেখা (`==` না দিয়ে) এবং `constraint con = {` লেখা।",
+    "Case equality (`===`) দিয়ে constraint expression লেখা—solver সাধারণত logical equality (`==`) চায়।"
+  ],
+  "interviewNotes": [
+    "`foreach(a[i])`-এ alternating even/odd index ধরার সবচেয়ে পরিষ্কার condition কী? — `if (i % 2 == 0)`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are implementing a constrained-random stimulus packet (`packet`) whose dynamic payload array must hold between 15 and 20 4-bit elements alternating between a randomized even value and a randomized odd value.",
+    "tasks": [
+      "Fix all syntax, data-type, operator-precedence, and constraint-operator errors present in the original draft snippet.",
+      "Ensure `a.size()` is bounded cleanly, `even` and `odd` satisfy parity rules, and elements alternate accurately across all indices.",
+      "Check the return status of `randomize()` and print the generated array to verify alternating parity."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Personal SystemVerilog Notes (Q&A tab)",
+      "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
+      "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    }
+  ]
+}

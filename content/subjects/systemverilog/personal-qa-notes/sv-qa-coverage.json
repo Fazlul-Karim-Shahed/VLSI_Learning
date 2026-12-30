@@ -1,0 +1,101 @@
+{
+  "id": "sv-qa-coverage",
+  "subjectId": "systemverilog",
+  "categoryId": "personal-qa-notes",
+  "title": "Functional & Code Coverage Q&A",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া `coverpoint`-এ সংক্ষেপে 256 bins তৈরি (Q1), নির্দিষ্ট কিছু test-এ coverage বন্ধ রাখা (Q2), এবং Functional বনাম Code Coverage-এর ধরনসমূহ (Q4)।",
+  "difficulty": "intermediate",
+  "tags": ["personal-qa", "coverage", "covergroup", "bins", "code coverage", "functional coverage"],
+  "addedDate": "2026-12-30",
+  "order": 4,
+  "keyRules": [
+    "`bins addr[256] = {[0:$]};` হলো সবচেয়ে সংক্ষিপ্ত উপায়ে 256টি auto-partitioned bin তৈরির syntax।",
+    "নির্দিষ্ট কিছু regression test-এ coverage না চাইলে ওই test-গুলোর simulator command-এ `-coverage` switch বাদ দিতে হয়।",
+    "Functional coverage user-defined (testplan features); Code coverage tool-generated (statement/line, block, branch/decision, condition/expression, FSM, toggle)।"
+  ],
+  "usage": "Coverage interview প্রশ্ন এবং regression command control রিভিশনের জন্য।",
+  "sections": [
+    {
+      "heading": "1. Can you write a covergroup? Let's say you have an item called address; how will you write the coverpoint to generate 256 bins (shortest way)?",
+      "summary": "Coverage হলো একটি user-defined metric যা আমাদের testbench দিয়ে কয়টি feature বা RTL line exercised হয়েছে তা পরিমাপ করে। সবচেয়ে সংক্ষিপ্তভাবে 256টি bin বানাতে `bins addr[256] = {[0:$]};` লেখা হয়।",
+      "codeExamples": [
+        {
+          "title": "UVM subscriber covergroup with 256 address bins",
+          "language": "systemverilog",
+          "code": "class subscriber extends uvm_subscriber #(seq_item);\n\tcovergroup cover_group with function sample(seq_item item);\n\t\tcg1: coverpoint item.addr {\n\t\t\tbins addr[256] = {[0:$]}; // 256 bins from 0 to max width range\n}\n\tendgroup\n\tfunction new(name = \"subscriber\", uvm_component parent = null);\n\t\tsuper.new(name, parent);\n\t\tcover_group = new();\n\tendfunction\n\tfunction write(seq_item t);\n\t\tcover_group.sample(t);\nendfunction \nendclass",
+          "explanation": "`covergroup ... with function sample(seq_item item)` ব্যবহার করে `write()` থেকে সরাসরি transaction sample করা হয়েছে, এবং `bins addr[256] = {[0:$]};` পুরো `0..max` range-কে 256টি bin-এ ভাগ করে দেয়।"
+        }
+      ]
+    },
+    {
+      "heading": "2. Suppose you have 100 tests; among these tests we don't need coverage for some tests. How will you do that?",
+      "summary": "যে test-গুলোতে coverage প্রয়োজন নেই, সেগুলোর simulation command-এ **coverage switch** (`-coverage all`) যোগ করবেন না।",
+      "codeExamples": [
+        {
+          "title": "Xcelium/Incisive command enabling coverage",
+          "language": "bash",
+          "code": "irun -access +rwc -coverage all -covoverwrite -covtest spi_transfer_test_$i",
+          "explanation": "যে test-গুলোর coverage দরকার, শুধু সেগুলোতেই `-coverage all` (এবং `-covoverwrite`, `-covtest`) flag রাখা হয়; বাকি test-গুলোতে এগুলো বাদ দিয়ে run করলে coverage সংগ্রহ বন্ধ থাকে।"
+        }
+      ]
+    },
+    {
+      "heading": "4. What are Code Coverage and Functional Coverage?",
+      "summary": "**Functional Coverage** হলো user-defined metric যা testplan-এর কয়টি feature cover হয়েছে তা যাচাই করে। **Code Coverage** tool নিজেই তৈরি করে এবং RTL-এর কতটুকু line/branch/expression/FSM/toggle run হয়েছে তা মাপে।",
+      "bullets": [
+        "**Statement/Line coverage**: Simulation-এ কয়টি executable line বা statement run হয়েছে তা মাপে।",
+        "**Block coverage**: `begin-end`, `if-else`, `case`, `while`, বা `for` block-এর মতো statement group কতটুকু cover হয়েছে তা দেখে।",
+        "**Branch/Decision coverage**: `if-else`, `case`, ও ternary (`?:`)-এর true ও false উভয় পথ exercised হয়েছে কি না তা মাপে।",
+        "**Conditional & Expression coverage**: Boolean condition কতবার true/false হয়েছে এবং RHS expression-এর সব truth-table combination কতটুকু cover হয়েছে তা যাচাই করে।",
+        "**FSM coverage**: সব state ও state transition cover হয়েছে কি না তা মাপে।",
+        "**Toggle coverage**: সব bit `0→1` এবং `1→0` transition করেছে কি না তা দেখে।"
+      ],
+      "codeExamples": [
+        {
+          "title": "Statement, block & branch coverage example",
+          "language": "systemverilog",
+          "code": "always @ (posedge clk) begin //always block\n  if( X > Y) begin // if block (Line 1)\n    Result = X - Y; // Line 2\n  end else begin // else block (Line 3)\n    Result = X + Y; // Line 4\n  end\nend",
+          "explanation": "এই উদাহরণে ৪টি line/statement, ৩টি block (`always`, `if`, `else`), এবং ১টি branch (`if (X > Y)`—true ও false উভয় case) পরিমাপ হয়।"
+        },
+        {
+          "title": "Expression coverage example",
+          "language": "systemverilog",
+          "code": "Result = (X && Y) || (Z)",
+          "explanation": "৩টি Boolean input (`X`, `Y`, `Z`)-এর কোন কোন truth-table combination `Result`-কে true বা false করেছে তা expression coverage track করে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Functional Coverage vs Code Coverage",
+    "headers": ["Feature", "Functional Coverage", "Code Coverage"],
+    "rows": [
+      ["Who defines it?", "Verification engineer (user-defined)", "Simulator tool (automatic)"],
+      ["What it measures", "Testplan features & scenarios", "RTL lines, blocks, branches, expressions, FSM, toggles"]
+    ]
+  },
+  "commonMistakes": [
+    "`100%` code coverage পেলেই verification শেষ মনে করা—feature miss থাকলে functional coverage কম থাকতে পারে।",
+    "যে test-এ coverage দরকার নেই সেখানেও `-coverage all` চালু রেখে regression time ও disk space নষ্ট করা।"
+  ],
+  "interviewNotes": [
+    "Statement coverage আর Block coverage-এর মূল পার্থক্য কী? — Statement প্রতিটি একক line গোনে, আর Block `begin-end`/`if-else`-এর মতো statement group গোনে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are setting up coverage collection in an SPI verification regression with a mix of smoke tests and full feature tests, tracking an `addr` field inside a subscriber.",
+    "tasks": [
+      "Write a compact `covergroup` with a parameterized `sample()` method that splits the full address range into 256 equal bins.",
+      "Configure your regression flow so coverage flags are enabled only on selected tests and disabled on the rest.",
+      "Identify which code coverage metrics apply to a clocked `if-else` block and a 3-input Boolean expression, and explain why functional coverage is still required alongside 100% code coverage."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Personal SystemVerilog Notes (Q&A tab)",
+      "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
+      "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    }
+  ]
+}

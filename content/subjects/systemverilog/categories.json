@@ -94,5 +94,11 @@
     "name": "Interview Questions",
     "description": "Curated SystemVerilog interview question sets covering RTL, OOP, constraints, assertions, scheduling, and verification.",
     "order": 16
+  },
+  {
+    "id": "personal-qa-notes",
+    "name": "Personal Q&A Notes",
+    "description": "Personal SystemVerilog Q&A notes and code experiments imported from Google Docs (arrays, struct, copy, encapsulation, virtual methods, coverage, assertions, mailbox, constraints).",
+    "order": 17
   }
 ]

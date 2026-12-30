@@ -1,0 +1,120 @@
+{
+  "id": "sv-qa-encapsulation-copy",
+  "subjectId": "systemverilog",
+  "categoryId": "personal-qa-notes",
+  "title": "Shallow vs Deep Copy & Encapsulation Q&A",
+  "summary": "Google Doc-এর Q&A ট্যাব থেকে নেওয়া shallow copy বনাম deep copy (Q3, ৩টি কোড উদাহরণসহ) এবং `local` বনাম `protected` variable encapsulation (Q6, ৫টি কোড উদাহরণসহ)।",
+  "difficulty": "basic",
+  "tags": ["personal-qa", "shallow copy", "deep copy", "local", "protected", "encapsulation"],
+  "addedDate": "2026-12-30",
+  "order": 2,
+  "keyRules": [
+    "Shallow copy (`p2 = new p1;`) class-এর primitive field copy করে, কিন্তু nested object-এর শুধু **handle** copy করে (memory shared থাকে)।",
+    "Deep copy custom method দিয়ে nested object-সহ পুরো object-এর জন্য আলাদা নতুন memory তৈরি করে।",
+    "`local` member কেবল নিজের host class থেকে এবং `protected` member host ও derived class থেকে access করা যায়; বাইরের module থেকে সরাসরি নয়।"
+  ],
+  "usage": "Object copy-এর সময় shared nested handle bug ধরা এবং encapsulation access error এড়ানোর জন্য।",
+  "sections": [
+    {
+      "heading": "3. Difference between Deep Copy and Shallow Copy?",
+      "summary": "**Shallow Copy** (`new p1`) শুধুমাত্র outer object-এর জন্য নতুন memory বানায় এবং nested object-এর কেবল **handle** copy করে (তাই nested object-এর memory shared থাকে)। **Deep Copy** custom method দিয়ে nested object-সহ সবকিছু আলাদা নতুন memory-তে copy করে।",
+      "codeExamples": [
+        {
+          "title": "Shallow copy where nested handle t is initialized separately",
+          "language": "systemverilog",
+          "code": "class test;\n  int a;\n  int b;\n  function new();\n    a = 10;\n    b = 20;\n  endfunction\n  function void display(string s);\n    $display(\"[Test of %s] :: a = %0d, b = %0d\",s, a, b);\n  endfunction\nendclass\nclass Packet;\n  int x;\n  int y;\n  test t;\n  function new();\n    x = 30;\n    y = 40;\n  endfunction\n  function void display(string s);\n    $display(\"[%s] :: x = %0d, y = %0d\", s, x, y);\n  endfunction\nendclass\nmodule main();\n  Packet p1, p2;\n  initial begin\n    p1 = new();\n    p1.display(\"p1\");\n    p1.t = new();\n    p1.t.a = 50;\n    p1.t.b = 60;\n    p1.t.display(\"p1\");\n    p2 = new p1;\n    p2.display(\"p2\");\n    p2.t = new();\n    p2.t.display(\"p2\");\n    // Changing value of p1\n    p1.x = 1;\n    p1.y = 2;\n    p1.display(\"p1\");\n    p2.display(\"p2\");\n    // Changing value of p2\n    p2.x = 3;\n    p2.y = 4;\n    p2.display(\"p2\");\n    p1.display(\"p1\");\n  end\nendmodule",
+          "output": "xcelium> run\n[p1] :: x = 30, y = 40    \n[Test of p1] :: a = 50, b = 60\n[p2] :: x = 30, y = 40    \n[Test of p2] :: a = 10, b = 20\n[p1] :: x = 1, y = 2      \n[p2] :: x = 30, y = 40 \n[p2] :: x = 3, y = 4\n[p1] :: x = 1, y = 2\nxmsim: *W,RNQUIE: Simulation is complete.",
+          "explanation": "`p1.x`/`p1.y` ও `p2.x`/`p2.y` আলাদা memory-তে আছে। তবে এখানে `p2.t = new();` করে আলাদা নতুন `test` object তৈরি করায় `p2.t.a` আবার default `10` হয়েছে—nested object sharing দেখাতে নিচের দ্বিতীয় উদাহরণটি দেখুন।"
+        },
+        {
+          "title": "Shallow copy sharing the nested object memory",
+          "language": "systemverilog",
+          "code": "class test;\n  int a;\n  int b;\n  function new();\n    a = 10;\n    b = 20;\n  endfunction\n  function void display(string s);\n    $display(\"[Test of %s] :: a = %0d, b = %0d\",s, a, b);\n  endfunction\nendclass\nclass Packet;\n  test t;\n  function new();\n    t = new();\n  endfunction\nendclass\nmodule main();\n  Packet p1, p2;\n  initial begin\n    p1 = new();\n    p2 = new p1;\n    p1.t.display(\"p1\");\n    p2.t.display(\"p2\");\n    // Changing value of p1\n    p1.t.a = 1;\n    p1.t.b = 2;\n    p1.t.display(\"p1\");\n    p2.t.display(\"p2\");\n    // Changing value of p2\n    p2.t.a = 3;\n    p2.t.b = 4;\n    p2.t.display(\"p2\");\n    p1.t.display(\"p1\");\n  end\nendmodule",
+          "output": "xcelium> run\n[Test of p1] :: a = 10, b = 20\n[Test of p2] :: a = 10, b = 20\n[Test of p1] :: a = 1, b = 2\n[Test of p2] :: a = 1, b = 2\n[Test of p2] :: a = 3, b = 4\n[Test of p1] :: a = 3, b = 4\nxmsim: *W,RNQUIE: Simulation is complete.\nxcelium> exit",
+          "explanation": "এখানে `p2 = new p1;` করার পর `p1.t` ও `p2.t` একই nested object-এ point করে; তাই `p1.t` বদলালে `p2.t`-ও বদলে যায় (এবং উল্টোটাও ঘটে)।"
+        },
+        {
+          "title": "Deep copy with independent nested object memory",
+          "language": "systemverilog",
+          "code": "class test;\n  int a = 10;\n  int b = 20;\nendclass\nclass Packet;\n  int x;\n  int y;\n  test t;\n  function new();\n    t = new();\n  endfunction\n  function void display(string s);\n    $display(\"[Test of %s] :: a = %0d, b = %0d, x = %0d, y = %0d\",s, t.a, t.b, x, y);\n  endfunction\n  function void deep_copy(Packet p);\n    this.x = p.x;\n    this.y = p.y;\n    this.t.a = p.t.a;\n    this.t.b = p.t.b;\n  endfunction\nendclass\nmodule main();\n  Packet p1, p2;\n  initial begin\n    p1 = new();\n    p2 = new();\n    p2.deep_copy(p1);\n    p1.display(\"p1\");\n    p2.display(\"p2\");\n    // Changing value of p1\n    p1.t.a = 1;\n    p1.t.b = 2;\n    p1.x = 5;\n    p1.y = 6;\n    p1.display(\"p1\");\n    p2.display(\"p2\");\n    // Changing value of p2\n    p2.t.a = 3;\n    p2.t.b = 4;\n    p2.x = 5;\n    p2.y = 6;\n    p2.display(\"p2\");\n    p1.display(\"p1\");\n  end\nendmodule",
+          "output": "xcelium> run\n[Test of p1] :: a = 10, b = 20, x = 0, y = 0\n[Test of p2] :: a = 10, b = 20, x = 0, y = 0\n[Test of p1] :: a = 1, b = 2, x = 5, y = 6\n[Test of p2] :: a = 10, b = 20, x = 0, y = 0\n[Test of p2] :: a = 3, b = 4, x = 5, y = 6\n[Test of p1] :: a = 1, b = 2, x = 5, y = 6\nxmsim: *W,RNQUIE: Simulation is complete.\nxcelium> exit",
+          "explanation": "`p2 = new();` করার পর `p2.deep_copy(p1)` সব field ও nested `t`-এর মান আলাদা memory-তে copy করে—তাই `p1` ও `p2` একে অপরকে মোটেই প্রভাবিত করে না।"
+        }
+      ]
+    },
+    {
+      "heading": "6. What does it mean by local and protected variables? How are they accessible outside a class?",
+      "summary": "**`local`** variable কেবল নিজের host class থেকেই access করা যায় (child class থেকেও নয়)। **`protected`** variable host class এবং derived (child) class থেকে access করা যায়। কোনোটিই বাইরের module থেকে সরাসরি access করা যায় না—তবে class-এর public **method/function** দিয়ে access করা সম্ভব।",
+      "codeExamples": [
+        {
+          "title": "Direct access to local variable (compile error)",
+          "language": "systemverilog",
+          "code": "class Parent;\n  local int x = 10;\n  int y = 20;\nendclass\nmodule main();\n  Parent p;\n  initial begin\n    p = new();\n    $display(\"[Module] :: x = %0d\", p.x);  // p.x is direct access. Can't do that\n  end\nendmodule",
+          "output": "solution.v:13: error: Local property x is not accessible in this context. (scope=main)\n1 error(s) during elaboration",
+          "explanation": "বাইরের `main` module থেকে `p.x` সরাসরি access করতে চাওয়ায় elaboration error এসেছে।"
+        },
+        {
+          "title": "Accessing local variable via a class method",
+          "language": "systemverilog",
+          "code": "class Parent;\n  local int x = 10;\n  int y = 20;\n  function void display();\n    $display(\"[Parent] :: x = %0d, y = %0d\", x, y);\n  endfunction\nendclass\nmodule main();\n  Parent p;\n  initial begin\n    p = new();\n    // $display(\"[Module] :: x = %0d\", p.x);  // p.x is direct access. Can't do that\n    p.display();\n  end\nendmodule",
+          "output": "[Parent] :: x = 10, y = 20",
+          "explanation": "`Parent`-এর public `display()` method নিজের ভেতরের `local x` safely প্রিন্ট করতে পারে।"
+        },
+        {
+          "title": "Direct access to protected variable from module (compile error)",
+          "language": "systemverilog",
+          "code": "class Parent;\n  protected int x = 10;\n  function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  int a = 15;\n  function void display();\n    $display(\"[Child] :: x = %0d, a = %0d\", x, a);  // Can access\n  endfunction\nendclass\nmodule main();\n  Parent p;\n  Child c;\n  initial begin\n    p = new();\n    $display(\"[Module] :: x = %0d\", p.x);  // Cant direct access\n  end\nendmodule",
+          "output": "xmvlog: *E,CLSNPO (testbench.sv,25|38): Access to protected member 'x' in class 'Parent' is not allowed here.",
+          "explanation": "`protected` হলেও `main` module থেকে `p.x` সরাসরি access করা অবৈধ।"
+        },
+        {
+          "title": "Accessing protected variable via a class method",
+          "language": "systemverilog",
+          "code": "class Parent;\n  protected int x = 10;\n  function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  int a = 15;\n  function void display();\n    $display(\"[Child] :: x = %0d, a = %0d\", x, a);\n  endfunction\nendclass\nmodule main();\n  Parent p;\n  Child c;\n  initial begin\n    p = new();\n    p.display();   // Can access\n  end\nendmodule",
+          "output": "[Parent] :: x = 10",
+          "explanation": "Module সরাসরি `p.x` না ধরে `p.display()` কল করায় বৈধভাবে মান প্রিন্ট হয়েছে।"
+        },
+        {
+          "title": "Edge-case check: Child trying to access Parent's local variable",
+          "language": "systemverilog",
+          "code": "class Parent;\n  local int x = 10;\n  function void display();\n    $display(\"[Parent] :: x = %0d\", x);\n  endfunction\nendclass\nclass Child extends Parent;\n  int a = 15;\n  function void display();\n    $display(\"[Child] :: x = %0d, a = %0d\", x, a);\n  endfunction\nendclass\nmodule main();\n  Parent p;\n  Child c;\n  initial begin\n    c = new();\n    c.display();\n  end\nendmodule",
+          "explanation": "Google Doc-এ `Lets think:` হিসেবে রাখা কেস—এখানে `x` হলো `Parent`-এর **`local`** member, তাই `Child::display()` থেকে `x` সরাসরি access করলে **compile error** হবে! `Child`-এ access দিতে হলে `x`-কে `protected` করতে হবে অথবা `super.display()` কল করতে হবে।"
+        }
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Access Visibility Summary",
+    "headers": ["Scope", "`public` (default)", "`protected`", "`local`"],
+    "rows": [
+      ["Same (host) class", "Yes", "Yes", "Yes"],
+      ["Derived (child) class", "Yes", "Yes", "No (compile error)"],
+      ["External module / unrelated class", "Yes", "No (method needed)", "No (method needed)"]
+    ]
+  },
+  "commonMistakes": [
+    "`p2 = new p1;` করলে nested object-ও আলাদাভাবে copy হয়ে যায় মনে করা—আসলে শুধু nested handle copy হয়।",
+    "Derived (child) class থেকে parent-এর `local` variable সরাসরি access করার চেষ্টা করা।"
+  ],
+  "interviewNotes": [
+    "Shallow copy-তে nested object বদলালে original object কি প্রভাবিত হয়? — হ্যাঁ, কারণ উভয়েই একই nested object handle শেয়ার করে।",
+    "বাইরের module থেকে `local` বা `protected` variable-এর মান কীভাবে জানা যায়? — ওই class-এর একটি public method/getter function কল করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a transaction class (`Packet`) containing a nested configuration object (`Cfg`) where sensitive fields must be protected from accidental direct edits by external modules while allowing derived packet types to inspect shared base metadata.",
+    "tasks": [
+      "Implement both shallow copying and a custom deep-copy routine, demonstrating how modifying the nested `Cfg` object differs between the two.",
+      "Restrict an internal security token to the base class only (`local`) and a base header field to base and derived classes (`protected`), exposing read access to external modules only through methods.",
+      "Verify what happens when a derived class attempts to reference the base class's `local` token directly versus via the base class's method."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Personal SystemVerilog Notes (Q&A tab)",
+      "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
+      "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    }
+  ]
+}
