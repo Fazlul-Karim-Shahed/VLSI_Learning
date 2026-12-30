@@ -1,0 +1,193 @@
+{
+  "id": "arrays-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "arrays",
+  "title": "Chapter Summary: Arrays",
+  "summary": "SystemVerilog চার ধরনের array দেয়—**static** (packed ও unpacked), **dynamic** (`[]`), **queue** (`[$]`), এবং **associative** (`[key_type]`)—যাতে fixed RTL bus থেকে শুরু করে sparse transaction scoreboard সবই দক্ষভাবে মডেল করা যায়। এর পাশাপাশি built-in **array manipulation methods** (`with` clause) ও **streaming operators** (`{>>{}}`, `{<<{}}`) হাতে loop বা shift/mask না লিখেই filter, sort, reduce ও pack/unpack করা সহজ করে।",
+  "difficulty": "basic",
+  "tags": ["chapter-summary", "revision", "systemverilog", "arrays", "packed", "unpacked", "dynamic", "queue", "associative", "streaming"],
+  "addedDate": "2026-12-30",
+  "order": 9,
+  "keyRules": [
+    "Declaration syntax দেখেই array চিনুন: compile-time range → **static**, `[]` → **dynamic**, `[$]`/`[$:N]` → **queue**, `[key_type]` → **associative**।",
+    "Dimension নামের **আগে** থাকলে **packed** (contiguous bits; কেবল `bit`/`logic`/`reg`/enum/packed struct); নামের **পরে** থাকলে **unpacked** (আলাদা element; যেকোনো type)।",
+    "**Dimension speed rule**: Packed সবসময় unpacked-এর চেয়ে দ্রুত বদলায়—packed-এ **নামের কাছেরটি** fastest, unpacked-এ **নাম থেকে দূরেরটি (last declared)** fastest।",
+    "Dynamic array-এ পুরোনো মান রেখে resize করতে **`arr = new[new_size](arr);`** দিন (`(arr)` বাদ দিলে data reset হয়); `delete()` কেবল পুরো array মুছে।",
+    "Queue `[$:N]`-এর সর্বোচ্চ capacity **`N+1`**; empty queue pop করলে default value দেয় (আগে `size()` চেক করুন); class queue-তে `%p` শুধু handle দেখায়।",
+    "Associative array শুধু write/ref-এ allocate হয় এবং `foreach`/`%p`/`first`/`next` সবসময় **sorted key order**-এ চলে; `first()`/`last()`/`next()`/`prev()` status `int` রিটার্ন করে, key আসে `ref` argument-এ।",
+    "Array manipulation-এ default iterator **`item`**; conditional locator (`find*`)-এ `with` বাধ্যতামূলক, `reverse()`/`shuffle()`-এ নিষিদ্ধ, এবং ordering methods (`sort`, `rsort`, `reverse`, `shuffle`) **in-place mutate** করে।",
+    "Streaming operator-এ **`>>`** slice size **ignore** করে; **`<<`** ডানদিক থেকে `slice_size` block (default **1 bit**, byte নয়) উল্টে দেয় কিন্তু block-এর ভেতরের bit order অক্ষুণ্ণ রাখে।"
+  ],
+  "usage": "RTL bus, byte-lane register ও static memory-র জন্য packed/unpacked static arrays; runtime-sized list-এর জন্য dynamic array; FIFO scoreboard-এর জন্য queue; sparse ID/address table-এর জন্য associative array; এবং serialization/endianness ও scoreboard analytics-এ streaming operators ও array methods ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1. Arrays Overview: Four Categories & Choosing Wisely",
+      "summary": "SystemVerilog-এর ৪টি array category declaration bracket-এর রূপ দেখেই আলাদা করা যায়—প্রতিটি ভিন্ন storage ও access pattern-এর জন্য তৈরি।",
+      "bullets": [
+        "**Static** (packed/unpacked): compile-time fixed size (RTL ও fixed tables)।",
+        "**Dynamic** (`[]`): runtime-এ `new[]` দিয়ে allocate ও resize করা যায়।",
+        "**Queue** (`[$]` / `[$:N]`): দুই প্রান্তে দ্রুত push/pop এবং strict FIFO order।",
+        "**Associative** (`[key_type]`): sparse key (যেমন 32-bit transaction ID বা `string`) দিয়ে lookup; bracket-এর ভেতরের type হলো **key**, নামের আগেরটি হলো **data**।"
+      ]
+    },
+    {
+      "heading": "2–3. Packed Arrays & Unpacked Arrays (Plus Dimension Order)",
+      "summary": "একই variable-এ নামের আগে packed dimension (element-এর bit-width) ও নামের পরে unpacked dimension (element সংখ্যা) একসাথে বসানো যায়।",
+      "bullets": [
+        "**Packed array**: contiguous bits; 1D-এ `a[i]` একটি bit দেয়, 2D+ packed-এ `a[i]` পুরো inner segment দেয়। Synthesis-এ flat vector slice-এর সমান hardware তৈরি করে।",
+        "**Unpacked array**: আলাদা addressable element (`byte`, `struct`, `string`, class, ইত্যাদি); fixed-size unpacked array runtime-এ বড় করা যায় না।",
+        "**Mixed indexing**: সবসময় আগে unpacked index (left-to-right), তারপর packed index। `bit [1:3][1:2] m [1:7][0:2]`-এ দ্রুত→ধীর ক্রম: `[1:2] → [1:3] → [0:2] → [1:7]`।"
+      ]
+    },
+    {
+      "heading": "4. Dynamic Array: Runtime Allocation & Copying",
+      "summary": "Unknown runtime count-এর same-typed list রাখতে `[]` dynamic array ব্যবহৃত হয়; `new[]`-এর আগে `size()` থাকে `0`।",
+      "bullets": [
+        "`arr = '{...};` direct literal assignment-এও IEEE 1800-2012 §7.6 অনুযায়ী auto-resize হয়।",
+        "**Resize preserve**: `arr = new[arr.size()+1](arr);` — `(arr)` না দিলে আগের সব মান default হয়ে যায়।",
+        "**Independent copy**: `id = arr;` element-wise copy করে (shared reference নয়)।",
+        "**Clear**: `delete()` কোনো index argument নেয় না—পুরো array খালি করে `size()` `0` করে।"
+      ]
+    },
+    {
+      "heading": "5. Queue: Bounded/Unbounded FIFO & Class Queues",
+      "summary": "Queue হলো variable-size FIFO structure (`$`), যা indexing/slicing/concatenation এবং dedicated push/pop method উভয়ই সাপোর্ট করে।",
+      "bullets": [
+        "**Bounded `[$:N]`**: সর্বোচ্চ **`N+1`** entry (শেষ index `N`); limit-এর বাইরে push করলে error নয়, warning-সহ excess discard হয়।",
+        "**Methods**: `size()`, `push_front()`, `push_back()`, `pop_front()`, `pop_back()`, `insert(idx, item)`, `delete([idx])`। প্রতিটি `insert`/`delete` পরের index shift করে।",
+        "**Slices & idioms**: `q[$]` শেষ item, `q[$+1] = x` append, `q[1:$]` প্রথম item বাদ, `q = {}` clear (cross-simulator safety-র জন্য dedicated method উত্তম)।",
+        "**Class & nested DA**: `Fruit q[$]`-এ `%p` কেবল handle দেখায় (`foreach` দিয়ে field পড়ুন); `typedef` দিয়ে queue of dynamic arrays তৈরি করা যায়।"
+      ]
+    },
+    {
+      "heading": "6. Associative Array: Sparse Key Lookup & Nesting",
+      "summary": "বিশাল sparse space-এ কেবল populated entry-র জন্য memory খরচ করে key-ভিত্তিক lookup ও sorted traversal দেয়।",
+      "bullets": [
+        "**Allocation rule**: write বা ref pass করলে allocate হয়; missing key শুধু read করলে default value + warning দেয় (entry বানায় না)—অস্তিত্ব যাচাইয়ে **`exists()`** ব্যবহার করুন।",
+        "**Methods**: `num()`/`size()`, `exists(k)`, `delete([k])`, এবং `first(ref k)`/`last(ref k)`/`next(ref k)`/`prev(ref k)` (return মান হলো success `int`)।",
+        "**Order**: int key ascending numeric ও string key alphabetical order-এ থাকে—insertion order নয়।",
+        "**Nesting**: dynamic-of-assoc সরাসরি (`int a[][string];`), কিন্তু assoc-of-dynamic বানাতে আগে **`typedef`** লাগে।"
+      ]
+    },
+    {
+      "heading": "7. Array Manipulation Methods: Locator, Ordering & Reduction",
+      "summary": "Hand-written loop ছাড়াই `with (expression)` (default iterator `item`) ব্যবহার করে search, deduplicate, sort এবং reduce করা যায়।",
+      "table": {
+        "headers": ["Category", "Methods", "`with` Clause", "In-Place Mutation?"],
+        "rows": [
+          ["Conditional Locator", "`find`, `find_index`, `find_first`, `find_first_index`, `find_last`, `find_last_index`", "**Mandatory**", "No"],
+          ["Extrema / Unique", "`min`, `max`, `unique`, `unique_index`", "Optional", "No"],
+          ["Sortable Ordering", "`sort`, `rsort` (e.g. `{x.prio, x.ts}`)", "Optional", "**Yes**"],
+          ["Non-keyed Ordering", "`reverse`, `shuffle`", "**Not allowed**", "**Yes**"],
+          ["Reduction", "`sum`, `product`, `and`, `or`, `xor`", "Optional", "No"]
+        ]
+      },
+      "bullets": [
+        "Expression-ভিত্তিক `unique()` কোন representative রাখবে বা কোন order-এ রিটার্ন করবে তা IEEE standard নির্ধারণ করে না।",
+        "মূল array অক্ষুণ্ণ রাখতে `sort()`/`rsort()`/`reverse()`/`shuffle()` কল করার আগে copy নিন।"
+      ]
+    },
+    {
+      "heading": "8. Streaming Operators: Pack, Unpack & Endianness Swap",
+      "summary": "Manual shift ও mask ছাড়াই `struct`, array বা variable-কে flat bit/byte stream-এ pack ও unpack করতে **`{>>{...}}`** ও **`{<<{...}}`** ব্যবহৃত হয়।",
+      "table": {
+        "headers": ["Operator Form", "Direction", "Slice Default", "Behavior"],
+        "rows": [
+          ["`{ >> N {expr} }`", "Left-to-right", "1 bit", "Slice size **`N` completely ignored**; unchanged order"],
+          ["`{ << {expr} }`", "Right-to-left", "1 bit", "Reverses every single bit"],
+          ["`{ << byte {expr} }`", "Right-to-left", "8 bits", "Byte-swap (bits inside each byte unchanged)"],
+          ["`{ << 16 {expr} }`", "Right-to-left", "16 bits", "Half-word swap (bits inside each half unchanged)"]
+        ]
+      },
+      "bullets": [
+        "LHS-এ streaming concatenation রাখলে RHS stream MSB থেকে consumer variable-এ **unpack** হয়।",
+        "**Width mismatch asymmetry**: Unpacking-এ source ছোট হলে **error** (extra low-order bits ignored); packing-এ target বড় হলে left-aligned হয়ে low-order bits zero-fill হয়।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast: SystemVerilog Array Categories",
+    "headers": ["Array Type", "Syntax", "Sizing / Allocation", "Order Guarantee", "Synthesizable?", "Best Use"],
+    "rows": [
+      ["**Static Packed**", "`bit [msb:lsb] a;`", "Fixed compile-time, contiguous bits", "MSB-to-LSB bit layout", "Yes", "RTL buses, vectors, byte lanes"],
+      ["**Static Unpacked**", "`T a [N];`", "Fixed compile-time, separate slots", "Declared index order", "Yes", "Register files, fixed tables"],
+      ["**Dynamic**", "`T a [];`", "Runtime `new[]`, default size `0`", "Index `0..size-1`", "No (TB)", "Runtime-sized burst lists"],
+      ["**Queue**", "`T a [$];` / `[$:N]`", "Auto-grow/shrink (`N+1` max bounded)", "Strict FIFO/insertion order", "No (TB)", "Scoreboards, transaction FIFOs"],
+      ["**Associative**", "`T a [key_t];`", "Sparse, allocated on write/ref", "**Sorted key order**", "No (TB)", "Sparse ID/address lookup tables"]
+    ]
+  },
+  "commonMistakes": [
+    "**Multi-bit/non-bit type pack করা বা packed/unpacked bracket উল্টো পাশে লেখা**: `int [3:0] a;` ও `bit [8] m;` ভুল—single-bit base type নিন (`bit [3:0][31:0]`) এবং fixed count নামের পরে লিখুন।",
+    "**Dynamic array resize-এ `(arr)` বাদ দেওয়া বা `delete(idx)` কল করা**: `(arr)` না দিলে সব মান reset হয়; `delete(idx)` কেবল queue/associative-এ চলে।",
+    "**Empty queue pop করা, `insert`/`delete`-এর পর পুরোনো index ধরা বা class queue-তে `%p` থেকে field আশা করা**: আগে `size()` চেক করুন, shift-সচেতন index নিন, ও `foreach` দিয়ে object field পড়ুন।",
+    "**Associative array insertion order-এ চলবে ভাবা বা `exists()` ছাড়া read করা**: এটি sorted key order-এ চলে, আর `first()`/`next()` status `int` রিটার্ন করে।",
+    "**`sort()` নতুন array দেয় ভাবা, `reverse`/`shuffle`-এ `with` দেওয়া, বা `{<<{x}}`-এ default byte ভাবা**: ordering in-place mutate করে, `with` ওগুলোতে illegal, এবং streaming default slice হলো **1 bit**।"
+  ],
+  "interviewNotes": [
+    "`bit [1:3][1:2] m_var [1:7][0:2];`-এ fastest ও slowest dimension কোনগুলো? — Fastest হলো **`[1:2]`** (নামের কাছের packed), আর slowest হলো **`[1:7]`** (নামের কাছের unpacked)।",
+    "`a = new[10](a);` এবং `a = new[10];`-এর পার্থক্য কী? — প্রথমটি পুরোনো মান preserve করে resize করে; দ্বিতীয়টি পুরোনো সব মান মুছে default value-তে reset করে।",
+    "`int q [$:10];`-এ সর্বোচ্চ কয়টি element রাখা যাবে, এবং overflow হলে কী হয়? — **`11`টি** (`0..10`); এর বাইরে push করলে error না দিয়ে warning-সহ excess element discard হয়।",
+    "Associative array-তে missing key read করলে কি entry তৈরি হয়, এবং `first()` কী রিটার্ন করে? — না, plain read entry বানায় না (default + warning দেয়); `first()` success/failure **`int`** রিটার্ন করে, আসল key আসে `ref` argument-এ।",
+    "কোন ordering methods-এ `with` নিষিদ্ধ, এবং `{ >> byte {x} }` বনাম `{ << {x} }`-এর পার্থক্য কী? — `reverse()` ও `shuffle()`-এ `with` নিষিদ্ধ; `>>` slice size ignore করে, আর bare `{ << {x} }` default **1-bit** slice নিয়ে সব bit উল্টে দেয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting the data layer for a high-throughput packet switch verification environment (`SwitchDataLayer`) paired with a synthesizable byte-enabled register bank. The system must hold fixed multi-lane RTL words, runtime-sized burst captures, bounded in-order transaction pipelines, sparse out-of-order read completions, priority-ranked transaction analytics, and endianness-swapped serial frames.",
+    "tasks": [
+      "Model the RTL byte-enabled multi-channel register bank and register file using combined packed and unpacked dimensions, confirming fastest-to-slowest dimension order, mixed indexing, and synthesis equivalence to a flat vector.",
+      "Select and connect dynamic arrays, bounded/unbounded queues, and nested associative-dynamic containers (using `typedef` where required) for burst snapshots, in-flight FIFOs, and sparse ID/address lookups—explicitly protecting against destructive resizing, empty-queue pops, handle-only `%p` output, missing-key reads, and unsorted-key assumptions.",
+      "Implement scoreboard filtering, deduplication, multi-field class-object sorting (preserving original capture order), and parity/checksum calculations using locator, ordering, and reduction methods while obeying every `with`-clause rule.",
+      "Build the codec between an internal packed frame struct and an external opposite-endian byte queue using streaming operators, covering byte vs half-word vs 1-bit defaults, ignored right-shift slice sizes, and width-mismatch asymmetry between packing and unpacking."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Arrays",
+      "url": "https://chipverify.com/systemverilog/systemverilog-arrays",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Packed Arrays",
+      "url": "https://chipverify.com/systemverilog/systemverilog-packed-arrays",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Unpacked Arrays",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unpacked-arrays",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Dynamic Array",
+      "url": "https://chipverify.com/systemverilog/systemverilog-dynamic-array",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Queue",
+      "url": "https://chipverify.com/systemverilog/systemverilog-queue",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Associative Array",
+      "url": "https://chipverify.com/systemverilog/systemverilog-associative-array",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Array Manipulation",
+      "url": "https://chipverify.com/systemverilog/systemverilog-array-manipulation",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Streaming Operators",
+      "url": "https://chipverify.com/systemverilog/systemverilog-streaming-operators",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

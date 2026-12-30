@@ -177,7 +177,13 @@ Follow these strictly for **every** topic:
      - `tasks`: concise bullet-point list of **what needs to be accomplished**, weaving together ALL concepts, subtopics, and edge cases on that topic page.
    - **Do NOT dictate** hardcoded literal values, full variable lists, or step-by-step line-by-line recipes.
    - **Strictly NO hints, NO starter code, NO walkthrough, and NO solution/answer**.
-10. **Tone**: Concise, crisp, interview-focused revision style.
+10. **Chapter Summary Topic (mandatory for every populated chapter)**:
+    - Every populated chapter **must** include one dedicated summary topic file at the end of that chapter: `<categoryId>-chapter-summary.json` (with `"order"` set to `lastSiblingOrder + 1`).
+    - Set `"title": "Chapter Summary: <Chapter Name>"` and include `"chapter-summary"` and `"revision"` in `"tags"`.
+    - Summarize **every** topic in that chapter cleanly for fast 2-minute revision: concise Bangla `summary`, 5–8 high-yield `keyRules`, optional `usage`, structured `sections` covering all sibling topics (with compact bullets and summary `table`s where helpful), one master `differences` comparison table, `commonMistakes`, flip-card `interviewNotes` (`"প্রশ্ন? — উত্তর"`), and one chapter-wide real-world English `practiceQuestion` (no hints/starter code/solutions).
+    - Do **not** fabricate source URLs or unverified code examples; reuse the chapter's existing `sources` links (deduplicated) in `sources[]`.
+    - Whenever a new topic is added to or significantly changed inside an existing chapter, update that chapter's `<categoryId>-chapter-summary.json` (and keep it at the last `order`) so the summary stays complete and accurate.
+11. **Tone**: Concise, crisp, interview-focused revision style.
 
 ---
 
@@ -235,7 +241,7 @@ Follow these steps in order every time:
    - Assign each concept to the best existing Subject → Chapter (create a new Chapter/Subject only if necessary).
    - Check existing `order` values at every affected level (Subject, Chapter, Topic) and place the new item in **Simple → Medium → Hard** and **prerequisite-first** sequence (renumbering siblings `1, 2, 3, ...` if inserting earlier).
    - Decide whether each item creates a **new** `<topicId>.json` or **updates/extends** an existing one.
-6. **Write/update JSON files** following the schema (Section 4), Bangla/English writing rules (Section 5 — including one tricky, hint-free English `practiceQuestion` covering every subtopic on the page), and fidelity rules (Section 6).
+6. **Write/update JSON files** following the schema (Section 4), Bangla/English writing rules (Section 5 — including one tricky, hint-free English `practiceQuestion` covering every subtopic on the page, and creating/updating the chapter's `<categoryId>-chapter-summary.json` at the end of the chapter), and fidelity rules (Section 6).
 7. **Run validation**: Execute `npm run validate` to verify JSON syntax, schema, matching IDs/paths, valid dates, and absence of duplicates.
 8. **Verify build**: Execute `npm run build` to ensure TypeScript and Vite bundle cleanly with zero errors.
 9. **Commit & push to GitHub**: After `npm run validate` and `npm run build` pass, run `git add -A`, `git commit -m "<concise summary>"`, and `git push` so changes stay synced to `https://github.com/Fazlul-Karim-Shahed/VLSI_Learning.git`.

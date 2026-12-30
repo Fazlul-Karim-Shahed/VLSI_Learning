@@ -1,0 +1,169 @@
+{
+  "id": "randomization-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "randomization",
+  "title": "Chapter Summary: Randomization",
+  "summary": "Constrained-Random Verification (CRV)-তে হাতে ধরে directed test লেখার বদলে SystemVerilog-এর solver দিয়ে স্বয়ংক্রিয়ভাবে legal stimulus ও অপ্রত্যাশিত corner case exercise করা হয়। এই ৬টি topic-এ `randomize()` বনাম `std::randomize()`, `rand` বনাম `randc`, `pre_randomize()`/`post_randomize()` callback, `rand_mode()`, weighted `randcase` এবং array/queue randomization-এর সব core rule একত্রে গুছিয়ে রাখা হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "randomization",
+    "crv",
+    "randc"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 7,
+  "keyRules": [
+    "`randomize()` ও `std::randomize()` সফল হলে **`1`**, ব্যর্থ হলে **`0`** return করে—ব্যর্থ হলে variable-গুলোর আগের (stale) মান অপরিবর্তিত থাকে।",
+    "Inline `with { ... }` constraint সবসময় বিদ্যমান class constraint-গুলোর সাথে logical **AND** হিসেবে যুক্ত হয়, কখনো override করে না।",
+    "`rand` repeat-সহ uniform মান দেয়; **`randc`** পুরো legal range শেষ না হওয়া পর্যন্ত repeat ছাড়া cycle করে এবং একই object-এ অন্য `rand` property-র **আগে** solve হয়।",
+    "Execution order সবসময়: **`pre_randomize()` → solver → `post_randomize()` (শুধু সফল হলে) → return**। Fail হলে `post_randomize()` skip হয়।",
+    "`pre_randomize()` ও `post_randomize()`-কে `virtual` declare করা compile-time error; built-in `randomize()` override করা যায় না।",
+    "`rand_mode(0/1)` variable-এর randomization নিয়ন্ত্রণ করে (disabled মান reset হয় না), আর `constraint_mode(0/1)` constraint block নিয়ন্ত্রণ করে—দুটোই per-instance।",
+    "Dynamic array (`[]`) ও queue (`[$]`)-এর length নিজেই **implicit random variable**; `.size()` constrain না করলে `0` (empty) হতে পারে।"
+  ],
+  "usage": "Protocol interface, memory controller ও arbiter-এর মতো বিশাল input space-যুক্ত design verify করতে functional coverage-এর সাথে CRV ব্যবহৃত হয়। ছোট delay/burst length-এ `std::randomize()`, আর class ছাড়া weighted branching-এ `randcase` সুবিধাজনক।",
+  "sections": [
+    {
+      "heading": "1. Randomization Basics: `obj.randomize()` vs `std::randomize()`",
+      "summary": "Variable কোথায় আছে তার ওপর ভিত্তি করে class object-এর `randomize()` অথবা plain local/module variable-এর `std::randomize()` ব্যবহৃত হয়।",
+      "bullets": [
+        "`rand`, `randc` ও `constraint` শুধুমাত্র verification/testbench construct—synthesizable RTL নয়।",
+        "Class method-এর ভেতর local variable randomize করতে **`std::` prefix** বাধ্যতামূলক; bare `randomize()` object-এর নিজের method ডাকে।",
+        "Return value (`1`/`0`) সবসময় `if` বা `assert()` দিয়ে চেক করুন, নাহলে conflict হলে চুপচাপ stale data নিয়ে test চলবে।"
+      ]
+    },
+    {
+      "heading": "2. Random Variables: `rand` vs `randc`",
+      "summary": "দুটি qualifier-ই scalar, static array, dynamic array ও queue-তে কাজ করে—মূল পার্থক্য হলো repetition ও solver priority।",
+      "bullets": [
+        "**`rand`**: প্রতিটি কলে স্বাধীনভাবে uniform pick করে; পরপর একই মান আসা স্বাভাবিক আচরণ।",
+        "**`randc`** (random-cyclic): এক cycle-এ প্রতিটি legal মান ঠিক একবার দেয়; তবে cycle boundary-তে back-to-back repeat legal।",
+        "`randc` একই object-এর `rand` variable-গুলোর **আগে** solve হয়; পুরো permutation track করতে হয় বলে wide variable-এ `randc` ব্যবহার করা উচিত নয়।"
+      ]
+    },
+    {
+      "heading": "3. Callbacks: `pre_randomize()` & `post_randomize()`",
+      "summary": "Solver মান assign করার ঠিক আগে state প্রস্তুত করতে `pre_randomize()` এবং সফল solve-এর ঠিক পরে derived field (যেমন checksum/parity) হিসাব করতে `post_randomize()` চলে।",
+      "table": {
+        "headers": ["Method", "Return", "Overridable?", "`virtual` Allowed?", "On Solve Failure"],
+        "rows": [
+          ["`pre_randomize()`", "`void`", "Yes", "No (compile error)", "Already ran"],
+          ["`randomize()`", "`int` (`1`/`0`)", "No (built-in)", "Built-in `virtual`", "Returns `0`"],
+          ["`post_randomize()`", "`void`", "Yes", "No (compile error)", "Skipped completely"]
+        ]
+      },
+      "bullets": [
+        "Derived class নিজের override না লিখলে স্বয়ংক্রিয়ভাবে base class-এর `super` version কল হয়।"
+      ]
+    },
+    {
+      "heading": "4. Disabling Randomization: `rand_mode()`",
+      "summary": "`rand_mode()` দিয়ে একটি নির্দিষ্ট `rand`/`randc` property অথবা পুরো object (`obj.rand_mode(0)`) disable/enable করা যায়; default-এ সব variable enabled (`1`) থাকে।",
+      "bullets": [
+        "**Task form**: `rand_mode(0)` disable করে, `rand_mode(1)` enable করে; disabled variable reset হয় না, আগের মানই ধরে রাখে।",
+        "**Function form**: argument ছাড়া `rand_mode()` বর্তমান অবস্থা (`1`/`0`) return করে।",
+        "`rand_mode()` ও `constraint_mode()` আলাদা—একটি variable বন্ধ করে, অন্যটি constraint block বন্ধ করে; দুটোই per-instance।"
+      ]
+    },
+    {
+      "heading": "5. Weighted Procedural Branching: `randcase`",
+      "summary": "`randcase` হলো selector-বিহীন standalone procedural statement, যা non-negative integer weight-এর অনুপাতে প্রতিবার ঠিক একটি branch execute করে।",
+      "bullets": [
+        "Probability = `branch weight ÷ sum of all weights` (যোগফল `100` হওয়া জরুরি নয়)।",
+        "Weight `0` হলে ওই branch কখনোই চলে না; **সব weight `0`** হলে compile error নয়—কোনো branch চলে না ও run-time warning আসে।",
+        "Solver `0` থেকে মোট weight-এর মধ্যে একটি সংখ্যা draw করে declaration order-এ (উপর থেকে নিচে) range মিলিয়ে branch বাছাই করে।"
+      ]
+    },
+    {
+      "heading": "6. Array Randomization in Class",
+      "summary": "Class-এর static array, dynamic array ও queue—তিনটিই `rand`/`randc` হতে পারে; তবে size handling আলাদা।",
+      "table": {
+        "headers": ["Array Type", "Size at Decl", "`.size()` Constraint?", "Unconstrained Risk"],
+        "rows": [
+          ["Static (`[N]`)", "Fixed", "No", "Only elements randomize"],
+          ["Dynamic (`[]`)", "Unfixed", "Yes (recommended)", "Can be empty (`0`) or huge"],
+          ["Queue (`[$]`)", "Unfixed", "Yes (recommended)", "Can be empty (`0`) or huge"]
+        ]
+      },
+      "bullets": [
+        "Per-element বা index-dependent rule লিখতে constraint-এ `foreach (arr[i])` ব্যবহার করুন; পুরো array প্রিন্ট করতে `%p` specifier সুবিধাজনক।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master Randomization Comparisons",
+    "headers": ["Comparison", "Option A", "Option B", "Key Takeaway"],
+    "rows": [
+      ["`obj.randomize()` vs `std::randomize()`", "Class `rand`/`randc` members", "Plain local/module vars (non-`rand`)", "Use `std::` prefix inside class methods"],
+      ["`rand` vs `randc`", "Uniform, repeats allowed", "Cyclic, no repeat within cycle", "`randc` solves before `rand`; avoid wide vars"],
+      ["`rand_mode(0)` vs `constraint_mode(0)`", "Freezes variable at prior value", "Turns off named constraint block", "Both are per-instance; independent toggles"],
+      ["`randcase` vs `dist`", "Standalone procedural branch pick", "Solver weight on `rand` variable", "All-zero `randcase` gives runtime warning"]
+    ]
+  },
+  "commonMistakes": [
+    "**`randomize()`-এর return value চেক না করা**: Conflict হলে কোনো error ছাড়াই `0` return হয় এবং stale মান নিয়ে চুপচাপ simulation চলে।",
+    "**Wide variable-এ `randc` ব্যবহার করা**: পুরো permutation মনে রাখতে হয় বলে বড় bit-width-এ memory/solver overhead অপ্রয়োজনীয়ভাবে বেড়ে যায়।",
+    "**`pre_randomize()` বা `post_randomize()`-কে `virtual` declare করা অথবা fail হলে `post_randomize()` চলবে ভাবা**: `virtual` লিখলে compile error, আর solve fail হলে `post_randomize()` skip হয়।",
+    "**Class method-এ `std::` prefix ভুলে যাওয়া বা `rand_mode(0)` দিলে মান `0` reset হবে ধরে নেওয়া**: Bare call object method চালায়, আর disabled variable আগের মান ধরে রাখে।",
+    "**Dynamic array/queue-এর `.size()` unconstrained রাখা**: Solver empty array (`0`) বা বিশাল length তৈরি করতে পারে।"
+  ],
+  "interviewNotes": [
+    "`randomize()` ব্যর্থ হলে variable-এর মান ও `post_randomize()`-এর কী হয়? — `randomize()` `0` return করে, variable-গুলো আগের মান অপরিবর্তিত রাখে এবং `post_randomize()` সম্পূর্ণ skip হয়।",
+    "একই class-এ `rand` ও `randc` থাকলে কোনটি আগে solve হয়, এবং cycle boundary-তে repeat হতে পারে কি? — `randc` সবসময় `rand`-এর আগে solve হয়; প্রতিটি cycle স্বাধীনভাবে shuffle হওয়ায় cycle boundary-তে back-to-back repeat legal।",
+    "`pre_randomize()` ও `post_randomize()`-কে `virtual` declare করলে কী ঘটে? — Compile-time error দেয়, যদিও এগুলো আগে থেকেই virtual-এর মতো আচরণ করে।",
+    "`rand_mode(0)` ও `constraint_mode(0)`-এর মূল পার্থক্য কী? — `rand_mode(0)` variable modify হওয়া বন্ধ করে (আগের মান রাখে), আর `constraint_mode(0)` constraint block enforce করা বন্ধ করে; দুটোই per-instance।",
+    "`randcase`-এ সব branch-এর weight `0` হলে কী হয়? — Compile error হয় না; কোনো branch execute হয় না এবং simulator run-time warning দেয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are developing the stimulus generator for a packetized memory-controller verification environment where transactions carry cyclic channel IDs, variable-length payloads, derived integrity fields, and occasional procedural fault injection. Design a clean randomization flow that supports locking selected header fields across retries while safely catching solver failures.",
+    "tasks": [
+      "Model a transaction class combining a small cyclic channel selector, uniform address/data fields, a fixed-size control array, and variable-length dynamic/queue payload buffers with constrained lengths and element rules.",
+      "Prepare dynamic solver state before randomization and automatically compute a non-random integrity field strictly after successful randomization, ensuring failed solves leave state untouched and are caught immediately.",
+      "Support locking a single header field or all fields on one transaction instance during a retry sequence without affecting sibling transaction instances or disabling constraint blocks.",
+      "Add a standalone procedural stimulus dispatcher outside the class that chooses between normal traffic, burst traffic, and rare error injection by weight, handling zero-weight edge cases safely.",
+      "Randomize a standalone local inter-packet delay inside a class method without mistakenly invoking the object's own randomize method."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Randomization",
+      "url": "https://chipverify.com/systemverilog/systemverilog-randomization",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Random",
+      "url": "https://chipverify.com/systemverilog/systemverilog-random-variables",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog pre_randomize & post_randomize",
+      "url": "https://chipverify.com/systemverilog/systemverilog-randomization-methods",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Disable Randomization",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable-randomization",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog randcase",
+      "url": "https://chipverify.com/systemverilog/systemverilog-randcase",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Array Randomization in Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-array-randomization",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

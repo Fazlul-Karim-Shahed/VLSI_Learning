@@ -1,0 +1,131 @@
+{
+  "id": "scheduling-semantics-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "scheduling-semantics",
+  "title": "Chapter Summary: Scheduling Semantics",
+  "summary": "SystemVerilog-এ একটি simulation time step মানেই ৭টি নির্ধারিত **scheduling region**-এর ক্রম (`Preponed → Active → Inactive → NBA → Observed → Reactive → Postponed`)। এই chapter-টি ব্যাখ্যা করে কীভাবে **delta cycles** `$time` না বাড়িয়েই combinational logic settle করে, কেন **`#0` delay** তবু NBA-এর আগে চলে, এবং কীভাবে nonblocking assignment (`<=`), `$strobe` ও clocking block **race condition** দূর করে।",
+  "difficulty": "basic",
+  "tags": ["chapter-summary", "revision", "systemverilog", "scheduling-semantics", "delta-cycles", "zero-delay", "race-condition", "nba", "strobe"],
+  "addedDate": "2026-12-30",
+  "order": 5,
+  "keyRules": [
+    "একটি time step-এর ৭টি মূল region ক্রমানুসারে: **Preponed → Active → Inactive → NBA → Observed → Reactive → Postponed**।",
+    "Design-এর **Active–Inactive–NBA** cluster নতুন event তৈরি হলে একই time step-এ একাধিকবার **loop** করতে পারে; প্রতিটি pass-কে একটি **delta cycle** বলে এবং এতে **`$time` কখনো বাড়ে না**।",
+    "Nonblocking assignment (`<=`)-এর **RHS evaluate হয় Active-এ**, কিন্তু **LHS write হয় NBA-তে**—ফলে Active execution order অপ্রাসঙ্গিক (race-free) হয়ে যায়।",
+    "Odd সংখ্যক inversion-যুক্ত unclocked combinational feedback loop (বা `always @(a) a <= ~a;`) **infinite delta-cycle hang** ঘটায়; even inversion ring বা clocked FF hang করে না।",
+    "**`#0` delay** কেবল Active → **Inactive**-এ সরায়, যা **NBA-এর আগেই** চলে—তাই `#0` কখনো nonblocking update-এর পরের মান দেখে না (ভিন্ন mechanism হলো `#1`, যা সময় বাড়ায়)।",
+    "একই time step-এ settled মান পড়ার নির্ভরযোগ্য উপায় **`$strobe` / `$monitor`** (**Postponed** region) অথবা পরের clock edge।",
+    "Race-free rule: sequential/latch-এ **`<=`**, combinational-এ **`=`**, একই block-এ mix নয়, প্রতি variable-এ একটাই `always` block, এবং DUT-TB boundary-তে **clocking block** (explicit input skew)।"
+  ],
+  "usage": "Pipeline/swap bug, 'yesterday passed, today failed' cross-simulator mismatch, stale clock-edge `$display` log, এবং `time 0` / iteration-limit simulation hang debug করার মূল ভিত্তি হলো এই scheduling model।",
+  "sections": [
+    {
+      "heading": "1. Scheduling Semantics: The Seven Core Regions",
+      "summary": "একই timestamp-এ scheduled event-গুলো এলোমেলোভাবে না চলে নির্দিষ্ট region ক্রম অনুসরণ করে—যেখানে প্রথম ৪টি মূলত design এবং `Observed`/`Reactive` verification-এর জন্য আলাদা।",
+      "table": {
+        "headers": ["Region", "Loop?", "Purpose & Key Constructs"],
+        "rows": [
+          ["**Preponed**", "Once", "Pre-edge sampling only (concurrent assertions)"],
+          ["**Active**", "Yes", "`=`, continuous `assign`, `$display`, `$finish`, NBA RHS eval"],
+          ["**Inactive**", "Yes", "`#0` delayed blocking statements (still before NBA!)"],
+          ["**NBA**", "Yes", "Nonblocking (`<=`) LHS writes"],
+          ["**Observed**", "Once", "Concurrent assertion property evaluation"],
+          ["**Reactive**", "TB side", "`program` block code & assertion action blocks"],
+          ["**Postponed**", "End", "Settled final values: **`$strobe`**, **`$monitor`**"]
+        ]
+      },
+      "bullets": [
+        "2-stage shift register ও swap-এ `<=` দিলে সব RHS pre-edge মান পড়ে ও NBA-তে একসাথে লিখে—`=` দিলে pipeline collapse হয় ও swap নষ্ট হয়।"
+      ]
+    },
+    {
+      "heading": "2. Delta Cycles: Zero-Time Settling & Combinational Loops",
+      "summary": "Multi-level combinational chain প্রতি stage-এ একটি করে **delta cycle** (Active–Inactive–NBA pass) নিয়ে একই `$time`-এ settle হয়।",
+      "bullets": [
+        "**Hang indicator**: slow simulation-এ `$time` ধীরে ধীরে বাড়ে; **delta-cycle hang**-এ `$time` পুরোপুরি স্থির থাকে (বা `too many iterations without advancing time` error আসে)।",
+        "**`always @(a) a <= ~a;` vs `a = ~a;`**: nonblocking update `@(a)`-তে ফেরার পর apply হয় বলে **hang করে**; blocking update block শেষ হওয়ার আগেই হয় বলে নিজের change নিজে দেখে না (hang করে না)।",
+        "**Odd vs Even ring**: 3-inverter ring (odd) hang করে; 2-inverter ring (even) stable fixed point-এ settle করে; `posedge clk` যোগ করলে সাধারণ toggle FF হয়।"
+      ]
+    },
+    {
+      "heading": "3. #0 Delay: Why It Still Misses NBA Updates",
+      "summary": "`#0` সব কাজ শেষ হওয়ার অপেক্ষা করে না—এটি কেবল **Active** থেকে **Inactive**-এ সরায়, যা এখনো **NBA-এর আগেই** execute হয়।",
+      "bullets": [
+        "একই `posedge clk`-এ `a <= 5;` থাকলে immediate `$display` (Active) এবং `#0; $display` (Inactive) দুটোই পুরোনো stale মান দেখায়; কেবল **`$strobe`** (Postponed) `5` দেখায়।",
+        "**`#0` vs `#1`**: `#0` একই time step-এ region বদলায়; `#1` (nonzero delay) simulation-কে সম্পূর্ণ নতুন time step-এ নিয়ে যায়।",
+        "Race condition ঠিক করার generic workaround হিসেবে `#0` ব্যবহার করা poor practice।"
+      ]
+    },
+    {
+      "heading": "4. Race Condition: Definition, Fixes & Guidelines",
+      "summary": "যখন output এমন এক execution order-এর ওপর নির্ভর করে যা language guarantee করে না (যেমন Active-এ দুটি `always` block-এর blocking read/write), তখন **race condition** ঘটে।",
+      "bullets": [
+        "কোনো compile/runtime warning ছাড়াই simulator, seed বা সামান্য code বদলে ফলাফল উল্টে যেতে পারে—`$display` কেবল **সেই একটি run**-এর order দেখায়।",
+        "**Nonblocking fix**: `<=` block execution order fixed করে না, বরং write NBA-তে defer করে order-টিকে **irrelevant** বানায়।",
+        "**Coding guidelines**: sequential/latch-এ `<=`, combinational-এ `=`, একই block-এ mix না করা, একটি variable-এ একটাই `always` block, settled log-এ `$strobe`/`$monitor`, এবং TB-DUT boundary-তে **clocking block** (explicit input skew)।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast: Reading & Writing Within the Same Clock Edge",
+    "headers": ["Construct / Mechanism", "Scheduling Region", "Runs Relative to NBA", "Result / Determinism"],
+    "rows": [
+      ["Immediate `$display`", "**Active** (same step)", "Before NBA", "Order-dependent; can read stale pre-edge value"],
+      ["`#0;` then `$display`", "**Inactive** (same step)", "Before NBA", "Still reads stale pre-edge value (before NBA)"],
+      ["NBA `<=` write", "RHS: **Active**, LHS: **NBA**", "Is NBA", "Deterministic; Active block order irrelevant"],
+      ["Concurrent assertion", "Sample: **Preponed**, Eval: **Observed**, Action: **Reactive**", "Isolated from Active/NBA", "Sees clean pre-edge value without race"],
+      ["`$strobe` / `$monitor`", "**Postponed** (same step)", "After NBA & all regions", "Always sees final settled value"],
+      ["`#1` (nonzero delay)", "New later time step", "After entire step ends", "Sees updated value because time advanced"]
+    ]
+  },
+  "commonMistakes": [
+    "**Sequential logic-এ blocking (`=`) ব্যবহার বা দুটি `always` block থেকে একই variable drive করা**: pipeline collapse, swap corruption এবং genuine cross-simulator race condition তৈরি করে।",
+    "**`#0` delay দিলে NBA-র পরের মান পাওয়া যাবে ভাবা বা race fix হিসেবে `#0` ব্যবহার করা**: Inactive এখনো NBA-এর আগে চলে; settled মানের জন্য `$strobe`/`$monitor` বা পরের edge ব্যবহার করুন।",
+    "**`$display`-এর ফলাফল বা একবার pass করা run-কে race-free প্রমাণ মনে করা**: Active-এ order অনিশ্চিত; আজ pass করলেও অন্য seed/simulator-এ fail করতে পারে।",
+    "**Delta-cycle hang-কে simulator bug বা slow simulation ভাবা**: `$time` স্থির থাকলে তা প্রায় নিশ্চিতভাবেই accidental odd-inversion combinational feedback loop।",
+    "**DUT update edge-এ plain procedural blocking read ব্যবহার করা**: TB-DUT race এড়াতে explicit input skew-সহ **clocking block** ব্যবহার করুন।"
+  ],
+  "interviewNotes": [
+    "SystemVerilog-এর ৭টি মূল scheduling region ক্রমানুসারে কী কী? — **Preponed → Active → Inactive → NBA → Observed → Reactive → Postponed** (এর মধ্যে Active–Inactive–NBA loop করতে পারে)।",
+    "`#0` delay কোন region-এ যায়, এবং একই `posedge`-এ `a <= 5;` থাকলে `#0; $display` কী দেখায়? — **Inactive** region-এ যায়, যা NBA-এর আগে চলে; তাই এটি পুরোনো **stale** মান দেখায় (শুধু `$strobe` `5` দেখায়)।",
+    "Delta cycle কী এবং delta-cycle hang বনাম slow simulation কীভাবে চিনবেন? — Delta cycle হলো Active–Inactive–NBA cluster-এর এক pass (`$time` বাড়ে না); slow sim-এ `$time` ধীরে বাড়ে, আর hang-এ `$time` সম্পূর্ণ স্থির থাকে।",
+    "`always @(a) a <= ~a;` hang করে কিন্তু `always @(a) a = ~a;` কেন করে না? — Nonblocking update block `@(a)`-তে ফেরার পর NBA-তে apply হয় বলে পুনরায় trigger হয়; blocking update block চলার সময়ই শেষ হয় বলে নিজের change নিজে দেখে না।",
+    "Nonblocking assignment কীভাবে race condition দূর করে? — এটি execution order fix করে না; বরং RHS Active-এ pre-edge মান পড়ে ও LHS write NBA-তে defer করে order-টিকে **irrelevant** বানায়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are triaging an unstable synchronous pipeline and routing subsystem (`PipeAccum`) with concurrent assertions inside a `program`-block testbench. Across different simulators, engineers observe collapsed pipeline latency, corrupted paired-register swaps, stale clock-edge logs despite adding `#0`, an intermittent arithmetic mismatch between two clocked blocks, and a frozen simulation that aborts with an iteration-limit error.",
+    "tasks": [
+      "Map every design, assertion, `program`-block, `#0`, nonblocking, and logging construct onto the full seven-region scheduling sequence, explaining where region looping occurs and why separating design from verification regions prevents races.",
+      "Fix the collapsed pipeline, register swap, and two-block arithmetic hazard using proper assignment semantics, and explain precisely why execution order becomes irrelevant rather than fixed.",
+      "Demonstrate why both immediate and `#0`-delayed prints miss nonblocking updates at the same clock edge, contrast `#0` against a nonzero delay, and replace them with scheduling-safe observation plus clocking-block sampling on the testbench boundary.",
+      "Diagnose the frozen simulation by contrasting delta-cycle hangs against slow simulations, trace multi-level combinational settling, compare nonblocking versus blocking unclocked self-inversion, and classify odd versus even inverter rings alongside clocked feedback."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Scheduling Semantics",
+      "url": "https://chipverify.com/systemverilog/systemverilog-scheduling-semantics",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Delta Cycles",
+      "url": "https://chipverify.com/systemverilog/systemverilog-delta-cycles",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog #0 Delay",
+      "url": "https://chipverify.com/systemverilog/systemverilog-0-delay",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Race Condition",
+      "url": "https://chipverify.com/systemverilog/systemverilog-race-condition",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

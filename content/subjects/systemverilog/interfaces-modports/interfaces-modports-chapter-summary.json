@@ -1,0 +1,204 @@
+{
+  "id": "interfaces-modports-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "interfaces-modports",
+  "title": "Chapter Summary: Interfaces & Modports",
+  "summary": "SystemVerilog `interface` সংশ্লিষ্ট signal, helper `task`/`function`, assertion ও `covergroup`-কে একটি reusable bundle-এ একত্র করে, যা synthesis-এ সাধারণ wire-এ flatten হয়ে যায়। এই অধ্যায়ে interface syntax ও implicit connections, named/generic bundles, `modport`, value/type parameters, interface arrays, race-free `clocking` blocks (ও skew regions), এবং OOP testbench-এর জন্য `virtual interface` একনজরে সাজানো হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "interfaces-modports",
+    "modport",
+    "clocking-block",
+    "virtual-interface"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 12,
+  "keyRules": [
+    "DUT-connected interface signal সাধারণত 4-state **`logic`** হিসেবে declare করুন—এটি `assign` ও procedural দুই থেকেই drive হয় এবং `X`/`Z` ধরে রাখে (2-state `bit` নীরবে `0` বানায়)।",
+    "Module-এর ভেতরে interface instantiate করা যায়, কিন্তু **interface-এর ভেতরে কখনো module instantiate করা যায় না**; port-less interface instantiation-এও `()` বাধ্যতামূলক (যেমন `mif m_if();`)।",
+    "Implicit port connection: `.name` signal না পেলে default ignore করে error দেয়; `.*` (প্রতি instantiation-এ সর্বোচ্চ একবার) default ব্যবহার করে বা unmatched port নীরবে unconnected রাখে।",
+    "Modport ছাড়া shared interface net default-এ `inout` থাকে—ফলে multi-driver conflict (`X`) হতে পারে; `modport`-এ direction সবসময় ওই modport ব্যবহারকারী module-এর perspective থেকে লেখা হয়।",
+    "Parameterized interface ও connected DUT **স্বয়ংক্রিয়ভাবে parameter sync করে না**—দুটোতেই matching declaration ও override দিতে হয়; `parameter type` `defparam` দিয়ে override করা যায় না।",
+    "**Clocking block**-এ direction সবসময় **testbench-এর viewpoint** থেকে (`input` = TB read, `output` = TB drive); default input skew `#1step` (**Preponed** region) এবং default output skew `#0` (**Re-NBA** region)।",
+    "Testbench-এ অবশ্যই `vif.cb.sig` দিয়ে access করুন—সরাসরি `vif.sig` লিখলে skew হারিয়ে race ফিরে আসে; output clockvar read back করা যায় না।",
+    "OOP class-এ static interface instantiate করা যায় না; **`virtual interface`** handle ব্যবহার করুন (unassigned default `null`, error ধরা পড়ে **run-time**-এ)।"
+  ],
+  "usage": "AMBA/AXI/APB-এর মতো protocol VIP, multi-lane bus ও reusable UVM/OOP testbench-এ DUT এবং class-based driver/monitor-কে race-free ও scalable উপায়ে যুক্ত করতে interface, modport, clocking block ও virtual interface ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1. Interface Basics, logic vs bit & Connections",
+      "summary": "`interface...endinterface` signal bundle-এর পাশাপাশি `task`, `function`, assertion ও `covergroup` ধরে রাখতে পারে এবং synthesis-এ extra hardware তৈরি করে না।",
+      "bullets": [
+        "`logic` ব্যবহারে continuous ও procedural—দুই assignment-ই চলে এবং `X`/`Z` দৃশ্যমান থাকে; `bit` দিলে uninitialized bug `0` হয়ে লুকিয়ে যায়।",
+        "Plain Verilog DUT-এর সাথে যুক্ত করলেও port-by-port map করতে হয়; কেবল SystemVerilog DUT-এ single handle pass করা যায়।",
+        "একাধিক instance-এ একই interface instance দিলে তারা একই wire share করে; আলাদা signal চাইলে পৃথক instance বা **interface array** লাগবে।"
+      ]
+    },
+    {
+      "heading": "2. Implicit Port Connections (.name & .*)",
+      "summary": "একই নাম ও equivalent type থাকলে port wiring সংক্ষিপ্ত করতে `.name` ও `.*` ব্যবহৃত হয় (elaboration-এ resolve হয়, gate count বদলায় না)।",
+      "table": {
+        "headers": ["Behavior", "`.port_name`", "`.*`"],
+        "rows": [
+          ["No match, has default", "Error (default ignored)", "Default value used"],
+          ["No match, no default", "Error", "Left unconnected silently"],
+          ["Multiple uses per instance", "Allowed (one per port)", "Illegal (max once)"],
+          ["`.sig` vs `.sig()`", "`.sig` connects implicitly", "`.sig()` explicitly unconnected"]
+        ]
+      }
+    },
+    {
+      "heading": "3. Interface Bundles & Modports",
+      "summary": "Interface bundle নির্দিষ্ট বা generic হতে পারে, আর `modport` প্রতিটি component-এর অনুমোদিত signal direction স্থির করে।",
+      "bullets": [
+        "**Named bundle** (`myInterface if0`): নির্দিষ্ট type নেয় (ANSI বা non-ANSI)। **Generic bundle** (`interface a`): যেকোনো interface নেয়, কেবল ANSI syntax-এ বৈধ, এবং `.*` কখনো generic port connect করতে পারে না।",
+        "**Named port bundle** (`myInterface.dut0 _if`): DUT নিজেই modport fix করে; **Connecting port bundle**: TB instantiation-এ `._if(_if.dut0)` pass করে।",
+        "Passive `monitor` modport-এ সব signal `input` থাকে; async reset-এর মতো signal clocking block-এর বাইরে modport-এ plain `input`/`output` হিসেবে রাখা উচিত।"
+      ]
+    },
+    {
+      "heading": "4. Value Parameters, Type Parameters & Interface Arrays",
+      "summary": "একই interface বা module definition-কে ভিন্ন bus width, data type বা replicated channel-এ reuse করতে parameters ও arrays ব্যবহৃত হয়।",
+      "bullets": [
+        "**Value parameter** (`#(parameter W = 8)`): partial override-এ বাদ দেওয়া parameter default রাখে; interface ও DUT-এ আলাদাভাবে override না করলে silent truncation/zero-extension হতে পারে।",
+        "**Type parameter** (`#(parameter type T = ...)`): পরের value parameter আগের `T` ব্যবহার করতে পারে (`parameter T RESET_VAL = '0`); `defparam` ও hierarchical override অবৈধ; module, interface ও program-এ চলে।",
+        "**Interface array** (`myIf bus [3:0] ();`): প্রতিটি element স্বাধীন physical instance; port-less array-এও `()` বাধ্যতামূলক। Module port হিসেবে variable default-এ `ref` এবং net `inout`।"
+      ]
+    },
+    {
+      "heading": "5. Clocking Blocks & Skew Scheduling Regions (Parts 1 & 2)",
+      "summary": "Clocking block testbench-এর sampling ও driving timing-কে clock edge থেকে বিচ্ছিন্ন করে stratified event scheduler-এ race condition দূর করে।",
+      "bullets": [
+        "**Input skew** clock edge থেকে **বিয়োগ** হয় (আগে sample); **output skew** edge-এ **যোগ** হয় (পরে drive); bare number active `timescale` মেনে চলে, তাই explicit unit (`#2ns`) নিরাপদ।",
+        "একই clock event-এ একাধিক clocking block নিজস্ব independent skew নিয়ে থাকতে পারে; `default clocking` cycle-delay operator-এর default নির্ধারণ করে।",
+        "Output clockvar TB থেকে পড়া যায় না—toggle করতে আলাদা local copy variable রাখতে হয়।"
+      ],
+      "table": {
+        "headers": ["Skew Setting", "Direction", "Scheduling Region", "Safety / Note"],
+        "rows": [
+          ["`#1step` (default)", "Input", "Preponed", "Safest; edge-এর ঠিক আগের settled মান"],
+          ["`#0`", "Input", "Observed", "Risky; একই edge-এর নতুন মান ধরতে পারে"],
+          ["`#0` (default)", "Output", "Re-NBA", "Design NBA-এর পর drive হয় (literal 0 নয়)"],
+          ["`#N` / `#Nns`", "Input / Output", "Timed offset", "Input আগে, Output পরে sample/drive"]
+        ]
+      }
+    },
+    {
+      "heading": "6. Virtual Interface (Bridging Static RTL & Dynamic OOP)",
+      "summary": "`virtual interface` হলো একটি class-compatible reference handle, যা module-এ instantiated আসল physical interface-কে নির্দেশ করে।",
+      "bullets": [
+        "Declaration কোনো নতুন signal তৈরি করে না; unassigned handle default-এ **`null`** থাকে এবং compile pass করে **run-time error** দেয়।",
+        "Physical interface constructor/method-এ pass করলে explicit cast ছাড়াই virtual handle হয়ে যায়; modport দিলে (`virtual if_t.TB`) access সীমাবদ্ধ থাকে।",
+        "Clocking event (`@(vif.cb)`) অপেক্ষা করে sample করতে `function`-এর বদলে অবশ্যই **`task`** ব্যবহার করতে হয়।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master Interface & Connection Contrasts",
+    "headers": ["Feature", "Static / Direct Approach", "Structured / Safe Approach", "Key Advantage"],
+    "rows": [
+      ["Signal type", "2-state `bit`", "4-state `logic`", "`X`/`Z` visibility + procedural/continuous flex"],
+      ["Implicit wiring", "`.name` (error if missing)", "`.*` (default / silent unconnected)", "`.name` catches missing ports earlier"],
+      ["Bundle port", "Named (`myIf if0`)", "Generic (`interface a`, ANSI only)", "Generic works across versions (no `.*`)"],
+      ["Modport choice", "Named port bundle (fixed in DUT)", "Connecting port bundle (passed by TB)", "Clear single owner prevents conflict"],
+      ["TB timing", "Direct `vif.sig` / `@(posedge clk)`", "`vif.cb.sig` / `@(vif.cb)`", "Applies Preponed `#1step` & Re-NBA `#0` skew"],
+      ["OOP access", "Physical `interface` (illegal in class)", "`virtual interface` handle", "Enables reusable drivers/monitors/arrays"]
+    ]
+  },
+  "commonMistakes": [
+    "Port-less interface বা interface array instantiate করার সময় `()` বাদ দেওয়া (যেমন `mif m_if;` → compile error)।",
+    "Modport ছাড়া shared interface ব্যবহার করা (default `inout` → multi-driver `X`) অথবা async reset-কে clocking block-এর ভেতরে ঢোকানো।",
+    "Clocking block bypass করে সরাসরি `vif.req` / `vif.gnt` access করা বা `output #0`-কে literal zero delay ভেবে নেওয়া।",
+    "Parameterized interface ও connected DUT-এর শুধু একপাশে override করা—ফলে compile error ছাড়াই truncation/zero-extension ঘটে।",
+    "Virtual interface assign করার আগেই (যেমন UVM `set`/`get` mismatch) dereference করা—default `null` হওয়ায় run-time error আসে।"
+  ],
+  "interviewNotes": [
+    "Interface signal `bit`-এর বদলে `logic` কেন হয়, আর synthesis-এ কি extra hardware তৈরি করে? — `logic` procedural ও continuous দুই assignment-ই support করে এবং 4-state `X`/`Z` ধরে রাখে; synthesis-এ interface সাধারণ wire-এ flatten হয়ে যায় (extra hardware নেই)।",
+    "Clocking block-এ `input #1step` এবং `input #0`-এর পার্থক্য কী? — `#1step` **Preponed** region-এ (active events-এর আগের settled value) sample করে, আর `#0` **Observed** region-এ (active events-এর পরে, তাই same-edge race ঝুঁকি থাকে)।",
+    "`output #0` কোন scheduling region-এ drive হয়? — **Re-NBA** region-এ, design-এর non-blocking assignment settle হওয়ার পর।",
+    "Generic interface port-এর দুটি কঠোর নিয়ম কী? — কেবল **ANSI-style** port declaration-এ লেখা যায়, এবং wildcard **`.*`** দিয়ে কখনো connect করা যায় না।",
+    "Virtual interface কেন দরকার এবং unassigned থাকলে error কখন আসে? — Static interface class-এর ভেতর instantiate করা যায় না বলে handle হিসেবে `virtual interface` লাগে; default `null` হওয়ায় error **run-time**-এ ধরা পড়ে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting a reusable multi-channel bus interconnect verification wrapper connecting several identical parameterized DUT instances to a class-based driver, passive monitor, and generic protocol checker. The bus supports configurable payload width and struct/enum data types, asynchronous active-low reset, and synchronous request-grant handshakes.",
+    "tasks": [
+      "Encapsulate the bus signals cleanly using the appropriate 4-state type, instantiate independent connections for all replicated DUT channels, and parameterize both width and payload type while respecting override and synchronization rules across interface and design.",
+      "Apply distinct access views (`DUT`, `TB`, and read-only passive `monitor`) choosing consistently between named and connecting port bundle styles, and connect the generic checker without relying on wildcard shortcuts where disallowed.",
+      "Add a clocking block with appropriate testbench-perspective directions, explicit skew units, and safe default scheduling regions while keeping asynchronous reset outside the synchronous skew rules.",
+      "Wire the static wrapper to the OOP driver and monitor using modport-scoped virtual handles, ensuring safe initialization and time-consuming clock-synchronized sampling inside the monitor.",
+      "Verify where implicit `.name` versus `.*` connections are safe, intentional unconnected outputs are distinguished, and port-less instantiations remain syntactically valid."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interface",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Interface Syntax and Connections",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-syntax-and-connections",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Implicit Port Connections",
+      "url": "https://chipverify.com/systemverilog/systemverilog-implicit-port-connections",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Interface Bundles",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-bundles",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Modport",
+      "url": "https://chipverify.com/systemverilog/systemverilog-modport",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Interface Parameters",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-parameters",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Module Type Parameters",
+      "url": "https://chipverify.com/systemverilog/systemverilog-module-type-parameters",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Interface Array",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interface-array",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Clocking Blocks Part 1",
+      "url": "https://chipverify.com/systemverilog/systemverilog-clocking-blocks",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Clocking Blocks Part 2",
+      "url": "https://chipverify.com/systemverilog/systemverilog-clocking-blocks-part2",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Virtual Interface",
+      "url": "https://chipverify.com/systemverilog/systemverilog-virtual-interface",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

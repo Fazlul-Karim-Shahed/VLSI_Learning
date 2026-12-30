@@ -1,0 +1,149 @@
+{
+  "id": "personal-qa-notes-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "personal-qa-notes",
+  "title": "Chapter Summary: Personal Q&A Notes",
+  "summary": "এই chapter-এ ব্যক্তিগত Google Doc Q&A ট্যাব থেকে নেওয়া ৬টি high-frequency SystemVerilog interview note সাজানো হয়েছে: dynamic array ও `struct` syntax, shallow vs deep copy ও `local`/`protected`, `virtual`/`pure virtual` scenarios, coverage bins ও code coverage, `@(posedge clk)` vs `$rose()` ও `mailbox` vs `queue`, এবং alternating even/odd constraint debugging। দ্রুত ২ মিনিটে প্রতিটি ব্যক্তিগত নোটের মূল পয়েন্ট ও ডকের অমীমাংসিত placeholder/সতর্কতাগুলো রিভাইজ করার জন্য এই summary তৈরি করা হলো।",
+  "difficulty": "intermediate",
+  "tags": ["chapter-summary", "revision", "systemverilog", "personal-qa-notes", "personal-qa", "oop", "coverage", "constraints"],
+  "addedDate": "2026-12-30",
+  "order": 7,
+  "keyRules": [
+    "Dynamic array runtime-এ `new[]` দিয়ে allocate, `new[arr.size() + n](arr)` দিয়ে data অক্ষত রেখে resize, `{a1, a2}` দিয়ে merge, এবং `delete()` দিয়ে clear (size `0`) করা যায়।",
+    "Strict SystemVerilog-এ `int` আগে থেকেই 32-bit packed বলে `int [7:0] x;` অবৈধ—vector-এর জন্য `bit [7:0]`/`logic [7:0]` এবং dynamic array-এর জন্য `int x[];` ব্যবহার করতে হয়।",
+    "`packed struct` gap ছাড়া single vector (RTL synthesizable); `unpacked struct` default mode এবং tool-dependent (RTL-এ avoid করা উচিত)।",
+    "Shallow copy (`p2 = new p1;`) nested object-এর শুধু handle copy করে (memory shared), আর deep copy custom method দিয়ে nested object-সহ আলাদা নতুন memory তৈরি করে।",
+    "`local` শুধু host class-এ visible (child-এ compile error); `protected` host ও derived class-এ visible—বাইরের module থেকে দুটিরই সরাসরি access নিষিদ্ধ (public method লাগে)।",
+    "`pure virtual` method-এর কোনো body/`endfunction` থাকে না এবং এটি কেবল `virtual class`-এ বৈধ; concrete child-এ override বাধ্যতামূলক।",
+    "`bins addr[256] = {[0:$]};` সংক্ষেপে 256 bin বানায়; যে test-এ coverage দরকার নেই সেখানে `-coverage` switch বাদ দিতে হয়।",
+    "`$rose(sig)` Preponed region-এ sample করে `0`/`1` দেয় (২+ cycle লাগে), `mailbox` semaphore-ভিত্তিক atomic FIFO IPC, এবং `constraint` block-এ `=` নয় `==` ব্যবহার করতে হয়।"
+  ],
+  "usage": "Interview-এর ঠিক আগে নিজের ব্যক্তিগত Google Doc-এ জমানো ট্রিকি Q&A, syntax trap এবং live-coding bug-গুলো দ্রুত ঝালিয়ে নেওয়ার জন্য এই chapter-টি ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "1. Arrays, Struct & Syntax (Q9 + Syntax Prompt)",
+      "summary": "Dynamic array-এর ৬টি মূল scenario, packed বনাম unpacked `struct`, এবং `int [7:0] x;` বনাম `int x[]` syntax।",
+      "bullets": [
+        "**Dynamic array 6 scenarios**: `new[]` (runtime allocate), `.size()`, `new[size + n]` (resize, data cleared), `new[size + n](arr)` (resize & copy—valid syntax `(arr)`, `[arr]` নয়), `{a1, a2}` (merge), `.delete()` (size = `0`)।",
+        "**`struct`**: `packed struct` শুধু packed/integer member নেয় ও arithmetic/logical operation-এ single vector হিসেবে কাজ করে; reusable name-এর জন্য `typedef` জনপ্রিয়।",
+        "**Syntax prompt**: `int [7:0] x;` strict SV-তে অবৈধ (সঠিক: `bit [7:0] x;`, `logic [7:0] x;` বা `int x[7:0];`); `int x[];` হলো integer dynamic array।"
+      ]
+    },
+    {
+      "heading": "2. Shallow vs Deep Copy & Encapsulation (Q3, Q6)",
+      "summary": "Object copy-তে nested handle sharing-এর ফাঁদ এবং `local`/`protected` visibility নিয়ম।",
+      "bullets": [
+        "**Shallow copy**: `p2 = new p1;` করলে primitive field আলাদা memory-তে copy হয়, কিন্তু nested object (`t`) একই memory handle শেয়ার করে।",
+        "**Deep copy**: custom method (`deep_copy`) দিয়ে nested object-সহ প্রতিটি field আলাদা memory-তে copy করা হয়, তাই এক object বদলালে অন্যটি প্রভাবিত হয় না।",
+        "**`local` vs `protected`**: দুটোই module থেকে সরাসরি access করলে elaboration/compile error দেয় (getter/display method লাগে)। Child class `protected` দেখতে পারে, `local` পারে না (`Lets think:` কেসটি compile error দেয়)।"
+      ]
+    },
+    {
+      "heading": "3. Virtual Class, Virtual & Pure Virtual (Q8)",
+      "summary": "তিনটিই prototype ধারণা—৪টি class/method combination মনে রাখা সবচেয়ে গুরুত্বপূর্ণ।",
+      "bullets": [
+        "**`virtual class`**: সরাসরি `new()` করা যায় না, শুধু `extends` করা যায় (সাধারণত testbench base class-এ ব্যবহৃত)।",
+        "**`virtual` method**: base-এ body থাকে, child-এ override optional; parent handle-এ child object থাকলে (`p = c`) child override থাকলে **child-এর method** চলে (Google Doc-এ `Parent` output লেখা থাকলেও exact কোড run করলে `[Child] :: x = 10` আসবে)।",
+        "**`pure virtual` method**: কোনো body বা `begin`/`end`/`endfunction` থাকতে পারে না; কেবল `virtual class`-এ declare করে concrete child-এ override করা বাধ্যতামূলক।",
+        "**4 scenarios**: Normal+virtual (OK) | Normal+pure virtual (**Error**) | Virtual+virtual (OK) | Virtual+pure virtual (OK)।"
+      ]
+    },
+    {
+      "heading": "4. Functional & Code Coverage (Q1, Q2, Q4)",
+      "summary": "সংক্ষিপ্ত 256-bin `coverpoint`, regression-এ selective coverage বন্ধ রাখা এবং code coverage-এর ধরন।",
+      "bullets": [
+        "**Shortest 256 bins**: `covergroup ... with function sample(seq_item item)`-এর ভেতর `bins addr[256] = {[0:$]};` পুরো range-কে 256টি bin-এ ভাগ করে।",
+        "**Skip coverage on some tests**: ওই test-গুলোর simulator command-এ `-coverage all` (`-covoverwrite`, `-covtest`) switch বাদ দিতে হয়।",
+        "**Functional vs Code**: Functional = user-defined testplan features; Code = tool-generated RTL metrics — **Statement/Line** (একক line), **Block** (`begin-end`/`if-else` group), **Branch/Decision** (`if-else`/`case`/`?:` true-false), **Conditional/Expression** (RHS Boolean truth-table), **FSM** (state transitions), এবং **Toggle** (bit flips)।"
+      ]
+    },
+    {
+      "heading": "5. Assertions & Mailbox vs Queue (Q5 + Mailbox Note)",
+      "summary": "Edge detection sampling region এবং multi-thread FIFO communication।",
+      "bullets": [
+        "**`@(posedge clk)` vs `$rose(clk)`**: `@(posedge clk)` procedural event control যা edge আসা পর্যন্ত wait করে ও কিছু রিটার্ন করে না; `$rose()` Preponed region (previous time slot)-এ sample করে `0`/`1` রিটার্ন করে এবং rising edge ধরতে অন্তত ২ cycle লাগে।",
+        "**`mailbox` vs `queue`**: `mailbox` হলো built-in class যা semaphore ব্যবহার করে parallel thread-এ atomic FIFO push/pop নিশ্চিত করে; index (`mbx[0]`) দিয়ে access করা যায় না।"
+      ]
+    },
+    {
+      "heading": "6. Alternating Even/Odd Constraint Draft & Remaining Placeholders",
+      "summary": "Google Doc-এর live-coding constraint draft-এ থাকা ৫টি ক্লাসিক ভুল এবং শেষের placeholder তালিকা।",
+      "bullets": [
+        "**৫টি bug ও fix**: (১) `rand int [3:0]` → `rand bit [3:0]` (বা plain `int`), (২) `constraint con = {` → `=` বাদ, (৩) `even%2 === 0'` → `even % 2 == 0;`, (৪) `i+1/2 === 1` (precedence bug) → `(i % 2) == 0`, (৫) `a[i] = even;` → `a[i] == even;`। শেষে `randomize()` return value check করা ভালো।",
+        "**Unfinished Google Doc headings**: ডকের একদম শেষে কোনো প্রশ্ন/উত্তর ছাড়া placeholder হিসেবে `UVM`, `Project`, `APB`, `SPI` (এবং শুরুতে `Associative array`) রাখা ছিল।"
+      ]
+    },
+    {
+      "heading": "Personal Q&A Quick Reference Table",
+      "summary": "৬টি personal note file-এর এক নজরে mapping।",
+      "table": {
+        "headers": ["Order", "Topic", "Original Q# / Focus", "Core Trap to Remember"],
+        "rows": [
+          ["1", "Arrays, Struct & Syntax", "Q9 + Struct + Syntax", "`new[n](arr)` ও `int [7:0]` illegal"],
+          ["2", "Shallow/Deep Copy & Encapsulation", "Q3, Q6", "Nested handle sharing & child access to `local`"],
+          ["3", "Virtual / Pure Virtual", "Q8 (4 scenarios)", "Normal+pure virtual error & Doc output note"],
+          ["4", "Coverage Q&A", "Q1, Q2, Q4", "`bins addr[256] = {[0:$]};` ও `-coverage` skip"],
+          ["5", "Assertions & Mailbox", "Q5 + Mailbox note", "`$rose` returns `0/1` (Preponed); no `mbx[i]`"],
+          ["6", "Even/Odd Constraint", "Draft debugging", "5 bugs: type, `=`, quote, precedence, `==`"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast Table: Personal Q&A Notes",
+    "headers": ["Pair / Group", "Option A", "Option B"],
+    "rows": [
+      ["Packed vs Unpacked `struct`", "Gap-free single vector; RTL synthesizable", "Default mode; tool-dependent; avoid in RTL"],
+      ["Shallow vs Deep Copy", "`new p1`: copies primitive fields + nested handle", "Custom method: allocates independent nested memory"],
+      ["`local` vs `protected`", "Host class only (child = compile error)", "Host + derived class (external = compile error)"],
+      ["`virtual` vs `pure virtual`", "Body in base; optional override; normal/virtual class", "No body; mandatory override; `virtual class` only"],
+      ["`@(posedge clk)` vs `$rose(clk)`", "Waits for positive edge; returns nothing", "Preponed region check (2+ cycles); returns `0`/`1`"],
+      ["`mailbox` vs `queue`", "Built-in semaphore IPC; FIFO only (no index)", "Dynamic data type; random index `q[i]`; no blocking"]
+    ]
+  },
+  "commonMistakes": [
+    "**`new[n](arr)`-এ `(arr)` বাদ দেওয়া বা `int [7:0] x;` লেখা**: প্রথমটিতে পুরোনো data মুছে `0` হয়, দ্বিতীয়টিতে strict SV compiler error দেয়।",
+    "**Derived class থেকে parent-এর `local` variable access করা বা `pure virtual`-এ body/`endfunction` লেখা**: দুটিই compile-time error।",
+    "**Constraint block-এ `=`, `===`, ভুল operator precedence (`i+1/2`), বা trailing single quote ব্যবহার করা**: solver logical `==` ও `(i % 2) == 0` চায়।",
+    "**`mailbox`-এ index access (`mbx[0]`) করা বা `100%` code coverage দেখেই verification শেষ মনে করা**: FIFO-only IPC ও functional coverage উভয়ই মনে রাখতে হবে।",
+    "**Google Doc-এর Q8 virtual output-টিকে অন্ধভাবে মুখস্থ করা**: `Child`-এ override থাকলে `p = c; p.display();` থেকে `Child`-ই প্রিন্ট হবে।"
+  ],
+  "interviewNotes": [
+    "Dynamic array-এর আগের data ধরে রেখে size বাড়ানো এবং সম্পূর্ণ মুছে ফেলার syntax কী? — Resize & copy: `arr = new[arr.size() + n](arr);`, clear: `arr.delete();` (size হয় `0`)।",
+    "Normal class-এ `pure virtual` লিখলে কী হয় এবং `virtual` method-এর override থাকলে `p = c; p.display();` কী প্রিন্ট করে? — Normal class-এ `pure virtual` compile error দেয়; আর `virtual` method override থাকলে runtime-এ `Child`-এর `display()` প্রিন্ট হয়।",
+    "100টি test-এর মধ্যে কিছু test-এ coverage না চাইলে কী করবেন এবং 256 address bins সবচেয়ে সংক্ষেপে কীভাবে লিখবেন? — অপ্রয়োজনীয় test-এর simulator command থেকে `-coverage` switch বাদ দেবেন, আর coverpoint-এ `bins addr[256] = {[0:$]};` লিখবেন।",
+    "`@(posedge clk)` ও `$rose(clk)`-এর মূল পার্থক্য কী? — `$rose()` Preponed region-এ sample করে `0`/`1` রিটার্ন করে (অন্তত ২ cycle লাগে), আর `@(posedge clk)` শুধু edge-এর জন্য wait করে ও কিছু রিটার্ন করে না।",
+    "Constraint block-এ alternating even/odd index ধরতে `i+1/2 === 1` কেন ভুল? — Operator precedence-এর কারণে এটি `i + 0 === 1` হিসেবে evaluate হয়; সঠিক শর্ত হলো `(i % 2) == 0` ও equality-তে `==`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are preparing a self-contained SystemVerilog interview revision harness combining packet buffering, encapsulated OOP transactions, coverage tracking, concurrent IPC, edge-checked assertions, and a fixed constrained-random alternating-parity generator.",
+    "tasks": [
+      "Build a packed metadata header struct and manage variable-length dynamic arrays (allocate, resize while preserving data, merge two arrays, and clear), avoiding invalid packed dimensions on predefined integer types.",
+      "Implement a transaction hierarchy with a nested config object supporting both shallow and custom deep copies, enforcing `local` vs `protected` access boundaries (exposing read access to external modules only via methods), and testing all four normal/virtual class with virtual/pure-virtual method combinations.",
+      "Add a `covergroup` with a parameterized `sample()` method partitioning an address field into compact equal-sized bins, configure selective regression coverage flags, and map code coverage metrics onto a clocked conditional and Boolean expression.",
+      "Contrast procedural edge waiting against Preponed-region rising-edge checks and select the right construct (`mailbox` vs `queue`) for deterministic parallel producer-consumer transfers.",
+      "Debug and run the alternating even/odd dynamic-array constraint draft by fixing its data-type, block-header, syntax, precedence, and constraint-operator bugs, and verify the generated parity pattern after checking `randomize()` status."
+    ]
+  },
+  "sources": [
+    {
+      "title": "Personal SystemVerilog Notes (Q&A tab)",
+      "url": "https://docs.google.com/document/d/1Gv8IBySeh72V6kWKec-K4KDZs3aZz2h5OOz6HkNYvlM/edit?tab=t.0",
+      "site": "Google Docs",
+      "accessedAt": "2026-12-30"
+    },
+    {
+      "title": "SystemVerilog Interview Questions Set 3 — virtual vs pure virtual function",
+      "url": "https://www.chipverify.com/systemverilog/systemverilog-interview-questions-set-3#difference-between-virtual-and-pure-virtual-function",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-30"
+    },
+    {
+      "title": "SystemVerilog Semaphore (linked in mailbox note)",
+      "url": "https://www.chipverify.com/systemverilog/systemverilog-semaphore",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-30"
+    }
+  ]
+}

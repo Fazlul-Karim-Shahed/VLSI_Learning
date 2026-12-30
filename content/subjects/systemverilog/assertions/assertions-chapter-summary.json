@@ -1,0 +1,257 @@
+{
+  "id": "assertions-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "assertions",
+  "title": "Chapter Summary: Assertions",
+  "summary": "SystemVerilog Assertions (SVA) একটি declarative ভাষা, যা simulation এবং formal verification—দুই জায়গাতেই অল্প কয়েক লাইনে design-এর temporal ও multi-cycle আচরণ যাচাই করে। এই অধ্যায়ে immediate বনাম concurrent semantics, sampled-value functions, `##` delay, repetition ও combining operators, implication, `disable iff`, `assert`/`assume`/`cover`, এবং per-attempt local variables একসাথে সাজানো হয়েছে দ্রুত ২ মিনিটের revision-এর জন্য।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "assertions",
+    "sva",
+    "sequences",
+    "properties"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 13,
+  "keyRules": [
+    "SVA একটি declarative ও composable ভাষা; একটি **property** দুইভাবে ভাঙে—প্রত্যাশিত আচরণ সময়মতো না ঘটলে অথবা নিষিদ্ধ ঘটনা ঘটলে।",
+    "**Immediate assertions** procedural block-এর ভেতরে `if`-এর মতো live value দিয়ে evaluate হয় (simulation-only, default severity `$error`); **concurrent assertions** clock edge-এ **Preponed region**-এ sample হয়ে **Observed region**-এ evaluate হয় (simulation + formal)।",
+    "Concurrent assertion-এর `sequence` বা `property`-এ অবশ্যই একটি clocking event (যেমন `@(posedge clk)`) থাকতে হবে; আর `disable iff (rst)` বসবে clocking event-এর ঠিক পরেই।",
+    "Sampled-value functions: `$rose` (`0→1`), `$fell` (`1→0`), `$stable` (অপরিবর্তিত), `$changed` (`!$stable`), `$past(x [, N [, gate]])`, ও `$sampled(x)`—প্রথম edge-এ default sampled value (`0` for 2-state, `X` for 4-state) ব্যবহৃত হয়।",
+    "Overlapping implication `|->` consequent-কে antecedent শেষ হওয়ার **একই cycle**-এ চেক করে; non-overlapping `|=>` (`|-> ##1`) চেক করে **১ cycle পরে**—antecedent false হলে **vacuous success** হয়।",
+    "Repetition operators: `[*n]` (consecutive), `[->n]` (**goto**, `n`-তম match-এ ঠিক শেষ হয়), `[=n]` (**non-consecutive**, false cycle-এ match point slide করতে পারে)।",
+    "Combining operators: `and` (উভয় match, যে পরে শেষ হয়), `intersect` (উভয় match ও **একই cycle-এ** শেষ), `or` (যেকোনো একটি match), `within` (একটি sequence আরেকটির span-এর ভেতরে), `bool throughout seq` (পুরো span জুড়ে boolean সত্য)।",
+    "Multi-cycle transaction-এ trigger ও check-এর মাঝে signal বদলে গেলে `sequence`/`property`-এর ভেতরে **local variable** `(cond, v = expr)` দিয়ে capture করুন; প্রতিটি concurrent attempt নিজের **private copy** পায়।"
+  ],
+  "usage": "Handshake protocol (`req`/`gnt`/`ack`), pipeline latency, bus stability, formal constraint (`assume`), এবং functional coverage (`cover`) যাচাই করতে VIP ও RTL wrapper-এ SVA ব্যবহৃত হয়। `assert`-এ zero failure যথেষ্ট নয়—scenario সত্যিই ঘটেছে কি না তা নিশ্চিত করতে সবসময় পাশাপাশি `cover` ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "1. SVA Foundations & Building Blocks",
+      "summary": "SVA দীর্ঘ ও জটিল procedural checker-এর বদলে স্বাধীন ও composable `sequence` ও `property` দিয়ে design-এর আচরণ প্রকাশ করে।",
+      "bullets": [
+        "৪টি ধাপে assertion তৈরি হয়: boolean expression → `sequence` (optional) → `property` → `assert`/`assume`/`cover`।",
+        "Chained sequence failure লগে `Offending 'a'`, `'b'` ইত্যাদি ঠিক কোন ধাপের boolean ভেঙেছে তা নির্দেশ করে।"
+      ],
+      "table": {
+        "headers": ["Statement", "Simulation Role", "Formal Role", "Reports Failure?"],
+        "rows": [
+          ["`assert`", "Property সত্য কি না যাচাই করে", "সব বৈধ input-এ প্রমাণ করে", "Yes"],
+          ["`assume`", "সাধারণত `assert`-এর মতোই চেক হয়", "Input state space সীমিত করে", "Yes (in sim)"],
+          ["`cover`", "সফল hit count (functional coverage) গোনে", "Scenario reachability প্রমাণ করে", "No"],
+          ["`restrict`", "Simulator উপেক্ষা করে", "Formal computation constrain করে", "No"]
+        ]
+      }
+    },
+    {
+      "heading": "2. Immediate vs Concurrent Assertions",
+      "summary": "Evaluation timing, scheduling region ও formal support-এর দিক থেকে assertion দুই ভাগে বিভক্ত।",
+      "bullets": [
+        "**Immediate assertion**: কেবল procedural block (`always`, `initial`) এর ভেতরে লেখা যায়; `0`, `X`, বা `Z` হলে fail করে এবং default `$error` দেয় (থামাতে `else $fatal` লাগে)।",
+        "**Testbench ব্যবহার**: Production TB-তে `randomize()`-কে `assert(...)`-এ wrap করা জরুরি যাতে conflict নীরব warning হয়ে না থাকে।",
+        "**Concurrent assertion**: Procedural block, `module`, `interface`, বা `program`—সব জায়গায় বসে; Preponed region-এ sample করে Observed region-এ evaluate হওয়ায় race-free।"
+      ]
+    },
+    {
+      "heading": "3. Sampled-Value Functions: $rose, $fell, $stable, $past, $sampled, $changed",
+      "summary": "Single-bit edge detection, অতীতের sampled মান পড়া এবং procedural debug-এ assertion-visible মান দেখার জন্য ৬টি system function ব্যবহৃত হয়।",
+      "bullets": [
+        "একটি একক signal নামও বৈধ `sequence`; single-bit signal-এর প্রতিটি sampled edge-এ (প্রথম edge সহ) `$rose`, `$fell`, `$stable`-এর মধ্যে **ঠিক একটি** pass করে।",
+        "`$past(expr, N, gate)`-এ gating argument দিলে সেটি `N` absolute cycle নয়, বরং `gate` সত্য ছিল এমন `N`-তম সাম্প্রতিক cycle-এর মান ফেরত দেয়।"
+      ],
+      "table": {
+        "headers": ["Function", "What It Checks / Returns", "First Edge Behavior"],
+        "rows": [
+          ["`$rose(x)`", "Positive transition (`0 → 1`)", "Default sampled value (`0`/`X`) থেকে তুলনা"],
+          ["`$fell(x)`", "Negative transition (`1 → 0`)", "Default sampled value থেকে তুলনা"],
+          ["`$stable(x)`", "আগের sample-এর সমান (`!$changed`)", "Default sampled value থেকে তুলনা"],
+          ["`$changed(x)`", "আগের sample থেকে ভিন্ন (`!$stable`)", "Default sampled value থেকে তুলনা"],
+          ["`$past(x [,N [,gate]])`", "`N` cycle (বা gated cycle) আগের মান", "`0` (2-state) বা `X` (4-state)"],
+          ["`$sampled(x)`", "Procedural code-এ Preponed-region মান", "Current Preponed sample"]
+        ]
+      }
+    },
+    {
+      "heading": "4. Cycle Delay (##) & Overlapping Attempts",
+      "summary": "Multi-cycle শর্ত লিখতে `##` operator ব্যবহৃত হয়; প্রতিটি clock edge-এ একটি নতুন স্বাধীন attempt শুরু হয়।",
+      "bullets": [
+        "`a ##N b` মানে `a` high হওয়ার ঠিক `N` cycle পর `b` high হতে হবে; `a = 0` হলে ওই attempt সাথে সাথেই fail করে।",
+        "একাধিক attempt একসাথে in-flight থাকতে পারে; একটি fail করলেও অন্য attempt বাতিল হয় না (log-এ `started at Xns` দেখে আলাদা করা যায়)।"
+      ]
+    },
+    {
+      "heading": "5. Sequence Repetition Operators: [*n], [->n], [=n]",
+      "summary": "একই signal বারবার না লিখে consecutive, goto, বা non-consecutive repetition ব্যবহার করা হয়—সবসময় সবচেয়ে restrictive operator বেছে নেওয়া নিরাপদ।",
+      "table": {
+        "headers": ["Operator", "Name", "Gaps Allowed?", "Where Match Ends"],
+        "rows": [
+          ["`[*n]`, `[*n:m]`, `[*n:$]`", "Consecutive", "No (টানা true)", "শেষ `n`-তম টানা cycle-এ"],
+          ["`[->n]`", "Goto", "Yes", "ঠিক `n`-তম true occurrence-এর cycle-এ"],
+          ["`[=n]`", "Non-consecutive", "Yes", "`n`-তম true-এর পর false cycle-এ slide করতে পারে"]
+        ]
+      }
+    },
+    {
+      "heading": "6. Combining Sequences: and, or, intersect, within, throughout",
+      "summary": "একাধিক sequence বা boolean শর্তকে একসাথে মেলাতে ৫টি sequence-combining operator ব্যবহৃত হয়।",
+      "table": {
+        "headers": ["Operator", "Requirement", "Length / Operand Rule", "Match Completion"],
+        "rows": [
+          ["`s1 and s2`", "উভয় match (same start)", "ভিন্ন length allowed", "যেটি পরে শেষ হয়"],
+          ["`s1 intersect s2`", "উভয় match (same start)", "**একই cycle-এ শেষ** হতে হবে", "Shared completion cycle"],
+          ["`s1 or s2`", "কমপক্ষে ১টি match", "ভিন্ন length allowed", "প্রথমটি match হওয়া মাত্রই"],
+          ["`s1 within s2`", "`s1` পুরোপুরি `s2`-এর ভেতরে", "Start–end containment", "`s2` শেষ হওয়ার cycle-এ"],
+          ["`bool throughout s`", "`bool` প্রতি cycle-এ সত্য", "LHS অবশ্যই plain boolean", "`s` শেষ হওয়ার cycle-এ"]
+        ]
+      }
+    },
+    {
+      "heading": "7. Property Implication: |-> and |=>",
+      "summary": "Antecedent true হলেই কেবল consequent চেক করতে implication ব্যবহৃত হয়—সাধারণ `##` দিলে antecedent false হলেও fail করে।",
+      "bullets": [
+        "**Overlapping (`a |-> b`)**: `a` শেষ হওয়ার একই cycle-এ `b` চেক করে (`a |-> ##0 b`); multi-cycle antecedent-এ completion cycle থেকে হিসাব হয়।",
+        "**Non-overlapping (`a |=> b`)**: `a` শেষ হওয়ার ১ cycle পর `b` চেক করে—এটি `a |-> ##1 b`-এর সমতুল্য।",
+        "**Vacuous success**: Antecedent false হলে attempt trivially pass করে; তাই `cover` ছাড়া কখনোই নিশ্চিত হওয়া যায় না যে property-টি সত্যিই exercised হয়েছে।"
+      ]
+    },
+    {
+      "heading": "8. Reset Handling with disable iff",
+      "summary": "Reset বা abort চলাকালীন in-flight assertion-গুলোর spurious failure এড়াতে `disable iff (condition)` ব্যবহৃত হয়।",
+      "bullets": [
+        "Syntax অবস্থান কঠোর: `disable iff (rst)` অবশ্যই clocking event-এর **ঠিক পরে** এবং property body-এর আগে বসবে।",
+        "Antecedent-এ `!rst && req` দিলে কেবল নতুন attempt আটকানো যায়, কিন্তু আগে শুরু হওয়া in-flight attempt abort হয় না; `disable iff` পুরো evaluation জুড়ে সক্রিয় থাকে।",
+        "Aborted attempt **pass-ও নয়, fail-ও নয়**—তা কেবল বাতিল হয়ে যায়।"
+      ]
+    },
+    {
+      "heading": "9. Reusing Properties Across assert, assume & cover",
+      "summary": "একই temporal শর্ত বারবার duplicate না করে named `property` হিসেবে একবার লিখে `assert`, `assume`, ও `cover`-এ ব্যবহার করা সর্বোত্তম অভ্যাস।",
+      "bullets": [
+        "`cover` ও `assert` পরস্পর স্বাধীন—একটি ছাড়াও অন্যটি ব্যবহার করা যায়।",
+        "Simulation-এ `assume` নীরবে ignore হয় না; এটি check হিসেবে চলে এবং ভাঙলে testbench constraint লঙ্ঘনের failure দেয়।"
+      ]
+    },
+    {
+      "heading": "10. Local Variables in Assertion Properties",
+      "summary": "Pipelined বা overlapping transaction-এ request-এর সময়ের মান (যেমন `addr` বা `tag`) ধরে রেখে পরের response-এ তুলনা করতে local variable অপরিহার্য।",
+      "bullets": [
+        "Local variable `sequence`/`property`-এর ভেতরে declare করতে হয় এবং comma-separated `(cond, var = expr)` action দিয়ে assign করতে হয়।",
+        "প্রতিটি concurrent attempt নিজের **private copy** পায়—back-to-back overlapping transaction-এও কোনো overwrite হয় না।",
+        "Module-level variable দিলে সব attempt storage share করে ডেটা নষ্ট করে ফেলে।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master SVA Interview Contrasts",
+    "headers": ["Comparison Pair", "Option A", "Option B", "Key Takeaway"],
+    "rows": [
+      ["Immediate vs Concurrent", "Procedural block, live value, sim-only", "Clocked, Preponed→Observed, sim + formal", "Protocol ও formal-এ concurrent লাগবে"],
+      ["`|->` vs `|=>`", "Same completion cycle (`##0`)", "Next cycle after completion (`##1`)", "Multi-cycle antecedent-এ শেষ cycle ধরে গুনুন"],
+      ["`[->n]` vs `[=n]`", "Ends exactly on `n`-th match", "Can slide over trailing false cycles", "Stricter check-এ `[->n]` বেছে নিন"],
+      ["`and` vs `intersect`", "Both match, any length", "Both match, **same end cycle**", "Exact duration মিলতে `intersect` আবশ্যক"],
+      ["`!rst && req` vs `disable iff (rst)`", "Blocks new attempts only", "Aborts in-flight attempts too", "Mid-check reset-এ `disable iff` ছাড়া false fail"],
+      ["`assert` vs `cover`", "Flags failure on violation", "Counts successful hits only", "Vacuous pass ধরতে দুটোই একসাথে রাখুন"]
+    ]
+  },
+  "commonMistakes": [
+    "Simulation-এ `assert` কখনো fail না করাকে full verification ভেবে নেওয়া—`cover` না থাকলে vacuous pass লুকিয়ে থাকতে পারে।",
+    "Reset-এর জন্য `disable iff`-এর বদলে antecedent-এ `!rst &&` দেওয়া—এতে mid-flight attempt reset hit করলে spurious failure হয়।",
+    "`intersect`-এর জায়গায় `and` অথবা `[->n]`-এর জায়গায় `[=n]` ব্যবহার করে অপ্রয়োজনীয় নমনীয়তা দিয়ে ভুল trace pass করিয়ে ফেলা।",
+    "Concurrent assertion failure debug করতে `$display`-তে `$sampled(sig)` না দিয়ে raw live signal পড়া—যা Preponed value থেকে ভিন্ন হতে পারে।",
+    "Local variable-কে `sequence`/`property`-এর বাইরে module scope-এ declare করা—ফলে overlapping attempt-গুলো পরস্পরের captured মান overwrite করে।"
+  ],
+  "interviewNotes": [
+    "একটি `req |=> ack` property-তে ৩ বার `req` এলো—২ বার `ack` এলো, ১ বার এলো না। `assert` এবং `cover` কী রিপোর্ট করবে? — `assert` রিপোর্ট করবে **1 টি failure**, আর `cover` রিপোর্ট করবে **hit count = 2** (failed occurrence cover-এ negative event নয়)।",
+    "`a[->2] ##1 b` এবং `a[=2] ##1 b`-এর মধ্যে পার্থক্য কখন ধরা পড়ে? — কেবল তখনই যখন `a`-এর ২য় occurrence-এর ঠিক পরের cycle-এ `b` না এসে মাঝখানে `a=0` থাকা false cycle পেরিয়ে পরে আসে; তখন `[->2]` fail করে কিন্তু `[=2]` slide করে pass করতে পারে।",
+    "Immediate ও Concurrent assertion-এর sampling semantics কী? — Immediate procedural statement-এর মুহূর্তের live value দেখে; Concurrent Preponed region-এ sample করে Observed region-এ evaluate করে।",
+    "Pipelined transaction-এ back-to-back দুটি `req` ভিন্ন `addr` নিয়ে এলে local variable overwrite হয় না কেন? — কারণ প্রতিটি concurrent assertion attempt নিজের thread-private local variable copy পায়।",
+    "Single-bit signal-এর প্রথম clock edge-এ `$rose`, `$fell`, `$stable`-এর আচরণ কী? — Default sampled value (`0` for 2-state `bit`) এর সাথে তুলনা হয় বলে প্রথম edge-এই ঠিক একটি true হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a reusable SVA protocol checker bound to a pipelined bus interface (`bus_if`) supporting active-high synchronous reset, request-grant-ack handshakes, tagged read/write transactions, and burst transfers. Multiple transactions can be in flight simultaneously, and the same properties must run in both dynamic simulation and formal verification.",
+    "tasks": [
+      "Choose the right assertion category and statement types (`assert`, `assume`, `cover`, `restrict`) to verify DUT responses, constrain legal inputs for formal, eliminate vacuous-pass blind spots, and check one procedural randomization call in the testbench.",
+      "Capture single-edge transitions, gated historical payload values, and debug-accurate preponed signal values without mixing live procedural reads into assertion diagnostics.",
+      "Specify multi-cycle handshakes with overlapping and non-overlapping implications, strict consecutive bursts, gap-tolerant event counts where exact ending cycle matters versus where trailing idle cycles are permitted, and a rule combining two sequences that must finish simultaneously while a control signal holds throughout the window.",
+      "Ensure in-flight checks abort cleanly whenever reset asserts mid-transaction without recording spurious passes or failures.",
+      "Preserve each request's address or transaction tag across overlapping in-flight pipelined responses so changing bus values never cause false failures or cross-attempt corruption."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Assertions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Immediate Assertions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-immediate-assertions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Concurrent Assertions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-concurrent-assertions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog $rose, $fell, $stable",
+      "url": "https://chipverify.com/systemverilog/systemverilog-sequence-rose-fell-stable",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "Assertions $past, $sampled, $changed - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/assertions-past-sampled-changed",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Assertions with time delay",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-time-delay",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Sequence Repetition Operator",
+      "url": "https://chipverify.com/systemverilog/systemverilog-sequence-repetition-operator",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Assertions Combining Sequences",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-combining-sequences",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Assertions Property Implication",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-property-implication",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Assertions disable iff",
+      "url": "https://chipverify.com/systemverilog/systemverilog-assertions-disable-iff",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "Assertions assert, assume & cover - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/assertions-assert-assume-cover",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "Local Variables in Assertion Properties - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/local-variables-in-assertion-properties",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,191 @@
+{
+  "id": "data-types-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "data-types",
+  "title": "Chapter Summary: Data Types",
+  "summary": "SystemVerilog-এর **Data Types** chapter-এ 4-state বনাম 2-state value system, `logic` (variable বনাম net), integer family (`bit`/`byte`/`shortint`/`int`/`longint`), dynamic `string`, strongly typed `enum`, `struct`, `union`, এবং `typedef` বনাম `alias` কভার করা হয়েছে। এই summary-টি দ্রুত interview revision-এর জন্য প্রতিটি type-এর default মান, storage behavior, truncation/rollover trap এবং synthesis impact একত্রে সাজিয়ে দেয়।",
+  "difficulty": "basic",
+  "tags": ["chapter-summary", "revision", "systemverilog", "data-types", "logic", "enum", "struct", "union", "typedef"],
+  "addedDate": "2026-12-30",
+  "order": 9,
+  "keyRules": [
+    "Plain `logic` হলো implicit **variable** (`var logic`, default `X`, single-driver); multi-driver net দরকার হলে **`wire logic`** (default `Z`, strength resolution) ব্যবহার করুন।",
+    "2-state type-এ default `0` ও `X`/`Z` নেই; 4-state মান 2-state-এ assign করলে প্রতিটি `X`/`Z` **নীরবে `0`** হয়ে যায়। `bit` default unsigned, বাকি ৪টি (`byte`, `shortint`, `int`, `longint`) default signed।",
+    "Width-independent fill literal (`'0`, `'1`, `'x`, `'z`) একক digit নেয়; multi-digit literal-এ radix বাধ্যতামূলক। Struct literal-এ leading apostrophe **`'{...}`** লাগে (`{...}` হলো concatenation)।",
+    "`real` → `int` assignment বা `int'(...)` cast **round** করে (`.5` away from zero); truncation-এর জন্য `$rtoi()` ব্যবহার করুন। `void` কেবল `function`-এ বৈধ, `task`-এ নয়।",
+    "`string` verification-only ও 0-based; `str.compare(s)` ANSI C `strcmp`-এর মতো সমান হলে **`0`** দেয় (boolean `1` নয়)।",
+    "`enum` member মান unique ও identifier সংখ্যা-শুরু নয়; `next()`/`prev()` **declaration order** মেনে চলে; RTL FSM-এ explicit base type (যেমন `logic [1:0]`) দিন।",
+    "`struct` **value type** (copy হয়, আলাদা storage); `packed struct`-এ প্রথম member **MSB**। `union`-এ সব member একই storage share করে (size = largest member); packed untagged union-এ সব member-এর width সমান হওয়া বাধ্যতামূলক।",
+    "`typedef` কেবল **type** rename করে (width/truncation নিয়ম বদলায় না); `alias` কেবল **net (`wire`)**-এ কাজ করে—variable বা hierarchical reference-এ অবৈধ।"
+  ],
+  "usage": "RTL-এ `logic`, `typedef enum logic [...]`, `packed struct`, `packed untagged union` ও shared `package`-এর `typedef` ব্যবহার করুন; testbench-এ memory/speed-এর জন্য 2-state integers, log/command parsing-এর জন্য `string`, এবং transaction record-এর জন্য unpacked `struct` বেছে নিন।",
+  "sections": [
+    {
+      "heading": "1. SystemVerilog Data Types: Literals, real, void & Struct Init",
+      "summary": "Core 4-state ভিত্তির (`0`, `1`, `X`, `Z`) ওপর SystemVerilog width-independent literals, floating-point, strings, structures, fixed arrays, `void` ও safe casting যোগ করে।",
+      "bullets": [
+        "**Comments**: `//` single-line ও `/* ... */` multi-line বৈধ; block comment-এর ভেতরে `/* ... */` nest করা অবৈধ।",
+        "**Enhanced literals**: `'0`, `'1`, `'x`, `'z` পুরো vector fill করে; `'F0` বা `'cafe`-এর মতো multi-digit literal-এ radix ছাড়া compile error।",
+        "**`real` ও conversion**: `real` fixed/exponential (`1e6`) মান রাখে; `int'(...)` cast round করে, আর `$rtoi()` truncate / `$itor()` real-এ রূপান্তর করে।",
+        "**String literal**: source লাইন ভাঙতে `\\` (output-এ newline নয়); আসল newline-এর জন্য `\\n`।",
+        "**Struct literal & `void`**: positional `'{...}`, named `'{a:1}`, `'{default:0}`, type-key `s_t'{int:1, ...}`, replication `'{3{1}}`; `function void` বৈধ কিন্তু `task void` অবৈধ।"
+      ]
+    },
+    {
+      "heading": "2. logic: Variable (var logic) vs Net (wire logic)",
+      "summary": "`logic` নিজে object kind নয়—এটি একটি **4-state data type**। এটি variable নাকি net হিসেবে declare হচ্ছে তার ওপর driver নিয়ম ও undriven default নির্ভর করে।",
+      "bullets": [
+        "Plain `logic` (= `var logic`) একটি single-driver variable: একক procedural block **অথবা** একক continuous `assign` নিতে পারে, একাধিক নয়।",
+        "Classic Verilog `reg`-ও SV-তে single continuous `assign` নিতে পারে; তবে আধুনিক convention হলো `logic` (আর multi-driver tri-state bus-এ `wire logic`)।",
+        "`logic` declare করলেই flip-flop হয় না: `always_ff` → FF, `always_comb`/`assign` → combinational logic।"
+      ]
+    },
+    {
+      "heading": "3. 2-State Integer Family: bit, byte, shortint, int, longint",
+      "summary": "2-state type-এ `X`/`Z` না থাকায় simulation দ্রুত হয় ও প্রতি bit-এ অর্ধেক memory লাগে—testbench counter, index ও length-এর জন্য আদর্শ।",
+      "table": {
+        "headers": ["Type", "Width", "Default Sign", "Default Init", "Key Trap"],
+        "rows": [
+          ["`bit`", "1-bit (or vector)", "Unsigned", "`0`", "Silent MSB truncation on overflow"],
+          ["`byte`", "8-bit", "Signed", "`0`", "`127 + 1 → -128`, `255 → -1`"],
+          ["`shortint`", "16-bit", "Signed", "`0`", "`32768 → -32768`"],
+          ["`int`", "32-bit", "Signed", "`0`", "Default TB loop/index type"],
+          ["`longint`", "64-bit", "Signed", "`0`", "Two's complement wrap at `2^63`"]
+        ]
+      },
+      "bullets": [
+        "`$bits()` signed ও unsigned উভয়েই একই width দেয়; `unsigned` কেবল range shift করে।",
+        "`signed'(x)` ও `unsigned'(x)` cast কেবল ওই expression-এর interpretation বদলায়—মূল variable-এর bits অপরিবর্তিত থাকে।"
+      ]
+    },
+    {
+      "heading": "4. Strings: Dynamic Text Handling (Verification-Only)",
+      "summary": "`string` truncation ছাড়া dynamic length-এর text রাখে (default `\"\"`); এটি synthesizable নয়—RTL-এ fixed-width `reg [N*8-1:0]` vector লাগে (যা short হলে zero-pad ও বড় হলে MSB truncate করে)।",
+      "bullets": [
+        "**Operators**: `==`, `!=`, lexicographic ASCII `<`/`<=`/`>`/`>=` (length নয়), concatenation `{...}`, replication `{n{s}}`, 0-based `s[i]` (out-of-range হলে `0`)।",
+        "**Core methods**: `len()`, `putc(i,c)`, `getc(i)`, `tolower()`, `compare(s)` / `icompare(s)` (সমান হলে **`0`**), `substr(i,j)` (inclusive)।",
+        "**Conversions**: string→num (`atoi`, `atohex`, `atooct`, `atobin`, `atoreal`) এবং num→string (`itoa`, `hextoa`, `octtoa`, `bintoa`, `realtoa`)।"
+      ]
+    },
+    {
+      "heading": "5. Enumeration: Strong Typing, Ranges, Methods & Synthesis",
+      "summary": "`enum` named constant-এর মাধ্যমে magic number বাদ দেয়, compile-time type safety দেয় এবং waveform-এ readable নাম দেখায়।",
+      "bullets": [
+        "**Rules**: base type না দিলে default `int` (32-bit); explicit base type (যেমন `bit[0:0]`) সব member ধরার মতো wide হতে হবে; মান unique এবং নাম digit-শুরু নয়।",
+        "**Ranges**: `name`, `name=C`, `name[N]`, `name[N]=C`, `name[N:M]` (মান `0` থেকে—suffix শুধু নাম), `name[N:M]=C`।",
+        "**Methods**: `first()`, `last()`, `next()`, `prev()` (**declaration order**), `num()`, `name()`।",
+        "**Strong typing & synthesis**: explicit cast (`e_t'(1)`) ছাড়া raw integer assign অবৈধ (simulator ভেদে error/warning); comparison-এ auto-cast হয়। FSM-এ default `int`-এর বদলে explicit `logic [W-1:0]` দিলে extra FF/gate এড়ানো যায়।"
+      ]
+    },
+    {
+      "heading": "6. Structure: Unpacked Value Records vs Packed Bit Vectors",
+      "summary": "`struct` ভিন্ন type-এর named field একত্রে রাখে এবং assignment-এ reference share না করে **value copy** করে।",
+      "bullets": [
+        "**Unpacked `struct` (default)**: প্রতি member আলাদা storage; `string`/`real` রাখতে পারে; `%p` দিয়ে print হয়; fixed, dynamic ও associative array-তে রাখা যায় (associative array সবসময় **sorted key order**-এ iterate করে)।",
+        "**`struct packed`**: কোনো gap ছাড়া contiguous bit vector; প্রথম member **MSB**; raw vector সরাসরি assign করা যায়; synthesis-এ plain vector slice-এর **হুবহু সমান** cell count।"
+      ]
+    },
+    {
+      "heading": "7. Union: Shared Storage & Bit Reinterpretation",
+      "summary": "`struct`-এর উল্টো, `union`-এর সব member **একই storage share** করে—এক view দিয়ে লিখে অন্য view দিয়ে পড়া যায়, আর মোট size হয় সবচেয়ে বড় member-টির সমান।",
+      "bullets": [
+        "**Packed untagged union**: প্রতিটি member-এর bit width **হুবহু সমান** হতে হবে; free-form bit reinterpretation দেয় (type checking নেই) এবং extra hardware খরচ শূন্য (অব্যবহৃত bits optimize out হয়)।",
+        "**Tagged union (`union tagged`)**: explicit tag রাখায় ভিন্ন width-এর member থাকতে পারে ও type safety দেয়, তবে free-form reinterpretation থাকে না।"
+      ]
+    },
+    {
+      "heading": "8. typedef and alias: Renaming Types vs Aliasing Nets",
+      "summary": "`typedef` দীর্ঘ বা custom data-type specification-কে reusable নাম দেয়, আর `alias` একই physical net-কে একাধিক নাম দেয়।",
+      "bullets": [
+        "**`typedef`**: width বা silent truncation behavior বদলায় না; multi-file project-এ shared `package`-এ রেখে import করা উচিত।",
+        "**`alias`**: কোনো নতুন storage বানায় না; **IEEE 1800 §10.11** অনুযায়ী variable (`logic`) ও hierarchical reference সম্পূর্ণ নিষিদ্ধ—কেবল net (`wire`)-এ বৈধ (যেমন bidirectional pad/pin)।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast: Core SystemVerilog Data-Type Pairs",
+    "headers": ["Comparison Pair", "Option A", "Option B"],
+    "rows": [
+      ["**Value System**", "4-state (`logic`, `reg`, `wire`): `0/1/X/Z`, default `X`/`Z`, RTL safe", "2-state (`bit`/`byte`/`shortint`/`int`/`longint`): `0/1`, default `0`, faster TB"],
+      ["**`logic` Object Kind**", "`logic` (`var logic`): variable, single driver, default `X`", "`wire logic`: net, multiple drivers (strength), default `Z`"],
+      ["**Struct Packing**", "Unpacked `struct`: separate storage, value copy, allows `string`/`real`", "`struct packed`: contiguous vector, first member MSB, zero RTL overhead"],
+      ["**Aggregate Storage**", "`struct`: separate member storage, size = sum", "`union packed` (untagged): shared storage, equal member widths, size = 1 member"],
+      ["**Union Safety**", "Untagged: equal widths, free-form bit reinterpret, no tag check", "`union tagged`: mixed widths allowed, explicit tag check, no free-form cast"],
+      ["**Aliasing Mechanism**", "`typedef`: renames a **type**, reusable in packages/variables", "`alias`: names the same **physical net** (`wire` only, no variables/hier refs)"]
+    ]
+  },
+  "commonMistakes": [
+    "**Plain `logic` variable-এ একাধিক driver দেওয়া বা undriven signal `0` ভাবা**: multiple driver লাগলে `wire logic` নিন; undriven `logic`/`reg` হয় `X` ও `wire` হয় `Z`।",
+    "**2-state conversion-এ `X`/`Z` loss এবং overflow/truncation warning আশা করা**: `X`/`Z` নীরবে `0` হয়, MSB নীরবে truncate হয় এবং signed overflow wrap around হয়।",
+    "**`str.compare()`-কে boolean equality ভাবা বা RTL-এ `string` লেখা**: `compare()` সমান হলে `0` দেয় (উল্টো); RTL-এ fixed-width `reg`/`logic` vector লাগে।",
+    "**`enum`-এ `next()`/`prev()` numeric order-এ ভাবা, cast ছাড়া integer assign করা বা default `int` FSM রাখা**: এগুলো declaration order অনুসরণ করে; portability-র জন্য cast এবং RTL FSM-এ explicit `logic [W-1:0]` দিন।",
+    "**Packed `struct`-এ প্রথম member-কে LSB ভাবা, untagged `union`-এ ভিন্ন width দেওয়া বা `logic` variable-এ `alias` ব্যবহার করা**: প্রথম member MSB; untagged packed union সমান width চায়; `alias` কেবল net-এর জন্য।"
+  ],
+  "interviewNotes": [
+    "Undriven `logic` এবং undriven `wire`-এর default মান কী? — `logic` implicit variable হওয়ায় **`X`**, আর `wire` net হওয়ায় **`Z`**; কোনোটিই কখনো `0` নয়।",
+    "`logic [3:0] x = 4'b1xz0; bit [3:0] b = x;` হলে `b` কত হবে, আর `int'(2.5)` বনাম `$rtoi(2.5)` কী দেয়? — `b` হবে **`4'b1000`** (`x`/`z` নীরবে `0`); `int'(2.5)` round করে **`3`** এবং `$rtoi(2.5)` truncate করে **`2`** দেয়।",
+    "Non-sequential `enum`-এ `next()` কোন member রিটার্ন করে? — numeric `+1` নয়, বরং **declaration order**-এ ঠিক পরের member-টি।",
+    "`struct packed`, `union packed` (untagged) ও `union tagged`-এর মূল পার্থক্য কী? — `struct`-এ আলাদা storage (প্রথম field MSB), untagged `union`-এ shared equal-width storage (zero overhead reinterpret), এবং tagged `union`-এ tag-সহ mixed-width type safety।",
+    "`typedef` ও `alias`-এর মধ্যে পার্থক্য কী, আর `alias` কি `logic` variable-এ কাজ করে? — `typedef` type rename করে; `alias` একই physical net-কে একাধিক নাম দেয় এবং IEEE 1800 §10.11 অনুযায়ী `logic` variable বা hierarchical reference-এ অবৈধ।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing a mixed-signal SoC configuration subsystem and its verification companion: the RTL block exposes a dual-view control register, a shared tri-state debug pad line, and a command decoder FSM, while the testbench tracks 4-state DUT samples, dynamic ASCII command logs, calibration metrics, and sparse descriptor records.",
+    "tasks": [
+      "Declare RTL signals with the right object kind and value system—keeping single-driver signals distinct from multi-driver nets—and model a dual-view register using packed structured and overlaid types with zero extra flip-flop overhead while enforcing equal-width vs tagged-union rules.",
+      "Centralize custom widths and an explicitly sized synthesizable FSM state type via `typedef` inside a shared scope, demonstrate declaration-order enum traversal and explicit casting, and short two physical pad nets with `alias` while avoiding illegal variable or hierarchical aliasing.",
+      "Build the testbench tracker using the tightest appropriate 2-state integer types, verify silent `X`/`Z`-to-zero collapsing, MSB truncation, signed/unsigned rollover boundaries, expression-only sign casting, and rounding versus truncation during floating-point conversion.",
+      "Implement ASCII command parsing with dynamic strings (contrasting fixed-width RTL vectors), proper comparison return-value handling, and format conversions, while organizing record tables across value-copied unpacked structs stored in fixed, dynamic, and sorted-key associative arrays—and use fill literals, struct literal syntax, and valid zero-return helper routines cleanly."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Data Types",
+      "url": "https://chipverify.com/systemverilog/systemverilog-datatypes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog logic",
+      "url": "https://chipverify.com/systemverilog/systemverilog-data-type-logic",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog bit, byte and int",
+      "url": "https://chipverify.com/systemverilog/systemverilog-data-types-integer-byte",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Strings",
+      "url": "https://chipverify.com/systemverilog/systemverilog-strings",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Enumeration",
+      "url": "https://chipverify.com/systemverilog/systemverilog-enumeration",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Structure",
+      "url": "https://chipverify.com/systemverilog/systemverilog-struct",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Union",
+      "url": "https://chipverify.com/systemverilog/systemverilog-union",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog typedef and alias",
+      "url": "https://chipverify.com/systemverilog/systemverilog-typedef-alias",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

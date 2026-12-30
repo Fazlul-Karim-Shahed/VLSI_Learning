@@ -1,0 +1,146 @@
+{
+  "id": "interprocess-communication-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "interprocess-communication",
+  "title": "Chapter Summary: Interprocess Communication",
+  "summary": "একাধিক concurrent testbench process-এর মধ্যে synchronize করতে, shared resource নিরাপদে ভাগ করতে এবং FIFO order-এ transaction আদান-প্রদান করতে SystemVerilog তিনটি built-in **IPC** mechanism দেয়: `event`, `semaphore`, এবং `mailbox`। এই summary-তে প্রতিটি mechanism-এর মূল নিয়ম, race condition সমাধান, blocking/non-blocking method ও interview-এর গুরুত্বপূর্ণ পার্থক্য একনজরে সাজানো হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "interprocess-communication",
+    "event",
+    "semaphore",
+    "mailbox"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 5,
+  "keyRules": [
+    "**`event`** কেবল synchronize করে (কোনো data বহন করে না, queue হয় না); **`semaphore`** key bucket দিয়ে shared resource access নিয়ন্ত্রণ করে (data বহন করে না); **`mailbox`** semaphore-backed atomic FIFO-তে data/handle পাঠায়।",
+    "একই time step-এ `@(event)` ও `->event` ব্যবহার করলে **race condition** হয়ে trigger মিস হতে পারে; এটি এড়াতে **`wait(event.triggered)`** অথবা non-blocking **`->>event`** ব্যবহার করুন।",
+    "`event.triggered` কেবল **current time step শেষ হওয়া পর্যন্তই** `true` থাকে—পরের time step-এ স্বয়ংক্রিয়ভাবে `false` হয়ে যায়।",
+    "`event_b = event_a;` কোনো copy বানায় না: আগে অপেক্ষমাণ `wait(event_b.triggered)` নতুন object-এ redirect হয়, কিন্তু **`@event_b` পুরোনো object-এ permanently orphaned** হয়ে আটকে থাকে।",
+    "`semaphore.get()` একটি blocking **`task`** (LRM অনুযায়ী waiting process-গুলো **FIFO** order-এ key পায়); `put()` ও `try_get()` non-blocking **`function`**।",
+    "Semaphore bucket `new(n)`-এর starting count-এ capped নয়—অতিরিক্ত `put()` key সংখ্যা বাড়িয়ে একটি mutex-কেও pool বানিয়ে ফেলতে পারে।",
+    "`mailbox.new(bound)`-এ `bound > 0` হলে **bounded** (full হলে `put()` block করে backpressure দেয়), আর `bound = 0` বা `new()` হলে **unbounded**।",
+    "Generic `mailbox`-এ type mismatch **run-time**-এ ধরা পড়ে; **`mailbox #(type)`** (parameterized) ব্যবহার করলে **compile-time**-এই ধরা পড়ে (`TYCMPAT`)।"
+  ],
+  "usage": "Reset বা test phase handshake-এ `event`, একাধিক master/thread একটি shared bus বা memory share করলে `semaphore`, এবং generator-to-driver বা monitor-to-scoreboard transaction pipeline-এ parameterized `mailbox` ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1. IPC Overview (Choosing the Right Mechanism)",
+      "summary": "Synchronization, resource locking, নাকি ordered data transfer দরকার—তার ওপর ভিত্তি করে সঠিক IPC primitive বেছে নিতে হয়।",
+      "bullets": [
+        "`mailbox.get()` কেবল mailbox খালি থাকলেই block করে; আর `semaphore.get()` কেবল পর্যাপ্ত key না থাকলেই block করে।",
+        "`mailbox` দিয়ে class object পাঠালে deep copy নয়, বরং **object handle** pass হয়—তাই sender ও receiver একই object-কে point করে।"
+      ]
+    },
+    {
+      "heading": "2. Events: @ vs .triggered, ->>, wait_order & Merging",
+      "summary": "`event` হলো static synchronization handle; এটি variable-এ assign, `null` set, বা task/function-এ pass করা যায়।",
+      "bullets": [
+        "`wait_order(a, b, c)` নির্দিষ্ট ক্রমে event fire হয়েছে কি না যাচাই করে; ক্রম ভাঙলে `else` branch চলে।",
+        "Event trigger queue হয় না—কেউ wait না থাকলে সেটি হারিয়ে যায়।"
+      ],
+      "table": {
+        "headers": ["Construct", "Region / Sensitivity", "Same-Timestep Race Safe?"],
+        "rows": [
+          ["`@(event)`", "Edge-sensitive; আগে থেকেই wait করতে হয়", "No (with `->`)"],
+          ["`wait(event.triggered)`", "Current time step-এর বাকি সময় level-sensitive", "Yes"],
+          ["`-> event`", "Immediate trigger (Active region)", "No (with `@`)"],
+          ["`->> event`", "Deferred trigger (Non-blocking region)", "Yes (even with `@`)"]
+        ]
+      }
+    },
+    {
+      "heading": "3. Semaphore: Mutual Exclusion & Key Pools",
+      "summary": "Built-in `semaphore` class নির্দিষ্ট সংখ্যক key থাকা bucket-এর মতো কাজ করে (default `new(0)`); কেবল `new(1)`-ই সত্যিকারের **mutex**।",
+      "bullets": [
+        "**`get(n)`** (`task`): `n`টি key না পাওয়া পর্যন্ত FIFO order-এ block করে।",
+        "**`try_get(n)`** (`function`): non-blocking; সফল হলে key **নিয়ে নেয়** এবং positive int দেয় (কাজ শেষে অবশ্যই `put()` করতে হবে), নাহলে `0`।",
+        "**`put(n)`** (`function`): key ফেরত দেয় বা যোগ করে (count capped নয়)।"
+      ]
+    },
+    {
+      "heading": "4. Mailbox: FIFO Transfer, Flow Control & Type Safety",
+      "summary": "Plain queue-তে direct indexing করা গেলেও atomic sync ও backpressure নেই; `mailbox` ভেতরে semaphore দিয়ে safe FIFO channel দেয়।",
+      "bullets": [
+        "**Blocking `task`s**: `put()`, `get()`, `peek()` (queue থেকে remove না করে copy করে)।",
+        "**Non-blocking `function`s**: `try_put()`, `try_get()`, `try_peek()`, `num()` (delta cycle-এ বদলে যেতে পারে বলে race-prone snapshot)।",
+        "**Generic vs Parameterized**: `mailbox` যেকোনো type নেয় (run-time error risk); `mailbox #(T)` compile-time type safety নিশ্চিত করে।"
+      ],
+      "table": {
+        "headers": ["Feature", "Plain Queue", "Generic `mailbox`", "Parameterized `mailbox #(T)`"],
+        "rows": [
+          ["Thread-safe / atomic", "No", "Yes (built-in semaphore)", "Yes (built-in semaphore)"],
+          ["Direct indexing", "Yes", "No (FIFO only)", "No (FIFO only)"],
+          ["Backpressure / blocking", "No", "Yes (when bounded)", "Yes (when bounded)"],
+          ["Type mismatch caught", "Compile time", "Run time", "Compile time (`TYCMPAT`)"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Master Comparison: event vs semaphore vs mailbox",
+    "headers": ["Aspect", "`event`", "`semaphore`", "`mailbox`"],
+    "rows": [
+      ["Primary Purpose", "Process synchronization", "Shared resource access control", "Ordered FIFO data transfer"],
+      ["Carries Data?", "No", "No (counts keys only)", "Yes (values or object handles)"],
+      ["Built-in Class?", "Static object handle", "Yes (`new(keyCount)`)", "Yes (`new(bound = 0)`)"],
+      ["Blocking / Wait", "`@(e)`, `wait(e.triggered)`", "`get()` (`task`, FIFO wait)", "`put()` (full), `get()`, `peek()`"],
+      ["Non-blocking Option", "`->> e` (deferred trigger)", "`try_get()` (`function`)", "`try_put()`, `try_get()`, `try_peek()`"],
+      ["Main Trap", "Same-timestep race / missed trigger", "Forgetting `put()` → deadlock", "Unbounded = no backpressure"]
+    ]
+  },
+  "commonMistakes": [
+    "একই time step-এ trigger ও wait হতে পারে এমন জায়গায় `wait(e.triggered)` বা `->>` এর বদলে `@(e)` + `->` ব্যবহার করে trigger মিস করা।",
+    "Trigger হওয়ার পরের time step-এ `event.triggered` true থাকবে ভেবে চেক করা—এটি পরের time step-এ false হয়ে যায়।",
+    "Error path বা early exit-এ `semaphore.put()` (সফল `try_get()`-এর পরেও) ভুলে গিয়ে deadlock তৈরি করা।",
+    "Unbounded `mailbox` (`new()`) দিয়ে producer-consumer backpressure আশা করা অথবা `num()`-কে race-free stable snapshot ভাবা।",
+    "নির্দিষ্ট transaction type জানা থাকার পরও generic `mailbox` ব্যবহার করে compile-time safety হারানো।"
+  ],
+  "interviewNotes": [
+    "`@(event)` এবং `wait(event.triggered)`-এর প্রধান পার্থক্য কী? — `@(event)` শুধু আগে থেকেই wait করলে trigger ধরে (same-timestep race হতে পারে); `wait(event.triggered)` trigger হওয়া পুরো current time step জুড়ে true থাকে বলে race এড়ায়।",
+    "`event_b = event_a;` করলে আগে থেকে wait করা `wait(event_b.triggered)` এবং `@event_b`-এর কী হয়? — `wait(event_b.triggered)` নতুন object-এ redirect হয়, কিন্তু `@event_b` পুরোনো object-এ **permanently orphaned** হয়ে আটকে থাকে।",
+    "`semaphore.get()` কেন `task` এবং `put()` ও `try_get()` কেন `function`? — `get()` key না থাকলে simulation time খরচ করে block করতে পারে; `put()` ও `try_get()` কখনোই block করে না।",
+    "`mailbox` ও plain `queue`-এর মূল পার্থক্য কী? — `mailbox` semaphore-backed atomic FIFO channel যা blocking ও backpressure দেয়, কিন্তু direct indexing support করে না।",
+    "Generic ও parameterized `mailbox`-এর মূল সুবিধা-অসুবিধা কী? — Generic-এ ভুল type run-time-এ ধরা পড়ে; `mailbox #(type)`-এ compile-time-এই ধরা পড়ে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a testbench subsystem where a fast transaction generator feeds a slower driver over a shared bus contended by multiple agents, while a phase controller enforces strict startup sequencing across reset, configuration, and traffic phases.",
+    "tasks": [
+      "Synchronize the ordered startup phases safely so triggers firing in the same simulation time step as waits are never missed, and verify that the expected phase ordering actually occurs rather than completing out of sequence.",
+      "Protect the shared bus using a mutual-exclusion mechanism that safely supports both blocking acquisition in FIFO order and non-blocking probing when an agent can perform alternate work, ensuring keys are always returned on every exit path and the pool cannot accidentally grow beyond its intended count.",
+      "Transfer typed transaction handles from the fast generator to the slower driver through a channel that enforces compile-time type safety and naturally throttles the generator via backpressure rather than growing without bound.",
+      "Allow a sideband observer to inspect the next queued transaction without removing it, and handle full/empty conditions without blocking when checking opportunistically."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Interprocess Communication",
+      "url": "https://chipverify.com/systemverilog/systemverilog-interprocess-communication",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Event",
+      "url": "https://chipverify.com/systemverilog/systemverilog-event",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Semaphore: get, put, try_get with Examples",
+      "url": "https://chipverify.com/systemverilog/systemverilog-semaphore",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Mailbox",
+      "url": "https://chipverify.com/systemverilog/systemverilog-mailbox",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

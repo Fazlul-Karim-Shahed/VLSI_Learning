@@ -1,0 +1,179 @@
+{
+  "id": "testbench-components-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "testbench-components",
+  "title": "Chapter Summary: Testbench Components",
+  "summary": "এই chapter-এ SystemVerilog testbench-এর ভিত্তি থেকে শুরু করে সম্পূর্ণ layered verification environment তৈরি পর্যন্ত ৬টি topic সাজানো হয়েছে: `program` block scheduling, runtime command-line plusargs, File I/O (`fd` ও `mcd`), এবং তিনটি পূর্ণাঙ্গ DUT testbench (`my_adder`, `reg_ctrl`, `switch`)। দ্রুত ২ মিনিটে পুরো chapter revise করার জন্য প্রতিটি topic-এর মূল নিয়ম, synchronization pattern এবং classic pitfall-গুলো নিচে সংক্ষেপে দেওয়া হলো।",
+  "difficulty": "intermediate",
+  "tags": ["chapter-summary", "revision", "systemverilog", "testbench-components", "program-block", "plusargs", "file-io", "layered-testbench"],
+  "addedDate": "2026-12-30",
+  "order": 7,
+  "keyRules": [
+    "`program` block simulation cycle-এর **reactive region**-এ চলে design-এর সাথে race condition এড়ায়; এর ভেতর `always`, `module`, `interface` বা nested `program` নিষিদ্ধ।",
+    "Runtime command-line plusargs `+` দিয়ে শুরু হয়: `$test$plusargs` case-sensitive **prefix presence** চেক করে, আর `$value$plusargs` format specifier অনুযায়ী মান **reinterpret** করে extract করে (`=`-এর পাশে space থাকা যাবে না)।",
+    "Mode-সহ `$fopen(file, mode)` দেয় single-file descriptor (`fd`, MSB `1`, failure-এ `0`), আর mode ছাড়া `$fopen(file)` দেয় multichannel descriptor (`mcd`, MSB `0`, LSB `1` = stdout) যা bitwise OR (`|`) করে একসাথে একাধিক destination-এ লেখা যায়।",
+    "File পড়তে `while (!$feof(fd))` দিলে একটি trailing empty iteration হয়; এর বদলে `while ($fgets(line, fd))` বা `while ($fscanf(...) == N)` ব্যবহার করতে হয় এবং শেষে `$fclose(fd)` কল করা বাধ্যতামূলক।",
+    "Clockless combinational DUT verify করতে আলাদা mock clock interface (`clk_if`) ও settling delay (`#1` বা clocking skew) লাগে, এবং scoreboard-এর কার্যকারিতা নিশ্চিত করতে **mutation testing** (bug injection) করা জরুরি।",
+    "Layered testbench-এ `t0.run()` কল করার **আগেই** `virtual interface` assign করতে হয়; `generator` না থাকলে `env::run()`-এ `join_none` মানানসই, আর terminating `generator` থাকলে `join_any` + blocking `t0.run()` কার্যকর।",
+    "Back-to-back pipelined traffic-এ দুটি monitor thread offset ছাড়া একই `@(posedge clk)`-এ শুরু করলে semaphore race হতে পারে; সঠিক monitoring না হলে scoreboard নির্ভরযোগ্য থাকে না।"
+  ],
+  "usage": "Automated regression script লেখা, file থেকে stimulus লোড ও multi-destination log সংরক্ষণ, এবং UVM-এর আগে reusable class-based SystemVerilog testbench architecture (`gen`, `drv`, `mon`, `scb`, `env`, `test`) ডিজাইন ও debug করার সময় এই chapter-এর concept-গুলো সরাসরি কাজে লাগে।",
+  "sections": [
+    {
+      "heading": "1. Program Block & Completion Model",
+      "summary": "`program` block হলো testbench execution-এর আলাদা container যা reactive region-এ চলে DUT-testbench race condition কমায়।",
+      "bullets": [
+        "`module` বা `interface`-এর ভেতরে nest করা যায়; একই enclosing module-এর একাধিক nested `program` ওই module-এর local variable সরাসরি share করে।",
+        "সব `initial` block শেষ হলে `program` implicitly `$exit` করে (একাধিক `initial` থাকলে সবচেয়ে দেরিতে শেষ হওয়া block-ই exit সময় নির্ধারণ করে); সব `program` শেষ হলে `$finish` ছাড়াই simulation থেমে যায়।",
+        "Continuous কাজের জন্য `always`-এর বদলে `initial`-এর ভেতরে `forever` loop ব্যবহৃত হয় (`disable` বা `break` দিয়ে থামানো যায়)।",
+        "`$exit` শুধু বর্তমান `program` বন্ধ করে, `$finish` পুরো simulation বন্ধ করে, আর `final` block zero time-এ simulation শেষে একবার চলে।"
+      ]
+    },
+    {
+      "heading": "2. Command Line Arguments (Plusargs)",
+      "summary": "Recompile না করেই simulation command line থেকে flag বা configuration value পাঠাতে `$test$plusargs` ও `$value$plusargs` ব্যবহৃত হয়।",
+      "bullets": [
+        "`$test$plusargs(user_string)` case-sensitive **prefix match**: match করলে non-zero, নাহলে `0` দেয় (যেমন `+STANDBY` পাস করলে `\"S\"` ও `\"STAND\"`-ও true, কিন্তু `\"Standby\"` বা `\"BY\"` false)।",
+        "`$value$plusargs(user_string, var)` match না করলে `0` রিটার্ন করে এবং `var` অপরিবর্তিত রাখে; `=` ছাড়া `+STRING` কখনো match করে না, তবে `+STRING=` empty value দেয়।",
+        "`++STRING=Joey`-তে প্রথম `+` marker হিসেবে বাদ যায়, ফলে literal name হয় `+STRING`।",
+        "একই text (`+NUMBER=100`) format specifier ভেদে ভিন্ন bits হয়: `%0d` → decimal, `%0h` → hex, `%s` → raw ASCII bytes pack; format mismatch হলে compile-time নয়, **run-time error** আসে।"
+      ],
+      "table": {
+        "headers": ["Format Specifier", "Conversion Purpose"],
+        "rows": [
+          ["`%d` / `%o` / `%b`", "Decimal / Octal / Binary integer conversion"],
+          ["`%h`, `%x`", "Hexadecimal conversion"],
+          ["`%e` / `%f` / `%g`", "Real exponential / decimal / either"],
+          ["`%s`", "String (no numeric conversion)"]
+        ]
+      }
+    },
+    {
+      "heading": "3. File Operations ($fopen, $fgets, $fscanf & mcd)",
+      "summary": "Testbench থেকে stimulus পড়া ও regression log save করার জন্য single-file descriptor (`fd`) এবং multichannel descriptor (`mcd`) ব্যবহৃত হয়।",
+      "bullets": [
+        "Access modes: `\"r\"`, `\"w\"` (default), `\"a\"`, `\"r+\"`, `\"w+\"`, `\"a+\"`। Open ব্যর্থ হলে `fd == 0`, তাই sign না দেখে `if (fd)` দিয়ে চেক করুন।",
+        "Single-file descriptor-এর MSB (`bit 31`) `1` থাকে বলে signed `int`-এ বড় negative সংখ্যা দেখাতে পারে; আগের handle বন্ধ না করে একই file আবার খুললে simulator warning দেয়।",
+        "`$fgets()` trailing newline string-এ রেখে দেয় (তাই `$display`-তে double blank line আসতে পারে) এবং EOF-এ `0` রিটার্ন করে।",
+        "`$fscanf()` match সংখ্যা রিটার্ন করে; `while ($fscanf(fd, ..., ...) == N)` ব্যবহার করলে `$feof`-এর trailing empty line এড়ানো যায়।",
+        "Mode ছাড়া `$fopen()` দিলে `mcd` পাওয়া যায়—`mcd1 | mcd2 | 1` ব্যবহার করে এক `$fdisplay`-তে একাধিক file ও stdout-এ একসাথে লেখা যায়।"
+      ]
+    },
+    {
+      "heading": "4. Testbench Example: Combinational Adder (my_adder)",
+      "summary": "Clockless combinational DUT-এর জন্য mock clock (`clk_if`), race-free sampling এবং mutation testing-এর পূর্ণাঙ্গ উদাহরণ।",
+      "bullets": [
+        "DUT-এ clock না থাকায় testbench-only `clk_if` (`tb_clk`) দিয়ে driver ও monitor synchronize করা হয়।",
+        "Transaction `Packet`-এ `rstn`-ও `rand` রাখা হয় যাতে reset ও active addition দুটিই verify হয়; `copy()` scoreboard-এ reference তৈরি করতে সাহায্য করে।",
+        "Driver ও combinational DUT একই clock edge-এ update হয় বলে monitor-এ `#1` settling delay (বা clocking skew) ছাড়া stale মান পড়া হতে পারে; valid gating না থাকলে generator থামার পরও monitor repeated steady-state sample পাঠায়।",
+        "**Polarity ও Mutation Check**: signal-এর নাম `rstn` হলেও আসল RTL logic যাচাই করা জরুরি; design-এ ইচ্ছা করে reset polarity উল্টে (mutation testing) scoreboard সত্যিই Sum/Carry mismatch ধরছে কি না তা যাচাই করা হয়।"
+      ]
+    },
+    {
+      "heading": "5. Testbench Example 1: Register Controller (reg_ctrl)",
+      "summary": "Generator-বিহীন modular testbench যেখানে `test` সরাসরি `drv_mbx` দিয়ে write-then-read stimulus পাঠায়।",
+      "bullets": [
+        "Protocol: write ১ cycle-এ হয়, কিন্তু read-এ `ready` ১ cycle low হয়ে পরের cycle-এ `rdata` আসে।",
+        "Driver `ready` high হওয়া পর্যন্ত অপেক্ষা করে `vif.sel <= 0` ও `->drv_done` করে; monitor read-এর সময় ১ extra `@(posedge vif.clk)` অপেক্ষা করে `rdata` sample করে `scb_mbx`-এ পাঠায়।",
+        "Scoreboard `refq[256]` রাখে; কোনো address-এ প্রথমবার read হলে (`refq[addr] == null`) DUT-এর `RESET_VAL` (`16'h1234`)-এর সাথে compare করে।",
+        "সব component `forever` loop-এ চলায় `env::run()`-এ `join_any` কখনো return করে না (`join_none` বেশি মানানসই) এবং simulation থামাতে explicit `$finish` আবশ্যক।"
+      ]
+    },
+    {
+      "heading": "6. Testbench Example 2: Address-Based Switch (switch)",
+      "summary": "Generator-driven pipelined router testbench যেখানে `event` pacing, `join_any` termination এবং দুই-thread `semaphore` monitor ব্যবহৃত হয়েছে।",
+      "bullets": [
+        "DUT `addr <= ADDR_DIV` হলে port `a`, নাহলে port `b`-তে ১ clock পর route করে (unsigned `addr`-এ `addr >= 0` redundant)।",
+        "`generator` নির্দিষ্ট `num` items তৈরি করে প্রতিটির পর `@(drv_done)` wait করে—ফলে back-to-back traffic চলে এবং `g0.run()` আসলেই শেষ হয়।",
+        "`env::run()`-এর `join_any` এখানে অর্থবহ; plain blocking `t0.run()` সব item তৈরি হওয়া পর্যন্ত wait করে এবং পরের `#50` কেবল in-flight drain buffer।",
+        "Monitor-এ `semaphore(1)`-সহ দুটি thread offset ছাড়া একই clock edge-এ শুরু হলে back-to-back `vld` pulse-এ race করে; একটি thread-কে ১ clock stagger করার variation অবশ্যই simulation করে verify করতে হয়।"
+      ]
+    },
+    {
+      "heading": "Chapter Map: All 3 Testbench Examples Side-by-Side",
+      "summary": "তিনটি পূর্ণাঙ্গ layered testbench উদাহরণের architecture পার্থক্য এক নজরে।",
+      "table": {
+        "headers": ["Testbench Example", "DUT Type & Latency", "Generator?", "Key Mechanism Highlight"],
+        "rows": [
+          ["Example: Adder (`my_adder`)", "Combinational (clockless)", "Yes (`loop` items)", "Mock `clk_if`, `#1` monitor settle, mutation testing"],
+          ["Example 1 (`reg_ctrl`)", "Synchronous, 1-cycle read stall", "No (direct in `test`)", "`refq[]` reset check, `ready` handshake, `join_none` intent"],
+          ["Example 2 (`switch`)", "Pipelined 1-cycle address route", "Yes (`num` items)", "`drv_done` pacing, `join_any` exit, 2-thread `semaphore` monitor"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast Table: Testbench Components",
+    "headers": ["Concept Pair / Group", "Option A", "Option B", "Key Takeaway"],
+    "rows": [
+      ["`$exit` vs `$finish` vs `final`", "`$exit`: শুধু বর্তমান `program` বন্ধ করে", "`$finish`: পুরো simulation বন্ধ করে", "`final`: zero-time end-of-sim summary (delay নিষিদ্ধ)"],
+      ["`$test$plusargs` vs `$value$plusargs`", "শুধু case-sensitive prefix presence চেক", "prefix match + format specifier দিয়ে মান extract", "Match না করলে `0` দেয়; variable অপরিবর্তিত থাকে"],
+      ["Single `fd` vs Multichannel `mcd`", "Mode সহ `$fopen`; MSB `1`; OR অসম্ভব", "Mode ছাড়া `$fopen`; MSB `0`; LSB `1` (stdout)", "এক call-এ বহু file + stdout লিখতে `mcd1 | mcd2 | 1`"],
+      ["`while (!$feof(fd))` vs `while ($fgets(...))`", "শেষে ১ extra empty iteration তৈরি করে", "EOF-এ `0` পেয়ে সাথে সাথে থামে", "Structured input-এ `$fscanf(...) == N` ব্যবহার করুন"],
+      ["`join_any` (Ex 1 vs Ex 2)", "Ex 1: সব `forever`, কখনো resolve হয় না", "Ex 2: `g0.run()` শেষ হলেই resolve হয়", "অন্তত একটি child terminate করলেই `join_any` কার্যকর"]
+    ]
+  },
+  "commonMistakes": [
+    "**`program` block-এ `always` বা `module`/`interface` রাখা**: এটি compile হয় না; continuous কাজের জন্য `initial`-এর ভেতর `forever` ব্যবহার করুন।",
+    "**`$test$plusargs`-কে exact match ভাবা বা `=`-এর পাশে space দেওয়া**: prefix collision ও casing mismatch এড়ান এবং `+NAME=VAL` space ছাড়া লিখুন।",
+    "**`while (!$feof(fd))` বা ordinary `fd` bitwise OR করা**: প্রথমটি অতিরিক্ত empty read দেয়, দ্বিতীয়টি invalid handle তৈরি করে।",
+    "**`t0.run()`-এর আগে `virtual interface` assign না করা**: `env::run()` শুরুতেই `null` handle driver/monitor-এ copy করে ফেলে।",
+    "**Back-to-back traffic-এ unoffset দুই-thread monitor চালানো বা signal নাম দেখে reset polarity ধরে নেওয়া**: সবসময় RTL logic ও monitor synchronization verify করুন।"
+  ],
+  "interviewNotes": [
+    "`program` block কেন race condition এড়ায় এবং এতে `always` কেন নিষিদ্ধ? — এটি simulation cycle-এর reactive region-এ চলে যেখানে ওই time step-এর design activity আগেই শেষ হয়; `always` কখনো terminate করে না বলে completion model ভেঙে দেয়, তাই `initial` + `forever` ব্যবহার করা হয়।",
+    "`+NUMBER=100` পাস করে `$value$plusargs` দিয়ে `%0h` ও `%s` ফরম্যাটে পড়লে কী পার্থক্য হয়? — `%0h` string-টিকে hex (`0x100`) হিসেবে ধরে decimal `256` বানায়, আর `%s` raw ASCII bytes সরাসরি variable-এ pack করে।",
+    "সফল `$fopen(\"f.txt\", \"w\")` negative সংখ্যা রিটার্ন করে কেন এবং `mcd`-এর সাথে এর পার্থক্য কী? — `fd`-এর MSB (`bit 31`) সবসময় `1` বলে signed-এ negative দেখায় এবং OR করা যায় না; `mcd` (mode ছাড়া খোলা) MSB `0` ও LSB `1` (stdout) রাখে এবং `|` করে বহু destination-এ একসাথে লেখা যায়।",
+    "Combinational testbench-এর monitor-এ `#1` delay লাগে কেন, কিন্তু `reg_ctrl` উদাহরণে লাগেনি কেন? — Combinational DUT ও driver একই clock edge-এ update হয় বলে settling delay ছাড়া stale মান পড়া হয়; `reg_ctrl`-এ registered output ও ১-cycle read latency আছে।",
+    "শুধু Pass দেখলেই scoreboard সঠিক প্রমাণ হয় না কেন? — ইচ্ছা করে bug inject করে (mutation testing) scoreboard mismatch ধরতে পারে কি না যাচাই না করলে silent false-pass থেকে যেতে পারে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are delivering a reusable top-level verification harness for a dual-mode packet processing subsystem that combines a clockless combinational ALU slice and a pipelined synchronous register/router block, controlled entirely at run time by regression scripts without recompilation.",
+    "tasks": [
+      "Separate hardware DUTs and interfaces from the verification entry points using race-free scheduling, include background monitoring logic without violating program-block rules, and print a zero-time end-of-simulation error summary.",
+      "Parse run-time configuration flags, test names, and numeric parameters cleanly via plusargs while preserving default values on non-matches, preventing prefix collisions, and handling run-time format mismatches gracefully.",
+      "Load stimulus vectors from disk while avoiding trailing empty EOF iterations and double-newline formatting glitches, and fan out simulation logs simultaneously to multiple files plus standard output after validating descriptor truthiness.",
+      "Wire reusable `generator`, `driver`, `monitor`, `scoreboard`, `env`, and `test` components with proper `virtual interface` assignment order, handling settling races for combinational paths, asymmetric read latency for registered paths, and staggered semaphore-coordinated threads for pipelined back-to-back traffic.",
+      "Choose termination semantics appropriate for both generator-less and generator-driven runs, and verify checker integrity through deliberate reset-polarity mutation testing."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Program Block",
+      "url": "https://chipverify.com/systemverilog/systemverilog-program-block",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Command Line Arguments",
+      "url": "https://chipverify.com/systemverilog/systemverilog-command-line-input",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog file operations",
+      "url": "https://chipverify.com/systemverilog/systemverilog-file-io",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Testbench Example Adder",
+      "url": "https://chipverify.com/systemverilog/systemverilog-testbench-example-adder",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Testbench Example 1",
+      "url": "https://chipverify.com/systemverilog/systemverilog-testbench-example-1",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Testbench Example 2",
+      "url": "https://chipverify.com/systemverilog/systemverilog-testbench-example-2",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

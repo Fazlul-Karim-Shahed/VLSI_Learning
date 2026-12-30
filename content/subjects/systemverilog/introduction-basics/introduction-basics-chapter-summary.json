@@ -1,0 +1,127 @@
+{
+  "id": "introduction-basics-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "introduction-basics",
+  "title": "Chapter Summary: Introduction & Basics",
+  "summary": "এই chapter-এ SystemVerilog কীভাবে Verilog-এর superset হিসেবে একই ভাষায় **RTL design (HDL)** ও **verification (HVL)** একত্র করে তা সংক্ষেপে সাজানো হয়েছে। এখানে **synthesizable RTL subset** বনাম testbench-only feature-এর সীমারেখা এবং একটি reusable layered **testbench architecture** (যা UVM-এর ভিত্তি) দ্রুত revision-এর জন্য গুছিয়ে দেওয়া হলো।",
+  "difficulty": "basic",
+  "tags": ["chapter-summary", "revision", "systemverilog", "introduction-basics", "rtl", "testbench", "uvm"],
+  "addedDate": "2026-12-30",
+  "order": 4,
+  "keyRules": [
+    "SystemVerilog হলো Verilog-এর superset: প্রতিটি বৈধ Verilog ফাইলই বৈধ SystemVerilog, তবে `class`, `constraint`, `covergroup`-এর মতো verification construct synthesizable নয়।",
+    "Design construct পড়ার সময় জিজ্ঞাসা করুন এটি **কী hardware তৈরি করে** (`always_ff` → FF, packed `struct` → vector slice, `enum` → state register); verification construct-এর জন্য জিজ্ঞাসা করুন এটি **testbench-কে কী সুবিধা দেয়**।",
+    "দ্রুত চেনার নিয়ম: clock ছাড়াই state ধরে রাখা, dynamic memory allocate করা বা random value তৈরি করা feature প্রায় নিশ্চিতভাবেই verification-only।",
+    "RTL-এ `bit`/`byte`/`int` (2-state)-এর বদলে **`logic` (4-state)** ব্যবহার করুন যাতে missing reset থেকে আসা `X` simulation-এ দৃশ্যমান থাকে; shared definitions `$unit`-এর বদলে **`package`**-এ রাখুন।",
+    "Layered testbench-এ **Generator** data transaction বানায়, **Driver** `interface` task কল করে pin-wiggling করে, আর **Monitor** সম্পূর্ণ **passive** (observe-only) থাকে।",
+    "**`interface`** top-level module-এ instantiate হয়; **Environment** শুধু এর `virtual interface` handle রাখে, এবং প্রতিটি **Test** environment-এর ভেতরের code না বদলেই configuration দিয়ে ভিন্ন scenario চালায়।"
+  ],
+  "usage": "নতুন SystemVerilog project শুরু করার আগে RTL ও testbench-এর দায়িত্ব আলাদা করতে, legacy Verilog module আধুনিকায়নের roadmap বানাতে এবং UVM-style layered verification architecture-এর interview revision-এ এই summary ব্যবহার করুন।",
+  "sections": [
+    {
+      "heading": "1. SystemVerilog Tutorial: Unified HDL + HVL & FSM Upgrade",
+      "summary": "Plain Verilog-এর RTL সীমাবদ্ধতা (ভুল latch, manual encoding) এবং verification সীমাবদ্ধতা (OOP/randomization/coverage অভাব) দূর করতে SystemVerilog একই ভাষা ও type system দেয়।",
+      "bullets": [
+        "Fabrication-এর পর bug ধরা পড়লে ব্যয়বহুল ও সময়সাপেক্ষ **respin** লাগে; simulation-এ bug ধরা পড়ে শুধু engineering time-এ—আর পুরো chip একসাথে যাচাই করে **SoC verification**।",
+        "**Testbench** কখনো final chip-এর অংশ হয় না; এটি কেবল DUT-কে instantiate করে input drive ও output check করে।",
+        "Traffic light FSM-এ manual `parameter` encoding-এর বদলে **`typedef enum`** ও **`always_ff`** ব্যবহার করলে auto-unique encoding, compile-time type safety, readable waveform, এবং `.name()` logging সুবিধা মেলে।",
+        "Port list-এ custom type (`state_t`) ব্যবহার করতে হলে সেটি module-এর আগে বা shared `package`-এ declare করতে হয়।"
+      ]
+    },
+    {
+      "heading": "2. SystemVerilog for RTL Design: Synthesizable Subset Roadmap",
+      "summary": "RTL designer-এর পুরো ভাষা পড়ার দরকার নেই—কেবল **Data Types → Procedural Blocks → Modules/Connections → Design Patterns → RTL Assertions** ক্রমে synthesizable subset আয়ত্ত করাই যথেষ্ট।",
+      "bullets": [
+        "**Data Types**: 4-state `logic`, `enum`, `typedef`, packed `struct`, packed untagged `union` ও **static arrays** (dynamic/associative/queue/string নয়)।",
+        "**Procedural & Flow**: `always_comb`, `always_latch`, `always_ff`, `unique`/`priority`, fixed-bound `for`/`foreach`, এবং ANSI-style `automatic` functions।",
+        "**Connectivity**: `.name` / `.*`, shared **`package`** (multi-file build-এ `$unit` ঝুঁকিপূর্ণ), module type parameters, `interface` ও `modport` (top-level `interface`-এর জন্য synthesis tool support আগে যাচাই করুন)।",
+        "**Patterns & Assertions**: enum FSM + `unique case`, streaming operators, এবং immediate/concurrent SVA (`disable iff` সহ)—যা simulation/formal-এ bug ধরে কিন্তু synthesis ignore করে।"
+      ],
+      "table": {
+        "headers": ["RTL Focus Area", "Keep for Synthesis", "Skip (Testbench-Only)"],
+        "rows": [
+          ["Data & Containers", "`logic`, `enum`, packed `struct`, static arrays", "Dynamic/associative arrays, queues, `string`"],
+          ["Control & Subroutines", "`always_comb`/`always_ff`, fixed `for`/`foreach`, `automatic` function", "`forever`, `while`, `repeat`, time-consuming `task`, pass-by-ref"],
+          ["Architecture & TB", "`package`, `interface`/`modport`, `.name`/`.*`, SVA", "OOP/classes, constraints, covergroups, `fork`/`join`, mailbox/semaphore/event, clocking/program block, DPI, file I/O"]
+        ]
+      }
+    },
+    {
+      "heading": "3. SystemVerilog TestBench: Layered Architecture & Abstraction",
+      "summary": "বড় multi-port ও multi-test design-এ direct wiring maintain করা অসম্ভব; তাই testbench দায়িত্বগুলোকে reusable component-এ ভাগ করে যা সরাসরি UVM base class-এ ম্যাপ হয়।",
+      "bullets": [
+        "**DUT vs DUV**: একই design-কে pre-silicon verification-এ **DUV** (Design Under Verification) এবং post-silicon validation-এ **DUT** (Design Under Test) বলা হয়।",
+        "**Drive path**: `Generator` (class transaction) → `Driver` (calls `interface` task) → `Interface` (drives DUT input pins)। Timing detail `interface` task-এ লুকানো থাকে (abstraction)।",
+        "**Check path**: DUT output pins → `Interface` → `Monitor` (passive sample) → `Scoreboard` (reference model-এ একই input দিয়ে expected বনাম actual তুলনা)।",
+        "**Layering**: `Environment` reusable container হিসেবে `virtual interface` handle রাখে; `Test` কেবল knob/config দিয়ে ভিন্ন scenario চালায়।"
+      ],
+      "table": {
+        "headers": ["Component", "Activity", "Core Role", "UVM Equivalent"],
+        "rows": [
+          ["**Generator**", "Stimulus", "Valid class transactions তৈরি করে", "—"],
+          ["**Interface**", "Pin bundle", "DUT signals ও protocol timing task ধারণ করে", "—"],
+          ["**Driver**", "Active", "Transaction নিয়ে pin-এ drive করে", "`uvm_driver`"],
+          ["**Monitor**", "Passive", "Signal observe করে object বানায়", "`uvm_monitor`"],
+          ["**Scoreboard**", "Checking", "Reference model-এর সাথে output মেলায়", "`uvm_scoreboard`"],
+          ["**Environment**", "Container", "Reusable unit (`virtual interface` সহ)", "`uvm_env`"],
+          ["**Test**", "Config", "Environment instantiate ও configure করে", "`uvm_test`"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast: RTL Design vs Verification Constructs",
+    "headers": ["Dimension", "RTL Design (Synthesizable)", "Verification / Testbench Only"],
+    "rows": [
+      ["Primary question", "এটি কী hardware তৈরি করে?", "এটি testbench-কে কী করতে দেয়?"],
+      ["Core data types", "`logic` (4-state), `enum`, packed `struct`, static arrays", "`class`, `string`, dynamic/associative arrays, queues"],
+      ["Procedural & flow", "`always_comb`, `always_ff`, `always_latch`, fixed `for`/`foreach`", "`forever`, `while`, `repeat`, `fork`/`join`"],
+      ["Connectivity & sync", "`interface`, `modport`, `package`, `.name`/`.*`", "Virtual interfaces, clocking/program blocks, `mailbox`, `semaphore`, `event`"],
+      ["Checking & stimulus", "Immediate/concurrent SVA (ignored by synthesis)", "`constraint`, `randomize`, `covergroup`, layered Driver/Monitor/Scoreboard"]
+    ]
+  },
+  "commonMistakes": [
+    "**SystemVerilog-কে কেবল verification language ধরে নেওয়া**: `logic`, `always_ff`, `always_comb`, `enum`, packed `struct`, `interface` ও `package` আধুনিক RTL design-এরও মূল ভিত্তি।",
+    "**RTL-এ 2-state type, dynamic array বা `$unit` ব্যবহার করা**: `bit`/`int` missing-reset `X` লুকিয়ে ফেলে, dynamic array/queue/unbounded loop synthesize হয় না, এবং `$unit` multi-file build-এ conflict ঘটায়।",
+    "**Module-এর ভেতরে `enum` define করে তার port list-এ ব্যবহার করা**: port list-এ custom type আগে থেকেই visible থাকতে হয়—module-এর আগে বা `package`-এ declare করুন।",
+    "**Generator, Driver ও Monitor-এর দায়িত্ব গুলিয়ে ফেলা**: Generator data বানায়, Driver timing-abstracted `interface` task দিয়ে drive করে, এবং Monitor **কখনো** signal drive করে না।",
+    "**Test-এর ভেতরে raw timing রেখে দেওয়া বা Environment বদলানো**: timing `interface` task-এ লুকিয়ে রাখুন এবং scenario পরিবর্তন করুন কেবল `Test` configuration থেকে।"
+  ],
+  "interviewNotes": [
+    "SystemVerilog কি Verilog-এর superset, এবং সব feature কি synthesizable? — হ্যাঁ, প্রতিটি বৈধ Verilog ফাইলই বৈধ SystemVerilog; কিন্তু `class`, `constraint`, `covergroup`-এর মতো verification construct synthesizable নয়।",
+    "RTL-এ 2-state `bit`-এর চেয়ে 4-state `logic` কেন বেশি নিরাপদ? — কারণ `logic` missing reset বা uninitialized signal থেকে তৈরি `X` simulation-এ দৃশ্যমান রাখে।",
+    "Shared typedef ও parameter রাখতে `$unit`-এর বদলে `package` কেন ভালো? — `$unit` multi-file compilation-এ দ্বন্দ্ব তৈরি করে; `package` পরিষ্কার, reusable ও synthesis-friendly scope দেয়।",
+    "DUT ও DUV-এর মধ্যে পার্থক্য কী? — একই design-কে pre-silicon verification-এ প্রায়ই **DUV** (Design Under Verification) এবং post-silicon validation-এ **DUT** (Design Under Test) বলা হয়।",
+    "Layered testbench-এ `interface` কোথায় instantiate হয় আর Environment কীভাবে এটি পায়? — `interface` top-level module-এ instantiate হয়; Environment এর ভেতরে কেবল একটি **`virtual interface` handle** রাখে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "Your team is upgrading a legacy Verilog multi-port control block (`sys_ctrl`) into a synthesizable SystemVerilog subsystem paired with a reusable UVM-aligned verification environment. The legacy design suffers from hand-coded state encodings, loose top-level wiring, mixed RTL/testbench constructs, and fragile tests that break whenever bus timing changes.",
+    "tasks": [
+      "Refactor the controller RTL using strictly synthesizable SystemVerilog data types, intent-enforcing procedural blocks, fixed-bound control flow, and shared packaging so state encodings stay unique, type-safe, and visible across multi-file builds without triggering `$unit` hazards or hiding `X` values.",
+      "Classify every construct across both the RTL and verification codebases into synthesizable versus verification-only, explicitly flagging any top-level interface synthesis constraints and identifying where lightweight assertions add value without silicon cost.",
+      "Replace loose direct port wiring with a layered testbench architecture containing a top-level interface, transaction generation, pin-level driving, passive observation, reference-model checking, a reusable environment, and configurable tests—trace both the end-to-end drive path and check path.",
+      "Abstract protocol timing and reset sequencing behind reusable tasks so timing updates never force changes across test or driver code, verify readable state-name logging in simulation, and justify why early simulation checks prevent costly post-fabrication respins."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Tutorial",
+      "url": "https://chipverify.com/systemverilog/systemverilog-tutorial",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog for RTL Design",
+      "url": "https://chipverify.com/systemverilog/systemverilog-for-rtl-design",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog TestBench",
+      "url": "https://chipverify.com/systemverilog/systemverilog-simple-testbench",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

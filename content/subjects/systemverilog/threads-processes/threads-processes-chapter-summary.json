@@ -1,0 +1,194 @@
+{
+  "id": "threads-processes-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "threads-processes",
+  "title": "Chapter Summary: Threads & Processes",
+  "summary": "SystemVerilog-এ প্রতিটি `initial` ও `always` block নিজেই একটি concurrent process, আর একটি block-এর ভেতর থেকে একাধিক parallel thread spawn করতে `fork...join` family (`join`, `join_any`, `join_none`) ব্যবহৃত হয়। এই অধ্যায়ে thread synchronization (`wait fork`), termination (`disable`, `disable fork`), `automatic` lifetime traps এবং সূক্ষ্ম per-thread control-এর জন্য built-in `process` class দ্রুত revision-এর জন্য সাজানো হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "threads-processes",
+    "fork-join",
+    "process-class",
+    "disable-fork"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 9,
+  "keyRules": [
+    "`fork...join`, `fork...join_any`, ও `fork...join_none` একইভাবে child thread তৈরি করে—পার্থক্য শুধু **parent কখন resume করবে** তাতে (সব / ১টি / ০টি thread শেষ হলে)।",
+    "একটি `begin...end` block-কে `fork` **একটি একক thread** হিসেবে গণ্য করে (ভেতরের statements sequentially চলে); nested fork-ও outer fork-এর জন্য একক thread হিসেবে কাজ করে।",
+    "একাধিক concurrent thread থেকে একই `task` কল করলে **`task automatic`** বাধ্যতামূলক; এবং loop-এর ভেতরে `fork...join_none` করলে **`automatic int j = i;`** snapshot নিতে হয়।",
+    "`wait fork` বর্তমান process-এর সব **immediate (direct) children** (সব আগের fork block-সহ) শেষ না হওয়া পর্যন্ত block করে—grandchild-এর জন্য নয়।",
+    "`disable fork` calling process-এর পুরো **active descendant tree** (child, grandchild ইত্যাদি) terminate করে; আগের execute হয়ে যাওয়া side-effect undo করতে পারে না।",
+    "`disable block_name` কাজ করে **static/lexical scope**-এ—ফলে reused class/module-এ একই নামের সব active execution একসাথে বন্ধ হয়ে যায় (inactive হলে silent no-op)।",
+    "Built-in `process` class **`new()` দিয়ে তৈরি করা যায় না**; thread-কে নিজের ভেতর থেকে `process::self()` কল করে handle নিতে হয়।",
+    "`p.kill()` কেবল handle `p` ও তার নিজের descendants বন্ধ করে—অন্য sibling thread-গুলো সম্পূর্ণ নিরাপদ থাকে।"
+  ],
+  "usage": "Stimulus ও background monitor একসাথে চালানো, `fork...join_any` + `disable fork` দিয়ে hung simulation এড়াতে timeout watchdog বানানো, এবং `process` handle দিয়ে একাধিক monitor-এর মধ্যে নির্দিষ্ট একটিকে pause/resume/kill করতে এই অধ্যায়টি ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1. Processes & Concurrency Overview",
+      "summary": "Module-level প্রতিটি `initial` ও `always` block শুরু থেকেই parallel চলে, তবে একটি block-এর ভেতরে concurrency তৈরি করতে `fork` লাগে।",
+      "bullets": [
+        "Verification-এ একই flow-তে signal drive + response watch অথবা `forever` loop-এ persistent background monitor চালাতে explicit fork ব্যবহৃত হয়।",
+        "Control statement-এর মূল বিভাজন: অপেক্ষা করতে `wait fork`, পুরো subtree থামাতে `disable fork`, আর একক thread control করতে `process` handle।"
+      ]
+    },
+    {
+      "heading": "2. fork...join (Wait for All)",
+      "summary": "`fork...join` সব spawned thread শেষ না হওয়া পর্যন্ত (**slowest thread**) parent-কে block করে রাখে।",
+      "bullets": [
+        "`begin...end` ভেতরে থাকলে সেটি ১টি thread; nested `fork...join`-এর ক্ষেত্রেও outer `join` পুরো inner block-কে ১টি thread ধরে।",
+        "কোনো thread infinite loop বা hung অবস্থায় থাকলে পুরো simulation hang হয়ে যায়।"
+      ]
+    },
+    {
+      "heading": "3. fork...join_any (Wait for First)",
+      "summary": "যেকোনো একটি forked thread (**fastest thread**) শেষ হওয়ার সাথে সাথেই parent resume করে; বাকি thread-গুলো background-এ চলতে থাকে।",
+      "bullets": [
+        "Timeout watchdog pattern-এর মূল ভিত্তি: একটি child-এ event wait ও অন্যটিতে delay দিলে যেটি আগে শেষ হবে parent তখনই এগোবে।",
+        "Losing/leftover thread বন্ধ করতে `join_any`-এর পরে explicitly **`disable fork`** দিতে হয়।"
+      ]
+    },
+    {
+      "heading": "4. fork...join_none & Lifetime Traps",
+      "summary": "Parent কোনো child-এর জন্য অপেক্ষা না করে (**০টি thread**) সাথে সাথেই এগিয়ে যায়—child delay `#0` হলেও parent-এর পরের statement আগে চলে।",
+      "table": {
+        "headers": ["Trap", "Root Cause", "Symptom", "Fix"],
+        "rows": [
+          ["Static concurrent task", "সব call একই args/locals share করে", "Delay ঠিক, কিন্তু সব call শেষ argument print করে", "`task automatic`"],
+          ["Loop + `fork...join_none`", "সব thread একই loop var `i` share করে", "সব thread loop-এর শেষ মান (`5`) print করে", "`automatic int j = i;` snapshot"]
+        ]
+      }
+    },
+    {
+      "heading": "5. wait fork (Synchronize Direct Children)",
+      "summary": "`wait fork` বর্তমান process-এর সব **immediate child** শেষ হওয়া পর্যন্ত block করে।",
+      "bullets": [
+        "এটি শুধু সর্বশেষ fork block নয়—আগের fork block-গুলো থেকে এখনো চলমান সব immediate child-এর জন্যও অপেক্ষা করে।",
+        "Grandchild-এর জন্য অপেক্ষা করে না; কোনো background thread `forever` চললে `wait fork`-ও চিরকাল আটকে থাকবে।"
+      ]
+    },
+    {
+      "heading": "6. disable (Named Block / Task Termination)",
+      "summary": "`disable` নির্দিষ্ট named block (`begin : lbl` / `fork : lbl`) বা task-কে static/lexical scope-এ terminate করে।",
+      "bullets": [
+        "একই নামের label একাধিক class instance বা module-এ চালু থাকলে **সব active execution একসাথে বন্ধ** হয়ে যায়—যা বড় ঝুঁকি।",
+        "Target চালু না থাকলে এটি কোনো error না দিয়ে **silent no-op** করে; task থেকে নিজের early exit-এর জন্য `disable task_name`-এর চেয়ে `return` বেশি নিরাপদ।"
+      ]
+    },
+    {
+      "heading": "7. disable fork (Dynamic Subtree Cleanup)",
+      "summary": "`fork...join_any` বা `join_none`-এর পর leftover background thread পরিষ্কার করতে `disable fork` ব্যবহৃত হয়।",
+      "bullets": [
+        "Calling process-এর প্রত্যক্ষ ও পরোক্ষভাবে তৈরি **সব active descendant** (আগের fork block-সহ) একসাথে kill করে।",
+        "আগেই শেষ হওয়া thread unaffected থাকে; আংশিক চলা thread-এর আগেই সম্পন্ন হওয়া display/drive undo হয় না।"
+      ]
+    },
+    {
+      "heading": "8. Built-in process Class (Fine-Grained Control)",
+      "summary": "একটি নির্দিষ্ট background thread-এর অবস্থা দেখা বা অন্য sibling-কে স্পর্শ না করে তাকে control করতে `process` class ব্যবহৃত হয়।",
+      "bullets": [
+        "Static method **`process::self()`** কেবল target thread-এর ভেতর থেকেই কল করতে হয়; `new()` compile error।",
+        "Control methods: `status()`, `suspend()`, `resume()`, `kill()`, `await()`, এবং RNG methods (`srandom()`, `get_randstate()`, `set_randstate()`)।"
+      ],
+      "table": {
+        "headers": ["State (`status()`)", "Meaning"],
+        "rows": [
+          ["`RUNNING`", "বর্তমানে execute হচ্ছে, blocked নয়"],
+          ["`WAITING`", "Event, delay বা timing control-এ blocked"],
+          ["`SUSPENDED`", "`suspend()` দিয়ে pause করা অবস্থায়"],
+          ["`FINISHED`", "স্বাভাবিকভাবে কাজ শেষ হয়েছে"],
+          ["`KILLED`", "`kill()` বা `disable` দিয়ে জোর করে বন্ধ"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Master Process Termination & Waiting Matrix",
+    "headers": ["Construct", "Target / Scope", "Affects Siblings / Unrelated?", "Action / If Not Running"],
+    "rows": [
+      ["`wait fork`", "Calling process-এর সব **immediate children**", "No (grandchildও নয়)", "Block করে শেষ হওয়া পর্যন্ত অপেক্ষা করে"],
+      ["`disable block_name`", "**Static/lexical** (একই নামের সব active block)", "**Yes** — reused label-এর সব instance কাটে", "Terminate; inactive হলে silent no-op"],
+      ["`disable fork`", "**Dynamic** (calling process-এর পুরো descendant tree)", "No (কিন্তু নিজের সব fork-এর child কাটে)", "Terminate; undo করে না"],
+      ["`p.kill()`", "একটি নির্দিষ্ট `process` handle + তার descendants", "**No** — অন্য sibling thread নিরাপদ", "Terminate; finished হলে no-op"]
+    ]
+  },
+  "commonMistakes": [
+    "Static task-এ একাধিক thread call করা বা loop-এর ভেতরে `automatic` snapshot ছাড়া `fork...join_none` লেখা—ফলে timing ঠিক থেকেও data overwrite হয়ে যায়।",
+    "`wait fork` ও `disable fork` কেবল সর্বশেষ fork block-এর ওপর কাজ করে ভেবে নেওয়া—এগুলো calling process-এর **আগের fork block-এর** thread-ও ধরে।",
+    "Class method বা reused module-এ named `disable label` ব্যবহার করা—ফলে অন্য instance-এর active execution-ও অজান্তে বন্ধ হয়ে যায়।",
+    "Parent thread থেকে `process::self()` কল করে child handle পাওয়ার আশা করা—handle সবসময় child-এর নিজের ভেতর থেকেই নিতে হয়।",
+    "`fork...join_any` watchdog-এর পরে `disable fork` ভুলে যাওয়া—ফলে losing thread background-এ চলতে থেকে spurious behavior তৈরি করে।"
+  ],
+  "interviewNotes": [
+    "`for (int i=0; i<5; i++) fork #10 $display(i); join_none`-এ সবগুলো `5` প্রিন্ট হয় কেন ও fix কী? — `i` একটি shared loop variable; `#10` পর loop শেষ হয়ে `i == 5` থাকে। Fix: loop body-তে `automatic int j = i;` snapshot নিয়ে `j` ব্যবহার করা।",
+    "`wait fork` এবং `disable fork`-এর scope-এর পার্থক্য কী? — `wait fork` কেবল **immediate children**-এর জন্য অপেক্ষা করে; `disable fork` পুরো **descendant tree** (child, grandchild ইত্যাদি) terminate করে।",
+    "`disable block_name`, `disable fork`, এবং `p.kill()`-এর মূল পার্থক্য কী? — `disable block_name` static/lexical (একই নামের সব active execution), `disable fork` dynamic (calling process-এর সব descendants), আর `p.kill()` শুধু একটি handle `p` ও তার descendants বন্ধ করে।",
+    "`process` class object কি `new()` দিয়ে বানানো যায়? — না, compile-time error; কেবল thread-এর ভেতর থেকে `process::self()` দিয়ে handle পাওয়া যায়।",
+    "একটি forked task `#10` delay-তে থাকলে এবং ঠিক `10ns`-এ `$display` execute করলে `status()` কী দেয়? — Delay-তে blocked থাকা অবস্থায় `WAITING`, আর `$display` execute করার মুহূর্তে `RUNNING`।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a concurrent verification controller that launches a parameterized batch of worker transactions in parallel, runs two independent persistent background monitors alongside them, and enforces a strict timeout watchdog against a hung DUT response.",
+    "tasks": [
+      "Spawn all parallel worker transactions from a loop using a shared helper task without suffering loop-index aliasing or static argument corruption across concurrent executions.",
+      "Ensure the controller proceeds as soon as either the awaited protocol completion or a timeout branch finishes, and immediately clean up the losing branch without affecting unrelated sibling threads from earlier forks.",
+      "Wait for all direct worker transactions to finish before printing the final summary, while clearly understanding how nested child threads affect waiting versus termination.",
+      "Capture individual control handles for both background monitors so you can inspect whether a monitor is actively executing or blocked, temporarily pause and resume one monitor during a reset phase, and terminate only one monitor without disturbing the other.",
+      "Avoid unsafe lexical termination across multiple controller instances by preferring dynamic or handle-based cleanup and idiomatic early exits inside tasks."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Processes",
+      "url": "https://chipverify.com/systemverilog/systemverilog-processes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog fork join",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fork-join",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog fork join_any",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fork-join-any",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog fork join_none",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fork-join-none",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog wait fork",
+      "url": "https://chipverify.com/systemverilog/systemverilog-wait-fork",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog disable",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog disable fork join",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable-fork",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Process Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-process-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

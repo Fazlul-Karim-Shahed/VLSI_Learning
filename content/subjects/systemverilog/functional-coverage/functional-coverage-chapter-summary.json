@@ -1,0 +1,158 @@
+{
+  "id": "functional-coverage-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "functional-coverage",
+  "title": "Chapter Summary: Functional Coverage",
+  "summary": "Functional coverage পরিমাপ করে design specification-এর কোন কোন feature আসলে simulation-এ exercised হয়েছে—যা CRV regression-এর প্রকৃত অগ্রগতি ও sign-off নির্ধারণে অপরিহার্য। এই ৫টি topic জুড়ে `covergroup` ও `coverpoint` structure, custom `bins`, `cross` coverage (`binsof`, `intersect`, `illegal_bins`, `ignore_bins`) এবং `option`/`type_option` দিয়ে coverage scoring নিয়ন্ত্রণের সম্পূর্ণ চিত্র সংক্ষেপে সাজানো হয়েছে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "functional-coverage",
+    "covergroup",
+    "cross-coverage"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 6,
+  "keyRules": [
+    "Functional coverage কেবল সেই feature-গুলোই মাপে যেগুলোর জন্য coverage code লেখা আছে—missed feature 100% রিপোর্টেও অদৃশ্য থাকে।",
+    "`coverpoint` সবসময় `covergroup`-এর ভেতরে থাকে; `covergroup` `package`, `module`, `program`, `interface` বা `class`-এ define করে `new()` দিয়ে instantiate করতে হয়।",
+    "Sampling event (`@(event)`) না দিলে **`sample()`** কল করা বাধ্যতামূলক; reset/invalid state বাদ দিতে `iff` (per-coverpoint) বা `start()`/`stop()` (whole-group) ব্যবহার করুন।",
+    "`bins b = {[0:$]};` তৈরি করে **1টি** bin; `bins b[] = {[0:$]};` প্রতি মানের জন্য আলাদা bin; `bins b[N]` অসমান ভাগে প্রথম `N-1`টি bin-কে floor-divided share ও **শেষ bin-এ** অবশিষ্ট সব মান দেয়।",
+    "Automatic `cross` bin সংখ্যা = অংশগ্রহণকারী coverpoint-গুলোর bin সংখ্যার **গুণফল**; expression সরাসরি `cross`-এ দেওয়া যায় না—আগে named coverpoint বানাতে হয়।",
+    "`intersect` **overlap** চেক করে (containment নয়); কোনো product `illegal_bins` ও `ignore_bins` উভয়েই পড়লে **`illegal_bins`** অগ্রাধিকার পায় ও run-time error দেয়।",
+    "`option` per-instance এবং `type_option` পুরো type-এর জন্য shared; `goal` ও `weight` নিজস্ব reported percentage বদলায় না, কিন্তু `at_least` bin-covered threshold নির্ধারণ করে।"
+  ],
+  "usage": "Coverage-Driven Verification (CDV) flow-এ একাধিক test-এর merged coverage database বিশ্লেষণ করে unhit bin খুঁজে বের করা, targeted constraint বা directed test দিয়ে hole বন্ধ করা এবং verification sign-off সিদ্ধান্ত নেওয়ার জন্য এই chapter ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1. Functional Coverage Fundamentals & Gating",
+      "summary": "CRV regression-এ বিভিন্ন test-এর coverage database merge করে spec-এর সব feature exercise হয়েছে কি না তা মাপা হয়; তবে simulator default-এ dump করে না (CLI switch লাগে)।",
+      "bullets": [
+        "তিনটি মূল building block: `covergroup`, `coverpoint`, ও `bins` (default-এ প্রতি legal value-এ 1টি automatic bin, যেমন 2-bit-এ 4টি)।",
+        "**Sampling**: `@(event)` দিয়ে automatic অথবা procedural `sample()` দিয়ে explicit trigger।",
+        "**Gating**: single coverpoint/cross-এ `iff (cond)`, পুরো covergroup pause/resume-এ `stop()` / `start()`।"
+      ]
+    },
+    {
+      "heading": "2. Covergroup & Coverpoint",
+      "summary": "`coverpoint` একটি integral variable, bit-slice, single bit বা expression track করে; আর `covergroup` হলো একাধিক coverpoint, cross, event ও option-এর container।",
+      "bullets": [
+        "`coverpoint` standalone হতে পারে না; `covergroup` হলো user-defined type যা `package`, `module`, `program`, `interface`, বা `class`-এ declare করা যায়।",
+        "`get_inst_coverage()` পুরো covergroup-এর সব coverpoint-এর aggregate (default equal-weight average) percentage দেয়।",
+        "High coverage মানেই bug-free design নয়—output verify করতে scoreboard/checker অপরিহার্য; wide signal-এ automatic bin-এর বদলে custom range bin দরকার।"
+      ]
+    },
+    {
+      "heading": "3. Coverpoint Bins",
+      "summary": "`bins` দিয়ে value-গুলো কীভাবে group হবে তা নির্ধারণ করা হয়; coverage percentage সবসময় হিসাব হয় `bins hit ÷ total bins`।",
+      "table": {
+        "headers": ["Syntax (for 3-bit `0..7`)", "Bins Created", "Hit Condition"],
+        "rows": [
+          ["`bins b = {1};`", "1 bin", "Hit only on value `1`"],
+          ["`bins b = {[0:$]};`", "1 bin", "Hit on any value `0..7`"],
+          ["`bins b[] = {[0:$]};`", "8 bins", "Every individual value must hit"],
+          ["`bins b[4] = {[0:$]};`", "4 bins", "One value per pair; uneven extra goes to last bin"],
+          ["`bins o = default;`", "1 catch-all bin", "Remaining legal values (not error detection)"]
+        ]
+      },
+      "bullets": [
+        "Legal range-এর বাইরে (যেমন 3-bit signal-এ `{9}`) bin লিখলে তা কখনো hit না হয়ে coverage % কমিয়ে দেয়।"
+      ]
+    },
+    {
+      "heading": "4. Cross Coverage",
+      "summary": "একাধিক coverpoint-এর মান **একসাথে** ঘটেছে কি না তা মাপে `cross` (যেমন master × slave, opcode × mode, বা FSM state × request)।",
+      "bullets": [
+        "`cross` অন্তত দুটি coverpoint বা একই covergroup-এর plain variable নেয় (expression হলে আগে named coverpoint বানাতে হয়)।",
+        "**`binsof(cp.b)`** exact bin ধরে; **`binsof(cp) intersect {val}`** value overlap ধরে (তাই `{[0:7]}` bin-ও `intersect {3}`-এ ম্যাচ করে)। Combination জোড়া দিতে `&&` ও `||` ব্যবহার হয়।",
+        "**`ignore_bins`**: total থেকে বাদ, নীরবে উপেক্ষা করে। **`illegal_bins`**: total থেকে বাদ, hit হলে run-time error দেয় (`ignore_bins`-এর ওপর অগ্রাধিকার পায়)।",
+        "`covergroup` **non-synthesizable**—RTL-এ রাখতে হলে synthesis guard বা `bind` ব্যবহার করতে হয়।"
+      ]
+    },
+    {
+      "heading": "5. Coverage Options (`option` & `type_option`)",
+      "summary": "Raw bin hit কীভাবে percentage, completion verdict ও combined score হবে তা `option` (per-instance) এবং `type_option` (type-wide shared) নিয়ন্ত্রণ করে।",
+      "table": {
+        "headers": ["Option", "Default", "Effect"],
+        "rows": [
+          ["`at_least`", "`1`", "Covered গণ্য হতে প্রতি bin-এ ন্যূনতম hit সংখ্যা"],
+          ["`goal`", "`100`", "Completion verdict target (reported % বদলায় না)"],
+          ["`weight`", "`1`", "Combined score-এ গুরুত্ব: `(w1·c1 + w2·c2) / (w1 + w2)`"],
+          ["`auto_bin_max`", "`64`", "Explicit bin ছাড়া সর্বোচ্চ automatic bin সংখ্যা"],
+          ["`per_instance`", "`0` (merged)", "`1` হলে প্রতিটি instance আলাদাভাবে রিপোর্ট হয়"],
+          ["`comment`", "`\"\"`", "Report-এ documentation string (score-এ প্রভাব নেই)"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Master Functional Coverage Contrasts",
+    "headers": ["Comparison", "Option A", "Option B", "Key Takeaway"],
+    "rows": [
+      ["Functional vs Code Coverage", "Measures **spec features** exercised", "Measures RTL lines/branches run", "100% code cov ≠ 100% feature cov"],
+      ["`bins b = {[0:$]}` vs `b[]`", "Single combined bin", "One automatic bin per value", "Missing `[]` gives fake 100% on 1 hit"],
+      ["`bins` vs `ignore_bins` vs `illegal_bins`", "Counted in total", "Excluded; silent on hit", "Excluded; runtime error (wins overlap)"],
+      ["`binsof(cp.b)` vs `intersect`", "Selects exact named bin `b`", "Selects any bin overlapping range", "`{[0:7]}` matches `intersect {3}`"],
+      ["`option` vs `type_option`", "Per-instance setting", "Shared across all instances", "`type_option` cannot be overridden per inst"]
+    ]
+  },
+  "commonMistakes": [
+    "**Missing feature বা missing sampling event-কে উপেক্ষা করা**: Spec feature-এর coverpoint না থাকলে 100% রিপোর্টও অসম্পূর্ণ, আর event/`sample()` ছাড়া চুপচাপ `0%` থাকে।",
+    "**Reset/invalid state guard না করা**: `iff` বা `stop()`/`start()` ছাড়া reset-এর garbage মান ভুলভাবে bin hit করে ফেলে।",
+    "**`bins name = {[0:7]};`-এ `[]` দিতে ভুলে যাওয়া বা `default`-কে error catch মনে করা**: `[]` ছাড়া 1টিই bin হয়, আর `illegal_bins` ছাড়া invalid মান ধরা পড়ে না।",
+    "**Expression সরাসরি `cross` করা বা `intersect`-কে exact match ভাবা**: Expression-এর জন্য আগে coverpoint দরকার, আর `intersect` overlap চেক করে।",
+    "**`goal` met মানেই সব bin hit বা `weight` নিজস্ব % বদলায় ভাবা**: `goal < 100`-এ unhit bin থাকতে পারে, আর `weight` কেবল combined score-এ প্রভাব ফেলে।"
+  ],
+  "interviewNotes": [
+    "Functional coverage ও code coverage-এর মধ্যে মূল পার্থক্য কী? — Functional coverage মাপে specification-এর কোন **features** exercised হয়েছে; code coverage মাপে RTL line, branch, toggle বা FSM কতটুকু execute হয়েছে।",
+    "`bins range[] = {[0:$]};` ও `bins range = {[0:$]};`-এর পার্থক্য কী (3-bit signal-এ)? — প্রথমটি `[]` থাকার কারণে **8টি** আলাদা automatic bin বানায়; দ্বিতীয়টি মাত্র **1টি** bin বানায় যা যেকোনো মান এলেই 100% hit হয়।",
+    "একটি cross product `illegal_bins` ও `ignore_bins` দুটোতেই ম্যাচ করলে কী হবে? — `illegal_bins` সবসময় অগ্রাধিকার পায় এবং run-time error রিপোর্ট করে।",
+    "`option.goal = 80` থাকা অবস্থায় 7/10 bin hit হলে কী রিপোর্ট হবে, এবং `cg_a` (60%, weight 3) ও `cg_b` (100%, weight 1)-এর combined score কত? — প্রথমটিতে coverage **70%** ও goal **unmet**; combined score হবে `(3×60 + 1×100) / (3 + 1) = 70%`।",
+    "Multi-instance IP block-এর প্রতিটি instance আলাদাভাবে covered হয়েছে কি না জানতে কোন option ও RTL-এ covergroup রাখতে কী লাগে? — `option.per_instance = 1;` লাগে, এবং covergroup non-synthesizable হওয়ায় RTL-এ synthesis guard বা `bind` লাগে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are designing the functional-coverage model for a multi-instance bus fabric connecting several masters to memory-mapped slaves. Management requires proof that every meaningful command-to-region interaction has been exercised across each fabric instance outside of reset, with impossible combinations flagged as errors and realistic sign-off thresholds weighted toward critical protocol checks.",
+    "tasks": [
+      "Structure a gated covergroup that avoids sampling during reset or invalid bus cycles, supporting both event-driven and explicit procedural sampling.",
+      "Track master/slave identifiers, an address signal partitioned into custom regions without overflowing automatic bins, a derived expression (such as command-plus-mode), and a catch-all bin for remaining legal values.",
+      "Add cross coverage linking commands, derived expressions, and address regions using exact bin selection and range-overlap filtering, while excluding irrelevant combinations and flagging forbidden combinations (including any overlapping cases) as errors.",
+      "Configure instance-level and type-wide options to require multiple hits per bin, separate per-instance reporting across fabric copies, set a realistic completion target distinct from raw percentage, and assign relative weights across critical and auxiliary covergroups.",
+      "Ensure any optional RTL-side FSM state cross coverage remains synthesis-safe and describe how coverage holes are closed after merging multiple regression runs."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Functional Coverage",
+      "url": "https://chipverify.com/systemverilog/systemverilog-functional-coverage",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Covergroup and Coverpoint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-covergroup-coverpoint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Coverpoint Bins",
+      "url": "https://chipverify.com/systemverilog/systemverilog-coverpoint-bins",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Cross Coverage",
+      "url": "https://chipverify.com/systemverilog/systemverilog-cross-coverage",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Coverage Options",
+      "url": "https://chipverify.com/systemverilog/systemverilog-coverage-options",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

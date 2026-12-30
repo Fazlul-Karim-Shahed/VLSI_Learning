@@ -1,0 +1,224 @@
+{
+  "id": "control-flow-loops-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "control-flow-loops",
+  "title": "Chapter Summary: Control Flow & Loops",
+  "summary": "এই chapter-এ SystemVerilog-এর ৬টি loop (`forever`, `repeat`, `while`, `for`, `do while`, `foreach`), early loop control (`break`/`continue`), intent-checked decision qualifiers (`unique`/`unique0`/`priority` `if-else` ও `case`), specialized procedural blocks (`always_comb`/`always_latch`/`always_ff`), এবং industry-standard **Enum FSM modeling** একত্র করা হয়েছে। দ্রুত revision-এর জন্য প্রতিটি construct-এর synthesis নিয়ম, runtime check এবং classic bug এক নজরে সাজানো হলো।",
+  "difficulty": "intermediate",
+  "tags": ["chapter-summary", "revision", "systemverilog", "control-flow-loops", "loops", "always_comb", "always_ff", "unique-case", "fsm"],
+  "addedDate": "2026-12-30",
+  "order": 12,
+  "keyRules": [
+    "RTL-এ portable synthesizable loop হলো **constant-bound `for`** এবং **fixed-size array-তে `foreach`** (timing control ছাড়া); `forever`, `while`, `do while`, `repeat` মূলত testbench-এর জন্য।",
+    "`forever` ও polling `while` loop-এ অবশ্যই timing control (`#delay` বা `@(posedge clk)`) ও exit/timeout (`break`, `disable`, `$finish`) রাখুন, নতুবা simulation hang করে।",
+    "`break` ও `continue` কেবল **innermost loop**-এ কাজ করে; `fork` বা task/function boundary পার হয় না (`return` বা named-block `disable` লাগবে)।",
+    "`unique` overlap ও no-match (without `else`/`default`) দুটোতেই violation দেয়; `unique0` কেবল overlap; `priority` কেবল no-match। Final `else`/`default` কখনো **overlap** check বন্ধ করে না।",
+    "`unique`/`priority` checks time step শেষে deferred হয় (`Time: 0 FS + 1`) যাতে zero-delay glitch-এ false warning না আসে; এগুলো পুরোনো `full_case`/`parallel_case` pragma প্রতিস্থাপন করে।",
+    "`always_comb` ও `always_latch` sensitivity list infer করে (called function-এর ভেতরে পড়া signal-সহ), **time 0-তে একবার** চলে ও single-driver enforce করে।",
+    "`always_ff`-এর শুরুতে ঠিক একটি explicit edge control (`posedge`/`negedge`) থাকতে হয়; অন্য কোনো delay বা একাধিক driver অবৈধ।",
+    "FSM-এ explicit **4-state `typedef enum logic [W-1:0]`** + explicit encoding + `always_comb` + `unique case` ব্যবহার করুন—এটি default-`int` + `always @(state)`-এর time-zero lock-up bug দূর করে।"
+  ],
+  "usage": "RTL design-এ `always_comb`/`always_ff`, `unique`/`priority`, constant-bound `for`/`foreach` (`break`সহ), এবং enum FSM pattern বাধ্যতামূলক মান হিসেবে ব্যবহৃত হয়; testbench-এ clock/monitor (`forever` + `fork...join_none`), reset/stimulus wait (`repeat`), polling with timeout (`while`/`do while`) এবং scoreboard traversal (`foreach`) কাজে লাগে।",
+  "sections": [
+    {
+      "heading": "1–2. Loops Overview & repeat Loop",
+      "summary": "SystemVerilog-এর ৬টি loop-এর মধ্যে index ছাড়া নির্দিষ্ট `N` বার চালানোর সবচেয়ে সংক্ষিপ্ত উপায় হলো `repeat`।",
+      "bullets": [
+        "**6 loops**: `forever`, `repeat`, `while`, `for`, `do while`, `foreach` (সবগুলোতে `break`/`continue` কাজ করে)।",
+        "**`repeat (N)`**: entry-তে `N` **একবারই** evaluate হয় (ভেতরে বদলালেও pass সংখ্যা বদলায় না); `N` = `0`, `X`, বা `Z` হলে body একবারও চলে না।",
+        "Concurrent process থেকে কল করার মতো wait task-এ **`task automatic wait_cycles`** ব্যবহার করুন; portable RTL-এ `repeat`-এর বদলে constant-bound `for` নিন।"
+      ]
+    },
+    {
+      "heading": "3. for Loop (Unrolling, Priority & Multi-Header)",
+      "summary": "Header-এ init, condition ও modifier এক লাইনে থাকায় `for` RTL ও testbench উভয় ক্ষেত্রেই সবচেয়ে বহুল ব্যবহৃত loop।",
+      "bullets": [
+        "**Execution order**: Initialization → Condition → Body → Modifier (`j = i++` post বনাম `j = ++i` pre)।",
+        "**RTL unrolling**: constant bounds ও timing control ছাড়া `for` parallel hardware-এ unroll হয়; পরের iteration আগের assignment overwrite করে priority ঠিক করে (যেমন priority encoder, popcount)।",
+        "**Scope & bounds**: header-এ declare করা `i` কেবল loop-এর ভেতরে valid; multi-init/modifier comma দিয়ে লেখা যায় (initializer শুরুতে একবার চলে); narrow variable (`bit [2:0]`) wrap হয়ে infinite loop ঘটাতে পারে।"
+      ]
+    },
+    {
+      "heading": "4. while & do-while Loops",
+      "summary": "দুটোই condition non-zero হলে true (`X`/`Z` হলে false); পার্থক্য শুধু condition চেক করার সময়ে।",
+      "bullets": [
+        "**`while`** (entry-controlled): minimum **0** pass; polling-এ `@(posedge clk)` ও cycle timeout রাখা জরুরি; `while (cond);` (ভুল semicolon) empty infinite loop বানায়।",
+        "**`do while`** (exit-controlled): minimum **1** pass; `end while (cond);` শেষে **semicolon বাধ্যতামূলক** (status retry বা aligned candidate তৈরিতে উপযোগী)।"
+      ]
+    },
+    {
+      "heading": "5. foreach Loop",
+      "summary": "আলাদা index বা size না লিখেই সব array type-এ iterate করে—declared range-এর **বাম bound থেকে ডান bound** পর্যন্ত।",
+      "bullets": [
+        "**Order**: `[N]`/`[0:N-1]` → `0..N-1`; `[N-1:0]` (packed vectors সহ) → **`N-1..0`**; dynamic/queue → `0..size-1`; associative array → ascending key order (iterator takes key type)।",
+        "**Iterator rule**: auto-declared, local ও **read-only** (`i++` illegal)।",
+        "**Multidimensional**: portable IEEE 1800 ফর্ম comma-separated **`foreach (arr[i, j])`** (dimension skip করতে `[, j]`)। Body-র ভেতরে array-এর size পরিবর্তন করবেন না।"
+      ]
+    },
+    {
+      "heading": "6. forever Loop: Clocks, Monitors & Clean Exit",
+      "summary": "`forever` হলো অসীম loop (`while(1)`-এর সমতুল্য), যা `always`-এর বিপরীতে **class ও task-এর ভেতরেও** বৈধ।",
+      "bullets": [
+        "**Testbench use**: free-running clock generator (`#half_period`, সূক্ষ্ম `timescale`সহ) এবং class monitor/driver `run` task (`fork ... join_none` দিয়ে চালু করতে হয় যাতে caller আটকে না যায়)।",
+        "**Stopping**: `$finish` (simulation বন্ধ), `break` (loop থেকে বেরোতে), বা named-block `disable` / `disable fork`।",
+        "**`always` vs `forever`**: `always` module/interface procedural block (synthesizable as `always_ff`/`always_comb`, exit করা যায় না); `forever` non-synthesizable loop statement।"
+      ]
+    },
+    {
+      "heading": "7. break & continue (Early Loop Control)",
+      "summary": "Plain Verilog-2001-এর named-block `disable`-এর বদলে C-style `break` ও `continue` ৬টি loop-এই flow নিয়ন্ত্রণ করে।",
+      "bullets": [
+        "**`break`**: innermost loop থেকে তাৎক্ষণিক বেরিয়ে যায় (RTL find-first-one/arbiter ও end-of-data marker-এ দারুণ কার্যকর)।",
+        "**`continue`**: বর্তমান pass skip করে—`for`-এ সরাসরি step (`i++`)-এ যায়, কিন্তু `while`/`do while`-এ সরাসরি condition-এ যায় (increment নিচে থাকলে infinite loop!)।",
+        "**Illegal scope**: loop-এর বাইরে (`return` দরকার) বা `fork ... join` boundary পার হয়ে কাজ করে না।"
+      ]
+    },
+    {
+      "heading": "8–9. unique, unique0 & priority if-else / case",
+      "summary": "পুরোনো simulator-ignored `// synopsys full_case` ও `parallel_case` pragma প্রতিস্থাপন করে simulation-এ runtime check ও synthesis-এ optimization নিশ্চিত করে।",
+      "table": {
+        "headers": ["Qualifier", ">1 Match (`MCONDE`)?", "No Match & No `else`/`default` (`NOCOND`)?", "Equivalent Pragma", "Hardware Logic"],
+        "rows": [
+          ["`unique`", "**Violation** (first runs)", "**Violation**", "`full_case parallel_case`", "Parallel AND-OR; unlisted don't-care"],
+          ["`unique0`", "**Violation** (first runs)", "Allowed", "`parallel_case`", "Parallel AND-OR only"],
+          ["`priority`", "Allowed (first runs)", "**Violation**", "`full_case`", "Order kept; unlisted don't-care"]
+        ]
+      },
+      "bullets": [
+        "`case`, `casez` ও `casex` সবগুলোতে প্রযোজ্য (`priority casez`-এ সবচেয়ে specific wildcard আগে রাখুন)।",
+        "Check deferred হয় (`Time: 0 FS + 1`); pre-reset 4-state `X` থেকে time-0 `NOCOND` আসতে পারে, তবে reset-পরের যেকোনো violation আসল bug।"
+      ]
+    },
+    {
+      "heading": "10. always_comb, always_latch & always_ff",
+      "summary": "Plain `always`-এর অস্পষ্টতা দূর করে simulation, lint ও synthesis-এ একই hardware intent enforce করে।",
+      "table": {
+        "headers": ["Aspect", "`always_comb`", "`always_latch`", "`always_ff`"],
+        "rows": [
+          ["Hardware", "Combinational logic", "Level-sensitive latch", "Flip-flops"],
+          ["Sensitivity list", "Auto (incl. func reads)", "Auto (incl. func reads)", "Explicit single edge event"],
+          ["Runs at time 0?", "Yes", "Yes", "No"],
+          ["Delays / waits inside?", "Illegal", "Illegal", "Only start event control"],
+          ["Multi-driver allowed?", "Illegal", "Illegal", "Illegal"]
+        ]
+      },
+      "bullets": [
+        "`always @*` called function-এর ভেতরে পড়া external signal মিস করে, কিন্তু `always_comb` তা ধরে এবং time-0 execution দেয়।",
+        "Event list-এ `negedge rst_n` থাকলে reset **asynchronous**; কেবল `posedge clk` থাকলে **synchronous**। `always_comb` + `always_ff` split হলো standard RTL style।"
+      ]
+    },
+    {
+      "heading": "11. FSM Enum Modeling",
+      "summary": "Strong type checking, readable encoding ও zero lock-up নিশ্চিত করতে `typedef enum logic [W-1:0]` + `always_comb` + `unique case` হলো standard FSM pattern।",
+      "bullets": [
+        "সব enum label তালিকাভুক্ত থাকলে `unique case`-এ আলাদা `default: x` দরকার হয় না; arithmetic next-state (`state + 1`)-এ explicit cast (`state_t'(...)`) লাগে, `.next`-এ লাগে না।",
+        "নতুন state যোগ করলে width বাড়িয়ে সব branch-এ পূর্ণ label assign করুন—bit-select দিয়ে সরাসরি enum variable modify করবেন না।",
+        "**Time-zero lock-up fix**: default 2-state `int` `0` দিয়ে শুরু হলে `always @(state)` fire করে না; সমাধান হলো **4-state `logic` base type** এবং/অথবা **`always_comb`**।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast: Loops in RTL vs Verification",
+    "headers": ["Loop", "RTL Design (Synthesizable)", "Verification / Testbench", "Min Trips / Key Rule"],
+    "rows": [
+      ["**`for`**", "Yes (constant bounds, no timing)", "Yes", "0+ (init → cond → body → step)"],
+      ["**`foreach`**", "Yes (fixed-size arrays)", "Yes (all array types)", "Left-to-right bound; read-only iterator"],
+      ["**`repeat`**", "Non-portable (prefer `for`)", "Yes (fixed N / N clk waits)", "Count read once; `0`/`X`/`Z` → 0 trips"],
+      ["**`while`**", "Avoid (constant-only in rare tools)", "Yes (poll with timeout)", "0+ (entry-checked; `X`/`Z` → false)"],
+      ["**`do while`**", "Avoid", "Yes (retry/read-first)", "1+ (exit-checked; trailing `;` required)"],
+      ["**`forever`**", "No (use `always_ff`/`always_comb`)", "Yes (clocks, `run_phase`)", "Infinite; needs timing + exit"]
+    ]
+  },
+  "commonMistakes": [
+    "**`forever` বা `while` loop-এ timing control/timeout বাদ দেওয়া বা `fork...join_none` ছাড়া `mon.run()` কল করা**: simulation একই timestamp-এ hang করে অথবা caller-এর পরের code কখনো চলে না।",
+    "**Narrow `for` index (`bit [2:0]`), `while`-এ increment-এর আগে `continue`, বা `while (cond);`-এ stray semicolon**: তিনটিই নীরবে infinite loop তৈরি করে।",
+    "**`foreach`-এ index সবসময় `0`-শুরু ভাবা, iterator modify করা বা loop-এর ভেতরে array resize করা**: `[7:0]` উল্টো (`7..0`) চলে, iterator read-only, এবং resize করলে ফলাফল undefined।",
+    "**`default`/`else` overlap check বন্ধ করবে ভাবা বা overlapping `casez`/`if` chain-এ `unique` দেওয়া**: `default`/`else` কেবল `NOCOND` ঢাকে; overlap-এ `MCONDE` তবু আসে—সেখানে `priority` দিন।",
+    "**`always_comb`-এ default assignment বাদ দেওয়া বা FSM-এ default `int` enum + `always @(state)` লেখা**: প্রথমটি latch বানায়, দ্বিতীয়টি time-zero lock-up bug ঘটায়।"
+  ],
+  "interviewNotes": [
+    "`always_comb` ও `always @*`-এর ৩টি প্রধান পার্থক্য কী? — (১) Called function-এর ভেতরে পড়া signal-এও sensitive, (২) **time 0-তে একবার** চলে, (৩) **single-driver** rule enforce করে।",
+    "`unique0 if`-এ `else` ছাড়া সব শর্ত false হলে violation হবে কি, আর `unique case`-এ `default:` দিলে কি `MCONDE` বন্ধ হয়? — না, `unique0` কেবল overlap চেক করে (`NOCOND` নয়); আর `default:` কেবল `NOCOND` ঢাকে, `MCONDE` বন্ধ করে না।",
+    "`Time: 0 FS + 1` timestamp কেন দেখায় `unique`/`priority` violation-এ? — Check-গুলো time step শেষে deferred হয় যাতে `always_comb`-এর zero-delay settling glitch-এ false warning না আসে।",
+    "`while` loop-এ `continue` দিলে কী ঝুঁকি থাকে? — `while`-এ আলাদা step না থাকায় `continue` সরাসরি condition-এ যায়; increment নিচে থাকলে variable আপডেট না হয়ে infinite loop হয়।",
+    "Enum FSM-এ classic time-zero lock-up bug কীভাবে হয় ও ২টি সমাধান কী? — Default 2-state `int` `0` দিয়ে শুরু হলে `always @(state)` change দেখে না; সমাধান হলো explicit **4-state `logic` base type** এবং/অথবা **`always_comb`**।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are delivering a complete synthesizable memory-transaction arbiter and decoder subsystem (`arb_fsm_top`) alongside its self-checking testbench harness (`tb_arb`). The legacy version suffers from accidental latches, pragma-based sim-vs-synth mismatches, missed function-internal sensitivity updates, a time-zero FSM lock-up, and testbench loops that intermittently hang or skip clean exits.",
+    "tasks": [
+      "Implement the FSM using an explicit 4-state `typedef enum` with explicit encodings, extended error/recovery states, clean `always_comb` + `always_ff` separation, `unique case` decoding without redundant defaults, and intentional latch usage (`always_latch`) only where required—proving how you eliminate time-zero lock-ups and missed function-read sensitivities.",
+      "Build parameterized priority/find-first and bit-reversal combinational helpers using constant-bound `for` (with `break`), portable multi-index `foreach`, and `unique`/`unique0`/`priority` qualifiers for exclusive versus overlapping wildcard decoders—demonstrating why `else`/`default` never suppresses overlap checks.",
+      "Construct the testbench with a picosecond-precision free-running clock, a non-blocking class-based monitor loop, a re-entrant cycle-wait utility, timeout-protected status polling, read-first retry logic, and stream filtering combining `break` and `continue`.",
+      "Audit every loop and procedural block against classic traps: narrow loop-variable wraparound, `while`-loop `continue` hangs, stray/missing semicolons, modifying read-only iterators or resizing containers inside `foreach`, illegal `break`/`continue` across `fork` boundaries, and non-synthesizable RTL loops."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Loops",
+      "url": "https://chipverify.com/systemverilog/systemverilog-control-flow-loops",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog repeat",
+      "url": "https://chipverify.com/systemverilog/systemverilog-repeat-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog for loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-for-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog while and do-while loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-while-do-while-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog foreach loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-foreach-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog forever loop",
+      "url": "https://chipverify.com/systemverilog/systemverilog-forever-loop",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog 'break' and 'continue'",
+      "url": "https://chipverify.com/systemverilog/systemverilog-break-continue",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog 'unique' and 'priority' if-else",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unique-priority-if-else",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog 'unique' and 'priority' case",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unique-priority-case",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog always_comb, always_ff",
+      "url": "https://chipverify.com/systemverilog/systemverilog-always",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog FSM Enum Modeling",
+      "url": "https://chipverify.com/systemverilog/systemverilog-fsm-enum-modeling",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

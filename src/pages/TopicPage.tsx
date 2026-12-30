@@ -384,8 +384,10 @@ export function TopicPage() {
   }
 
   const { subject, category, topic, prevTopic, nextTopic } = ctx;
+  const isChapterSummary = topic.id.endsWith('-chapter-summary');
   const isInterviewQuestions =
-    category.id === 'interview-questions' || category.id === 'personal-qa-notes';
+    (category.id === 'interview-questions' || category.id === 'personal-qa-notes') &&
+    !isChapterSummary;
 
   return (
     <div className="reader-layout">

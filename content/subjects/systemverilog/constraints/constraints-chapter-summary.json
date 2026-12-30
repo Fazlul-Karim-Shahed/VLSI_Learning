@@ -1,0 +1,233 @@
+{
+  "id": "constraints-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "constraints",
+  "title": "Chapter Summary: Constraints",
+  "summary": "SystemVerilog **constraints** হলো class-এর ভেতরে লেখা declarative rules, যা solver-কে সব শর্ত একসাথে (logical AND ও bidirectional) পূরণ করে legal stimulus তৈরি করতে নির্দেশ দেয়। Basic constraint block, `inside`/`dist`/`->`/`if-else`, `foreach`/`unique`, inline/`soft`/`static`/`constraint_mode()`, `solve...before` এবং বাস্তব bus protocol ও memory partitioning—এই ১৪টি topic-ই interview ও UVM sequence design-এর সবচেয়ে high-yield অংশ।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "constraints",
+    "solve-before",
+    "soft-constraints"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 15,
+  "keyRules": [
+    "সব active constraint block **simultaneously** (logical AND হিসেবে) solve হয়; লেখার ক্রম কোনো priority দেয় না ও conflict হলে **runtime-এ** `randomize()` `0` রিটার্ন করে।",
+    "Constraint block declarative: assignment `=` নয় **`==`** ব্যবহার করুন, `begin`/`end`-এর বদলে `{ }`, এবং relational operator chain (`0 < a < b`) কখনো করবেন না।",
+    "`inside {[low:high]}` উভয় প্রান্তেই **inclusive**; negate করতে **`!(var inside {...})`** লিখুন (`var !inside` ভুল)।",
+    "`dist`-এ **`:=`** range-এর প্রতিটি মানকে পূর্ণ weight দেয়, আর **`:/`** পুরো range-এ weight সমানভাবে ভাগ করে।",
+    "Inline `with { ... }` constraint সবসময় additive (hard)-এর মতো কাজ করে; conflicting hard rule override করতে আগে `constraint_mode(0)` লাগে, আর `soft` rule নীরবে yield করে।",
+    "Subclass-এ **একই নামে** constraint লিখলে সেটি parent constraint-কে সম্পূর্ণ **replace** করে; inherited `soft` default সরাতে `disable soft <var>;` ব্যবহার করুন।",
+    "`solve a before b;` কেবল **probability weighting** বদলায় (legal solution set বদলায় না)—`randc` বা circular dependency অনুমোদিত নয়।",
+    "Burst/memory extent-এ শুধু start address নয়, পুরো **end bound** (`+ 1` off-by-one ও inclusive byte count সহ) constrain করতে হয়।"
+  ],
+  "usage": "Complex SoC ও IP verification-এ UVM transaction ও sequence-এর legal protocol rule, default distribution, error-injection corner case, bus burst boundary এবং dynamic memory map তৈরি করতে এই chapter-এর সব pattern সরাসরি ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1–2. Constraints Basics & Constraint Blocks",
+      "summary": "Constraint block হলো named, declarative class member যা inherit, override ও runtime-এ control করা যায়।",
+      "bullets": [
+        "`rand` ছাড়া variable solver উপেক্ষা করে; duplicate block নাম compile error, empty block `{}` legal no-op।",
+        "**External constraints**: `extern constraint c;` দিলে body না লিখলে **compile error**; implicit `constraint c;` দিলে কেবল warning ও no-op।",
+        "Child class-এ একই নামে constraint লিখলে parent-এর block-টি AND না হয়ে **সম্পূর্ণ override (replace)** হয়।"
+      ]
+    },
+    {
+      "heading": "3–4. Membership (`inside`) & Conditional (`->`, `if`/`else`)",
+      "summary": "`inside` দিয়ে set/inclusive range যাচাই ও বাদ দেওয়া হয়; `->` এবং `if`/`else` দিয়ে শর্তসাপেক্ষ rule লেখা হয়।",
+      "bullets": [
+        "**`inside`**: `{4, 7, 9}` discrete set, `{[4:9]}` inclusive range; `if` ও ternary-তেও বৈধ। Negation: `!(x inside {...})`।",
+        "**`lhs -> rhs`**: `lhs` সত্য হলে `rhs` বাধ্যতামূলক; `lhs` মিথ্যা হলে `rhs` পুরোপুরি **মুক্ত (unconstrained)** থাকে।",
+        "**`if`/`else`**: উভয় শাখায় constraint ও nesting সম্ভব; একাধিক statement থাকলে `{ }` ব্যবহার বাধ্যতামূলক।"
+      ]
+    },
+    {
+      "heading": "5–6. Array `foreach` & `unique` Constraints",
+      "summary": "`foreach` প্রতিটি element-কে আলাদাভাবে constrain করে; `unique` এক `randomize()` call-এর ভেতরে সব listed variable বা array element-কে mutually distinct রাখে।",
+      "bullets": [
+        "Dynamic array ও queue-তে `foreach` ব্যবহারের আগে `new[N]` বা `.size()` constraint দিতে হবে।",
+        "Mixed multidimensional `foreach` আগে **unpacked**, তারপর **packed** dimension iterate করে; adjacent element-এ `if (i > 0)` guard দিন।",
+        "`sum()`-এ narrow element overflow/truncation এড়াতে **`with (int'(item))`** cast জরুরি।",
+        "**`unique`**: pool-এর চেয়ে বেশি element হলে pigeonhole failure; literal বাদ দিতে auxiliary pinned variable লাগে। (`unique` = single-call across vars; `randc` = multi-call single var।)"
+      ]
+    },
+    {
+      "heading": "7–8. Inline (`with`) & Soft Constraints",
+      "summary": "Inline constraint এককালীন extra শর্ত যোগ করে (hard priority), আর `soft` constraint default preference দেয় যা conflict হলে নীরবে yield করে।",
+      "bullets": [
+        "Inline `with { ... }` কখনো class constraint replace করে না; conflict হলে fail (`0`) করে ও stale মান থেকে যায়।",
+        "`soft` keyword পুরো block নয়, কেবল ঠিক পরের **একটি expression**-এ প্রযোজ্য; একই block-এ `soft` ও hard মিশিয়ে লেখা যায়।",
+        "`soft` একাই কখনো fail করায় না; inherited `soft` default মুছে নতুন `soft` দিতে **`disable soft <var>;`** ব্যবহার করুন (hard constraint অক্ষত থাকে)।"
+      ]
+    },
+    {
+      "heading": "9–10. Static Constraints & `constraint_mode()`",
+      "summary": "Default-এ constraint per-instance non-static; `static constraint` শুধু `constraint_mode()`-এর enable/disable state সব instance-এ share করে।",
+      "bullets": [
+        "এক instance-এ `static` constraint disable করলে **আগে ও পরে তৈরি সব instance**-এ সেটি বন্ধ হয়ে যায়; logic কিন্তু একই থাকে।",
+        "**`constraint_mode()`**: built-in (non-overrideable)। Task form `(0)`/`(1)` state বদলায়; function form `()` বর্তমান state (`0`/`1`) দেয়।",
+        "Disable করলে variable তার full natural range পায়; ভুল নামে কল করলে compile-time error (`NOTCLM`)।"
+      ]
+    },
+    {
+      "heading": "11. Solver Ordering: `solve...before`",
+      "summary": "Default-এ solver পুরো joint `(a, b, ...)` solution space-এ uniform sampling করে; `solve a before b;` নির্দিষ্ট corner case-এর probability বাড়াতে সাহায্য করে।",
+      "bullets": [
+        "উদাহরণ (`a -> b == 3'h3`): default-এ `P(a=1) = 1/5 (20%)`; `solve a before b;` দিলে `P(a=1) = 1/2 (50%)`।",
+        "Legal solution set কখনো বদলায় না—শুধু probability distribution বদলায়।",
+        "**Restrictions**: `randc` নিষিদ্ধ, integral type আবশ্যক, circular dependency (`a before b` + `b before a`) অবৈধ।"
+      ]
+    },
+    {
+      "heading": "12. Practical Constraint Patterns & `dist`",
+      "summary": "Relational expressions, value fixing (`==`), `dist` (`:=` বনাম `:/`) ও simultaneous bidirectional intersection বাস্তব constraint design-এর দৈনন্দিন building block।",
+      "bullets": [
+        "Chained comparison `0 < min < typ < max` left-associative হয়ে ভুল তুলনা করে—আলাদা আলাদা expression লিখুন।",
+        "`dist` উদাহরণ (`[1:5]`): `:= 50` প্রতিটি মানকে `50` weight দেয় (মোট `250`); `:/ 50` ৫টি মানকে সমানভাবে `10` করে ভাগ করে (মোট `50`)।",
+        "Bidirectional solving: `val >= 5; val <= 20;` এবং `val <= 12;` একসাথে দিলে valid range তাদের intersection **`5..12`**।"
+      ]
+    },
+    {
+      "heading": "13–14. Bus Protocol & Memory Partitioning Examples",
+      "summary": "Real-world verification-এ alignment, slave window, burst span, equal/variable/gap-সহ partition ও multi-region memory map একত্রে constraint দিয়ে তৈরি করা হয়।",
+      "table": {
+        "headers": ["Pattern", "Core Constraint Technique", "Critical Edge Case"],
+        "rows": [
+          ["Bus Burst Transaction", "Class alignment + inline start/end span", "Off-by-one `(burst+1) * (len+1)` span"],
+          ["Single Memory Block", "`m_end_addr <= m_ram_end` + alignment", "Variable size overflows if only start checked"],
+          ["Equal Partitions", "`foreach` chaining with fixed step", "Integer division leaves remainder bytes"],
+          ["Variable Partitions", "`m_part_size.sum() == end - start + 1`", "Inclusive byte count requires **`+ 1`**"],
+          ["Partitions With Gaps", "`m_space.size() == N - 1` + `sum()`", "Guard `if (i < m_space.size())` in loops"],
+          ["Program / Data / Space", "3 dynamic arrays + `inside` + `dist` + `sum()`", "Check per-value vs range weight (`:/`)"]
+        ]
+      }
+    }
+  ],
+  "differences": {
+    "title": "Master Constraints Interview Contrasts",
+    "headers": ["Comparison", "Option A", "Option B", "Key Trap"],
+    "rows": [
+      ["`:=` vs `:/` in `dist`", "Full weight to **each** value in range", "Weight **split** across values in range", "Total probability shifts dramatically"],
+      ["`->` vs `if`/`else`", "One-way; false leaves RHS free", "Supports explicit `else` & nesting", "Use `{ }` for multi-line, `==` not `=`"],
+      ["Hard vs `soft` vs Inline", "Mandatory; fails on conflict", "`soft`: yields silently; Inline: acts hard", "`soft` applies to single expression only"],
+      ["Implicit vs `extern`", "Missing body → warning + no-op", "Missing body → compile error", "`extern` catches omitted defs early"],
+      ["Non-static vs `static`", "`constraint_mode()` per instance", "`constraint_mode()` shared class-wide", "Affects future instances too"],
+      ["`unique` vs `randc`", "Distinct within **one** call (multi-var)", "No repeat across calls (single var)", "`unique` rejects literals directly"]
+    ]
+  },
+  "commonMistakes": [
+    "**`dist`-এ `:=` ও `:/` গুলিয়ে ফেলা বা relational operator chain করা**: `0 < min < typ < max` ভুলভাবে `(0 < min)`-এর `0`/`1`-এর সাথে পরের variable তুলনা করে।",
+    "**Inline `with` constraint class constraint override করবে ভাবা**: এটি কেবল additive; conflict হলে runtime-এ fail করে ও stale মান রেখে দেয়—override চাইলে `soft` অথবা `constraint_mode(0)` লাগে।",
+    "**`soft` পুরো block-এ কাজ করে বা `solve...before` legal মান বদলায় ভাবা**: `soft` শুধু ঠিক পরের expression-এ প্রযোজ্য, আর `solve...before` শুধু probability weighting বদলায়।",
+    "**Dynamic array/queue-তে size না দিয়ে `foreach` লেখা বা `sum()`-এ `int'(item)` cast বাদ দেওয়া**: Size অজানা থাকলে `foreach` কাজ করে না, আর cast না দিলে narrow width-এ silent truncation হয়।",
+    "**Burst span বা inclusive RAM byte count-এ `+ 1` এবং ভিন্ন size-এর array loop-এ bounds guard বাদ দেওয়া**: এতে address spillover ও silent out-of-bounds read ঘটে।"
+  ],
+  "interviewNotes": [
+    "`priority dist { [0:7] :/ 10, 8 := 50 }` এবং `[0:7] := 10`-এর পার্থক্য কী? — প্রথমটিতে `0..7` প্রতিটি `1.25` weight পায় (`8` ~40× বেশি); দ্বিতীয়টিতে প্রতিটি `10` weight পায় (`8` মাত্র 5× বেশি)।",
+    "Child class-এ parent-এর constraint-এর একই নামে নতুন block লিখলে কী হয়? — Parent-এর block-টি AND হয় না; child-এর block সেটি সম্পূর্ণ replace (override) করে।",
+    "Conflicting constraint কখন ধরা পড়ে এবং `soft` constraint থাকলে কী হয়? — Hard/inline conflict **runtime-এ** ধরা পড়ে (`randomize()` `0` return করে); আর `soft` constraint higher-priority hard/inline rule-এর কাছে নীরবে yield করে।",
+    "`rand bit a; rand bit [2:0] b; constraint c { a -> b == 3'h7; }` — `solve a before b;` ছাড়া ও সহ `P(a=1)` কত? — ছাড়া `1/9` (~11.1%, joint 9 pairs uniform); সহ `1/2` (50%, `a` আগে uniform solve হয়)।",
+    "Variable memory partition-এর `sum()`-এ `+ 1` এবং `m_space` loop-এ guard কেন দরকার? — Inclusive address range-এর সঠিক byte count পেতে `end - start + 1` লাগে, আর `m_space` (`N-1`) ছোট হওয়ায় `if (i < m_space.size())` ছাড়া silent out-of-bounds read হয়।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are building a constrained-random transaction and memory-map generator for an SoC bus verification environment. Transactions must respect alignment, off-by-one burst lengths, unique in-flight tags, conditional read/write rules, overridable defaults, and a dynamically partitioned SRAM layout containing program, data, and gap regions.",
+    "tasks": [
+      "Model a base transaction class with separate named constraint blocks (including an externally defined block), a subclass override by matching name, and a soft default policy that subclasses can cleanly replace without weakening hard legality rules.",
+      "Add membership and negated-membership rules for legal/reserved address windows, conditional read/write behavior requiring multi-statement grouping, and a weighted traffic distribution distinguishing per-value versus split-range weights.",
+      "Support variable-length burst/data arrays with constrained sizing, element ordering guards, an overflow-safe sum constraint, and mutually distinct in-flight tags excluding a reserved tag value.",
+      "Control legality at runtime with both per-instance and class-wide disable switches alongside additive inline constraints that ensure entire off-by-one bursts stay inside a target slave window.",
+      "Re-weight a rare error-injection mode using solver ordering without altering legal combinations, and construct a multi-region dynamic memory partition ensuring exact inclusive byte coverage and safe looping across shorter gap arrays."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Constraint Blocks",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraint-blocks",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Constraint 'inside'",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraint-inside",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Implication Constraint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-implication-constraint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog foreach Constraint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-foreach-constraint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog unique Constraint",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unique-constraint",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Inline Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-inline-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Soft Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-soft-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Static Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-static-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Disable Constraints",
+      "url": "https://chipverify.com/systemverilog/systemverilog-disable-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog solve before",
+      "url": "https://chipverify.com/systemverilog/systemverilog-solve-before",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Constraint Examples",
+      "url": "https://chipverify.com/systemverilog/systemverilog-constraint-examples",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "Bus Protocol Constraints - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/systemverilog-bus-protocol-constraints",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "Memory Partitioning Example - SystemVerilog",
+      "url": "https://chipverify.com/systemverilog/systemverilog-memory-partition-constraint-example",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

@@ -1,0 +1,226 @@
+{
+  "id": "advanced-features-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "advanced-features",
+  "title": "Chapter Summary: Advanced Features",
+  "summary": "এই chapter-এ SystemVerilog-এর ১০টি production-level feature কভার করা হয়েছে: `` `define `` macro, scope resolution (`::`), `function`/`task` ও `ref`/`const ref`, `local` vs `protected`, `extern`, `$unit` scope, `package`, callback pattern, DPI-C, এবং সম্পূর্ণ RTL+DV quick refresher। বড় verification environment ও synthesizable RTL পরিষ্কার, reusable এবং extensible রাখার মূল হাতিয়ারগুলো এখানে এক জায়গায় সাজানো হলো।",
+  "difficulty": "advanced",
+  "tags": ["chapter-summary", "revision", "systemverilog", "advanced-features", "define", "package", "dpi", "callback", "extern", "functions-tasks"],
+  "addedDate": "2026-12-30",
+  "order": 11,
+  "keyRules": [
+    "`` `define `` হলো pre-compile **text substitution** (function নয়); string-এর ভেতর arg substitution ও token concatenation-এর জন্য grave accent syntax ব্যবহার করতে হয়।",
+    "`::`-এর বাম পাশে কেবল `class`, `package`, `covergroup`, `coverpoint`, `cross` বা `typedef` বসতে পারে; static member access, `extern` body ও wildcard-import shadowing ভাঙতে এটি অপরিহার্য।",
+    "`function` কখনো simulation time নিতে বা `task` কল করতে পারে না; `ref` ও `const ref` উভয়ের জন্য subroutine অবশ্যই **`automatic`** হতে হবে।",
+    "`local` member কেবল declaring class-এ visible (child-এ error `CLSNLO`), আর `protected` declaring ও child উভয় class-এ visible (বাইরে error `CLSNPO`)।",
+    "`extern` ও `virtual` শুধু in-class declaration-এ থাকে—external `ClassName::method` body-তে repeat করা অবৈধ, আর signature হুবহু মিলতে হবে।",
+    "`$unit` নামহীন ও import অযোগ্য (নিজের compilation unit-এর বাইরে অদৃশ্য); portable sharing-এর জন্য named `package` ব্যবহার করুন, তবে মনে রাখুন package import **transitive নয়** ও local declaration wildcard import-কে shadow করে।",
+    "Callback-এর দুটি pattern-এই `virtual` বাধ্যতামূলক (explicit registration-এ `cb != null` চেক আবশ্যক), আর DPI-C-তে C++ (`g++`) compiler-এ `extern \"C\"` লাগে ও C source আলাদাভাবে compile/link করতে হয়।",
+    "RTL-এ `logic` (multi-driver ছাড়া), `always_comb`/`always_ff`/`always_latch`, `unique`/`priority` এবং explicit-width `enum`/`struct packed` ব্যবহার করুন।"
+  ],
+  "usage": "UVM-এর মতো বড় layered verification codebase পড়া/লেখা, C/C++ golden model যুক্ত করা, multi-file RTL package সাজানো এবং senior-level interview-এর আগে দ্রুত পুরো SystemVerilog ঝালিয়ে নিতে এই chapter ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1. `define Macro (Preprocessor Text Substitution)",
+      "summary": "Compilation-এর আগেই global text replace করে constant, flag, `ifdef` block ও parameterized wrapper বানানো যায়।",
+      "bullets": [
+        "Default argument দিলে trailing বা ফাঁকা slot (`, `) default মান নেয়; required arg বাদ দিলে বা বেশি arg দিলে compile error।",
+        "Macro name ও `(`-এর মাঝে whitespace বৈধ, এবং Verilog keyword (`module`, `wire`) formal arg হতে পারে।",
+        "String-এ সাধারণ `\"...\"` literal থাকে; ভেতরের arg replace করতে quote-এর আগে grave accent বসাতে হয় এবং token জোড়া দিতে double grave accent (``) লাগে।",
+        "`$display(\"%s\", ...)`-এ unquoted identifier পাঠালে hierarchical lookup error হয়।"
+      ]
+    },
+    {
+      "heading": "2. Scope Resolution Operator (::)",
+      "summary": "নির্দিষ্ট class, package, covergroup, coverpoint, cross বা typedef scope-এর member স্পষ্টভাবে নির্দেশ করে।",
+      "bullets": [
+        "Object `new()` ছাড়াই `ClassName::static_member` access করা যায়।",
+        "`extern` method-এর implementation যুক্ত করতে `ClassName::method_name` লাগে।",
+        "`import` ছাড়াই compiled package-এর member `pkg::member` দিয়ে ব্যবহার করা যায় এবং local shadowing disambiguate করে।"
+      ]
+    },
+    {
+      "heading": "3. Functions & Tasks (Passing Modes & Defaults)",
+      "summary": "Instant computation-এর জন্য `function` এবং time-consuming/blocking কাজের জন্য `task` ব্যবহৃত হয়।",
+      "bullets": [
+        "Function-এ implicit same-named return variable ও `return expr;` দুটিই বৈধ; explicit `output` port একটি সম্পূর্ণ আলাদা channel।",
+        "ANSI default args যেকোনো অবস্থানে থাকতে পারে; positional ও named (`.arg(val)`) মেশালে **সব positional আগে** বসতে হবে।",
+        "Pass-by-value caller-কে অপরিবর্তিত রাখে; `ref` সরাসরি mutate করে; `const ref` বড় array/struct zero-copy read-only রাখে—উভয়ের জন্যই `automatic` বাধ্যতামূলক।",
+        "Task-এ bare `return;` বৈধ (`return val;` অবৈধ); সব arg default হলে `()` বাদ দেওয়া যায়, কিন্তু non-void function-এ অন্তত `()` লাগে। Time-consuming task-এ `ref` পরিবর্তন সাথে সাথে দেখা যায়, `output` কেবল return-এর সময় copy হয়।"
+      ]
+    },
+    {
+      "heading": "4. Encapsulation: local vs protected",
+      "summary": "দুটি qualifier-ই hierarchy-এর বাইরে থেকে access compile time-এ বন্ধ করে, পার্থক্য কেবল child class visibility-তে।",
+      "bullets": [
+        "`public` (default): সব জায়গা থেকে accessible।",
+        "`protected`: host ও derived class-এ accessible; বাইরে compile error (`*E,CLSNPO`)।",
+        "`local`: কেবল declaring class-এর সব method-এ accessible; child ও বাইরে compile error (`*E,CLSNLO`)।",
+        "Restriction কেবল member-এর ওপর—ওই member ব্যবহারকারী public method inherit বা override করা যায়।"
+      ]
+    },
+    {
+      "heading": "5. Out-of-Class Definitions with extern",
+      "summary": "Class body-কে সংক্ষিপ্ত table of contents-এর মতো পরিষ্কার রাখতে method signature ভেতরে রেখে body বাইরে `ClassName::method` দিয়ে লেখা হয়।",
+      "bullets": [
+        "Constructor (`new`), `task`, `function` এবং `virtual` method—সবই `extern` হতে পারে।",
+        "`extern` ও `virtual` শুধু class body-এর ভেতরেই বসে; বাইরে repeat করলে syntax error।",
+        "In-class declaration ও external body-এর argument, default value ও return type হুবহু মিলতে হবে।"
+      ]
+    },
+    {
+      "heading": "6. $unit Compilation Scope",
+      "summary": "সব module, interface, program, package ও class-এর বাইরের top-level declaration সংশ্লিষ্ট ফাইলের `$unit` scope-এ পড়ে।",
+      "bullets": [
+        "ফাইল কীভাবে compilation unit-এ group হবে তা tool-specific; `include` করা ফাইল মূল ফাইলের `$unit`-এর অংশ হয়।",
+        "`$unit::name` কেবল local shadowing ভাঙতে লাগে—এটি কোনো forward visibility দেয় না (declare-before-use বাধ্যতামূলক)।",
+        "নামহীন হওয়ায় `import $unit::*;` অবৈধ এবং এটি নিজের compilation unit-এর বাইরে দেখা যায় না।"
+      ]
+    },
+    {
+      "heading": "7. Package & Namespace Management",
+      "summary": "Shared `typedef`, `enum`, `struct`, `parameter`, `function` ও `task` একাধিক module-এ নিরাপদে reuse করতে `package` মানসম্মত।",
+      "bullets": [
+        "`import pkg::*;` কেবল ব্যবহৃত item-গুলো টেনে আনে; specific `import pkg::enum_t;` label-গুলো আনে না (প্রতিটি label আলাদা import করতে হয়)।",
+        "**Search order**: local → specific import → wildcard import → `$unit` (local চুপচাপ wildcard import-কে shadow করে)।",
+        "Import **transitive নয়**: `Z` `Y` import করলেও `Y`-এর ভেতরের `X` symbol সরাসরি দেখতে পাবে না।",
+        "Synthesis-এ কেবল parameter/localparam/constants, `typedef`, static-মুক্ত `automatic` task/function ও অন্য package-এর `import` সমর্থিত; সাধারণ variable simulation-only।"
+      ]
+    },
+    {
+      "heading": "8. Callback Design Pattern",
+      "summary": "মূল component না বদলে runtime-এ custom behavior (error injection, modification, logging) যুক্ত করতে callback ব্যবহৃত হয় (UVM `uvm_callback`-এর ভিত্তি)।",
+      "bullets": [
+        "**4-step explicit pattern**: Define (base `virtual` callback class) → Register (host-এ handle store) → Implement (subclass override) → Invoke (`if (cb != null)` চেক করে call)।",
+        "**Empty placeholder pattern**: base class-এর মূল flow-এ empty `virtual` hook (`pre_`, `mid_`, `post_`) রেখে subclass-এ কেবল প্রয়োজনীয় hook override করা।",
+        "`virtual` ছাড়া override কখনোই fire করবে না; `cb != null` বাদ দিলে unregistered call crash করবে।"
+      ]
+    },
+    {
+      "heading": "9. DPI-C (Direct Programming Interface)",
+      "summary": "PLI/VPI ছাড়াই সরাসরি SystemVerilog ও C/C++/SystemC-এর মধ্যে function/task call ও golden reference model reuse করতে DPI ব্যবহৃত হয়।",
+      "bullets": [
+        "`import \"DPI-C\"`: SV থেকে C কল; `export \"DPI-C\"`: C থেকে SV কল (`context` দিলে C callback করতে পারে)।",
+        "Plain C (`gcc`)-এ `extern \"C\"` syntax error, আর C++ (`g++`)-এ বাদ দিলে name mangling link error। Object ফাইল compile করে simulator-এ link করা বাধ্যতামূলক।",
+        "Plain imported `function` সময় নিতে পারে না; সময়-সাপেক্ষ কাজের জন্য `task` import করতে হয়।"
+      ],
+      "table": {
+        "headers": ["SV Type", "C / DPI Type"],
+        "rows": [
+          ["`byte` / `shortint` / `int` / `longint`", "`char` / `short int` / `int` / `long long`"],
+          ["`real` / `shortreal` / `string`", "`double` / `float` / `const char*`"],
+          ["Wide 2-state / 4-state packed vector", "`svBitVecVal` / `svLogicVecVal`"]
+        ]
+      }
+    },
+    {
+      "heading": "10. Quick Refresher: RTL, Verification & Synthesis Essentials",
+      "summary": "IEEE 1800-এর পুরো RTL + DV landscape এক নজরে মনে রাখার checkpoint।",
+      "bullets": [
+        "**Types & Structs**: RTL-এ `logic` (multi-driver হলে `wire`), explicit-width `enum logic [N:0]`, ও `struct packed`; DV-তে 2-state (`bit`, `int`), dynamic/associative arrays ও queue।",
+        "**Blocks & Directives**: `always_comb` (`=`), `always_ff` (`<=`), `always_latch` (`=`); `unique` (full+parallel), `unique0` (parallel), `priority` (full)।",
+        "**DV Stack**: `interface`/`modport`/`clocking` (`input #1step output #0`), `virtual interface`, OOP + `$cast`, constraints (`inside`, `dist`, `->`, `foreach`, `solve...before`), SVA (`|->`, `|=>`, `$stable`, `$past`, `disable iff`), `covergroup` + `cross`, IPC (`event`, `mailbox`, `semaphore`)।",
+        "**Synthesizable vs Verification-only**: `logic`, packed struct/union, enum, `always_*`, `unique`/`priority`, interface/modport, package (constants/types/auto funcs) synthesizable; class, dynamic/queue, randomization, coverage, IPC, DPI, `program` verification-only।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Master Contrast Table: Advanced Features",
+    "headers": ["Comparison", "Option A", "Option B", "Critical Rule"],
+    "rows": [
+      ["`` `define `` vs `function`", "Pre-compile text substitution; untyped", "Compiled, typed subroutine", "Macro string replace-এ grave accent লাগে"],
+      ["`function` vs `task`", "Zero time; no task call; return value + `output`", "Time allowed (`@`, `#`, `wait`); bare `return;` only", "`ref`/`const ref`-এ দুটিই `automatic` হতে বাধ্য"],
+      ["`local` vs `protected`", "Host class only (`*E,CLSNLO`)", "Host + derived class (`*E,CLSNPO`)", "বাইরের code থেকে দুটিই compile-time error"],
+      ["`$unit` vs `package`", "নামহীন; import করা যায় না; single compile unit", "Named; importable; portable across files", "Package import transitive নয়; local shadows wildcard"],
+      ["Regular call vs Callback", "Tight coupling; fixed at call site", "Loose coupling; runtime registered `virtual` hook", "Invoke-এ `if (cb != null)` ও base-এ `virtual` জরুরি"],
+      ["`unique` / `unique0` / `priority`", "`unique`: Full + Parallel", "`unique0`: Parallel only / `priority`: Full only", "FSM/mux-এ legacy pragma-র আধুনিক বিকল্প"]
+    ]
+  },
+  "commonMistakes": [
+    "**`static` subroutine-এ `ref`/`const ref` ব্যবহার বা named-এর পর positional arg লেখা**: দুটিই compile error; `automatic` ও positional-first নিয়ম মানুন।",
+    "**External `extern` body-তে `extern`/`virtual` repeat করা বা signature mismatch রাখা**: দুটি qualifier শুধু in-class declaration-এ বসে।",
+    "**Wildcard import-কে local-এর চেয়ে শক্তিশালী বা package import-কে transitive ভাবা**: local চুপচাপ shadow করে এবং প্রতিটি প্রয়োজনীয় package সরাসরি import করতে হয়।",
+    "**Callback-এ `virtual` বা `null` check বাদ দেওয়া, এবং DPI-C-তে `extern \"C\"` / linking ভুলে যাওয়া**: প্রথমটি runtime dispatch ভাঙবে/crash করবে, দ্বিতীয়টি compile/link error দেবে।",
+    "**RTL port-এ 2-state `bit`/`int`, unpacked struct, implicit-width `enum`, বা `always_ff`-এ blocking `=` ব্যবহার করা**: X-propagation হারিয়ে যায় ও lint/synthesis bug তৈরি হয়।"
+  ],
+  "interviewNotes": [
+    "একই নামের local enum আর wildcard-imported package enum থাকলে unqualified নাম কোনটি নেয়? — Local declaration চুপচাপ wildcard import-কে shadow করে; package-এরটি নিতে `pkg::name` লিখতে হয়।",
+    "`ref` ও `const ref` কেন `static` function/task-এ নিষিদ্ধ এবং বড় array-তে কোনটি ভালো? — Static storage সব call-এ shared বলে নির্দিষ্ট caller variable-এর সাথে বাঁধা `ref` নিষিদ্ধ; read-only বড় array-তে zero-copy ও compile-time write-protection-এর জন্য `const ref` সেরা।",
+    "SystemVerilog callback-এর মূল ভিত্তি কী এবং UVM-এ কীভাবে ব্যবহৃত হয়? — Polymorphism ও `virtual` method dispatch; মূল driver/monitor/scoreboard না বদলে error injection বা transaction modify করতে `uvm_callback` ব্যবহার করে।",
+    "DPI-C-তে `gcc` বনাম `g++` ব্যবহার করলে `extern \"C\"`-এর নিয়ম কী এবং wide `logic` vector কীভাবে pass হয়? — `gcc`-এ `extern \"C\"` syntax error দেয়, আর `g++`-এ বাদ দিলে name mangling link error হয়; wide 4-state vector `svLogicVecVal` (এবং 2-state `svBitVecVal`) দিয়ে pass হয়।",
+    "`$unit` ও `package`-এর মধ্যে মূল ৩টি পার্থক্য কী? — `$unit` নামহীন, `import` করা যায় না, এবং নিজের compilation unit-এর বাইরে দৃশ্যমান নয়; `package`-এর নাম আছে, যেকোনো unit থেকে `import` করা যায়, ও portable sharing নিশ্চিত করে।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting a multi-file, synthesizable-RTL plus UVM-style SystemVerilog verification framework (`bus_pkg`, `dut_core`, `txn_cb`, `scoreboard`, and a C/C++ golden reference wrapper) that must stay clean, extensible, race-free, and lint-clean across both simulation and synthesis.",
+    "tasks": [
+      "Split shared constants, explicit-width enums, packed structs, and utility routines across named packages (preventing transitive-import assumptions and resolving deliberate local shadowing via scope resolution), while identifying what must stay out of `$unit` and what is non-synthesizable.",
+      "Design reusable preprocessor macros with mixed default arguments, substitution-enabled log strings, and token-concatenated hierarchical paths without violating required-arg or string-quoting rules.",
+      "Refactor a complex scoreboard class using `extern` declarations (including a constructor, virtual reporter, and time-consuming task), appropriate `local` vs `protected` encapsulation, and both `ref` and `const ref` automatic subroutines alongside proper positional-then-named calls.",
+      "Add both explicit-registration (null-guarded) and empty-placeholder `virtual` callback hooks for fault injection, and integrate a bidirectional DPI-C golden reference model handling both plain C and C++ linkage plus wide vector mapping.",
+      "Audit the RTL boundary (`logic`, `always_comb`/`always_ff`, `unique`/`priority`, `modport`, `clocking`, and reset-guarded assertions) against synthesis golden rules and common SystemVerilog pitfalls."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog `define Macro",
+      "url": "https://chipverify.com/systemverilog/systemverilog-define-macro",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Scope Resolution Operator",
+      "url": "https://chipverify.com/systemverilog/systemverilog-scope-resolution-operator",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Functions & Tasks",
+      "url": "https://chipverify.com/systemverilog/systemverilog-functions-tasks",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog local vs protected",
+      "url": "https://chipverify.com/systemverilog/systemverilog-local-access-level",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog 'extern'",
+      "url": "https://chipverify.com/systemverilog/systemverilog-extern",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog $unit Compilation Scope",
+      "url": "https://chipverify.com/systemverilog/systemverilog-unit-compilation-scope",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Package",
+      "url": "https://chipverify.com/systemverilog/systemverilog-package",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Callback",
+      "url": "https://chipverify.com/systemverilog/systemverilog-callback",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog DPI",
+      "url": "https://chipverify.com/systemverilog/systemverilog-dpi",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Quick Refresher",
+      "url": "https://chipverify.com/systemverilog/systemverilog-quick-refresher",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}

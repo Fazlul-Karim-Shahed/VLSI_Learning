@@ -1,0 +1,290 @@
+{
+  "id": "classes-oop-chapter-summary",
+  "subjectId": "systemverilog",
+  "categoryId": "classes-oop",
+  "title": "Chapter Summary: Classes & OOP",
+  "summary": "SystemVerilog-এ `class` হলো simulation-only, dynamic OOP blueprint, যা data (`properties`) এবং behavior (`methods`)-কে একত্রে ধরে রেখে reusable testbench component তৈরি করতে সাহায্য করে। Handle semantics, constructor chaining, copy isolation, `static` state, inheritance, `virtual` dispatch, casting, `abstract class` এবং parameterized class—এই ১৭টি topic মিলেই UVM ও modern verification architecture-এর মূল ভিত্তি তৈরি করে।",
+  "difficulty": "intermediate",
+  "tags": [
+    "chapter-summary",
+    "revision",
+    "systemverilog",
+    "classes-oop",
+    "oop",
+    "polymorphism",
+    "casting"
+  ],
+  "addedDate": "2026-12-30",
+  "order": 18,
+  "keyRules": [
+    "`class` হলো reference type (blueprint); শুধু handle declare করলে memory allocate হয় না ও তার default মান থাকে **`null`**—`new()` কল করলেই আসল object তৈরি হয়।",
+    "Assignment `p2 = p1` কেবল handle share করে; **shallow copy** (`p2 = new p1`) primitive field copy করলেও nested handle share করে—পূর্ণ isolation-এর জন্য custom **deep copy** (`copy()`) লিখতে হয়।",
+    "Child constructor-এ `super.new()` সবার আগে শেষ হয়; `new()` কখনো `virtual` বা `static` হতে পারে না এবং এর কোনো return type থাকে না।",
+    "`static` property সব instance-এর মাঝে একটিই copy share করে; `static` method object ছাড়াই `Class::method()` দিয়ে কল হয়, কিন্তু কখনো non-static member access বা `virtual` হতে পারে না।",
+    "Non-virtual method resolve হয় **handle-এর declared type** অনুযায়ী; **`virtual` method** resolve হয় **object-এর actual runtime type** অনুযায়ী (কিন্তু child-only property কখনো base handle দিয়ে access করা যায় না)।",
+    "Upcasting (`base = child`) সরাসরি বৈধ; downcasting (`child = base`) compile error (`TYCMPAT`) দেয়—সেখানে runtime type-checked **`$cast()`** বাধ্যতামূলক।",
+    "`virtual class` সরাসরি instantiate (`new()`) করা যায় না (`CNIABC`); subclass সব `pure virtual` method implement না করা পর্যন্ত সেটিও abstract থেকে যায়।"
+  ],
+  "usage": "Transaction, driver, monitor, scoreboard ও configuration object তৈরি থেকে শুরু করে পুরো UVM library (`uvm_object`, `uvm_component`, factory, `uvm_sequencer#(REQ, RSP)`)-এর পেছনের মূল language mechanics হিসেবে এই chapter-এর প্রতিটি ধারণা প্রতিদিন ব্যবহৃত হয়।",
+  "sections": [
+    {
+      "heading": "1–2. Class Basics & Class vs Struct",
+      "summary": "`class` হলো simulation-only reference type (data + methods + OOP), আর `struct` হলো synthesizable value type (শুধু data container)।",
+      "bullets": [
+        "**`class`**: `new()` কল করলে প্রতিটি object আলাদা properties পায় কিন্তু methods share করে; `function` zero-time, `task` time-consuming।",
+        "**`struct`**: `s2 = s1` প্রতিটি field copy করে ও `s1 == s2` value compare করে; এতে method, `new()`, `extends` বা `local`/`protected` চলে না।",
+        "Array of class objects declare করলে শুধু `null` handle array তৈরি হয়—loop চালিয়ে প্রতিটি element-এ আলাদাভাবে `new()` কল করতে হয়।"
+      ],
+      "table": {
+        "headers": ["Feature", "`struct`", "`class`"],
+        "rows": [
+          ["Category", "Value type", "Reference type (handle)"],
+          ["`a = b`", "Copies all fields", "Copies handle (aliasing)"],
+          ["`a == b`", "Compares field values", "Compares handle identity"],
+          ["Synthesizable", "Yes (esp. `packed`)", "No (testbench only)"]
+        ]
+      }
+    },
+    {
+      "heading": "3. Class Handle, Null & Arrays of Objects",
+      "summary": "Class variable নিজে কোনো object নয়—এটি একটি reference handle যা `new()` ছাড়া `null` থাকে; `null` dereference করলে runtime error হয়।",
+      "bullets": [
+        "`null` একটি keyword, string নয়—তাই সবসময় `pkt == null` লিখুন (`\"null\"` লিখলে type mismatch compile error)।",
+        "**Fixed** (`Packet a[5]`), **Dynamic** (`new[n]`), ও **Associative** (`Packet a[string]` বা `[*]`)—সবক্ষেত্রেই handle slot তৈরির পর প্রতিটি object-এর জন্য আলাদা `new()` লাগে।",
+        "Associative array-তে wildcard `[*]` কেবল integral expression key নেয়; string key-এর জন্য `string` index দিন এবং `foreach` order guaranteed ধরে নেবেন না।",
+        "Scoreboard-এ transaction ID বা address-কে key করে associative array of objects lookup-এ বহুল ব্যবহৃত।"
+      ]
+    },
+    {
+      "heading": "4–5. `this` Keyword & Class Constructor (`new()`)",
+      "summary": "`this` current object instance-এর handle হিসেবে name shadowing দূর করে; আর `new()` object তৈরি ও initialize করে (SystemVerilog-এ automatic garbage collection আছে)।",
+      "bullets": [
+        "**`this`**: কেবল non-static methods, constraints ও covergroups-এ বৈধ; `static` method-এ অবৈধ। Argument ও property-এর নাম এক হলে `this.prop = prop;` লিখতে হয়।",
+        "**Implicit `new()`**: User না লিখলে tool default value (`0`) দিয়ে initialize করার constructor তৈরি করে।",
+        "**Constructor chaining**: `sub::new()` → `super.new()` (base শেষ হয়) → child property defaults → child `new()` body।",
+        "`new()`-এ `local`/`protected` বৈধ, কিন্তু **`virtual` বা `static` দিলে compile error (`BADQAL`)**।",
+        "**Typed constructor**: `Base b = Derived::new;` এক ধাপেই derived object তৈরি করে base handle-এ বসায়।"
+      ]
+    },
+    {
+      "heading": "6–7. `const` Properties & `typedef class`",
+      "summary": "`const` দিয়ে read-only property তৈরি করা হয় (global বনাম instance), আর `typedef class` দিয়ে mutual reference-এর compile error (`NOIPRT`) সমাধান করা হয়।",
+      "bullets": [
+        "**Global `const`**: Declaration-এ মান দেওয়া থাকে, `static const` করা যায়, সব object share করে।",
+        "**Instance `const`**: Declaration-এ মান থাকে না, কেবল `new()`-এ একবার assign করা যায়, **`static` হতে পারে না**; বাইরে বদলালে compile error (`CLSCON`)।",
+        "**`typedef class DEF;`** (বা সংক্ষেপে `typedef DEF;`): দুটি class পরস্পরের handle রাখলে প্রথম ব্যবহারের আগে forward declaration দিতে হয়; একই scope-এ আসল `class ... endclass` থাকা বাধ্যতামূলক ও parameterized class-এও কাজ করে।"
+      ],
+      "table": {
+        "headers": ["Aspect", "Global `const`", "Instance `const`"],
+        "rows": [
+          ["Assigned", "At declaration", "Once inside `new()`"],
+          ["Can be `static`?", "Yes", "No"],
+          ["Value across objects", "Same for all", "Can differ per instance"]
+        ]
+      }
+    },
+    {
+      "heading": "8. Copying Objects: Handle Assign vs Shallow vs Deep Copy",
+      "summary": "নতুন object copy পেতে shallow copy (`new p1`) বা custom deep copy (`copy()`) প্রয়োজন—plain handle assignment কোনো copy তৈরি করে না।",
+      "table": {
+        "headers": ["Approach", "Syntax", "Primitives", "Nested Objects"],
+        "rows": [
+          ["Handle Assign", "`p2 = p1;`", "Shared (same object)", "Shared (same object)"],
+          ["Shallow Copy", "`p2 = new p1;`", "Copied independently", "Handle shared"],
+          ["Deep Copy", "Custom `p2.copy(p1);`", "Copied independently", "Values copied (isolated)"]
+        ]
+      },
+      "bullets": [
+        "SystemVerilog-এ built-in deep copy নেই; `p2.copy(p1)` কল করার আগে অবশ্যই `p2` ও তার nested handle-গুলো construct করে নিতে হয়।"
+      ]
+    },
+    {
+      "heading": "9. Static Variables & Functions",
+      "summary": "`static` member পুরো class জুড়ে একটিই shared copy রাখে এবং `static` method object ছাড়াই `ClassName::method()` দিয়ে কল করা যায়।",
+      "bullets": [
+        "Global packet/byte counter রাখতে constructor-এ `static` property increment করা হয়।",
+        "`ClassName::fn()` ও `obj.fn()` উভয়ই একই shared state-এ কাজ করে।",
+        "`static` method কেবল `static` member access করতে পারে—non-static member access করলে compile error (`CLSNSU`)।",
+        "`static` method কখনো **`virtual`** হতে পারে না (কারণ object ছাড়াও কল সম্ভব)।"
+      ]
+    },
+    {
+      "heading": "10–11. Inheritance (`extends`) & `super` Keyword",
+      "summary": "Inheritance দিয়ে child class parent-এর সব member পায়; overridden method-এ parent behavior ধরে রাখতে `super.method()` লিখতে হয়।",
+      "bullets": [
+        "Child class parent-এর properties/methods redeclare না করেই পায়; parent `new()`-এ default-বিহীন argument থাকলে `super.new(...)` বাধ্যতামূলক।",
+        "`extends` ছাড়া কোনো class-এ `super` ব্যবহার করলে compile error (`CLSSPX`) হয়।",
+        "Override parent method-কে সম্পূর্ণ replace করে; `super.method()` কেবল **এক লেভেল ওপরে** কল করে—মাঝের class বাদ দিলে ancestor chain থেমে যায়।"
+      ]
+    },
+    {
+      "heading": "12–13. Virtual Methods & Polymorphism",
+      "summary": "Base class-এ `virtual` method দিলে base handle runtime-এ child object-এর override চালায়—এটাই polymorphism-এর মূল শক্তি।",
+      "bullets": [
+        "শুধু base declaration-এ `virtual` দিলেই যথেষ্ট; override-এর signature (return type ও arguments) হুবহু মিলতে হবে।",
+        "Base handle দিয়ে child-only **property** access করা সবসময় compile error (`NOTCLM`), method `virtual` হলেও।",
+        "**Upcasting** (`base = child`) সরাসরি বৈধ; **downcasting** (`child = base`) সরাসরি compile error (`TYCMPAT`) দেয়—সেখানে `$cast(child, base)` ব্যবহার করতে হয় এবং return value চেক করা জরুরি।"
+      ]
+    },
+    {
+      "heading": "14–15. Static Cast (`type'(expr)`) vs Dynamic Cast (`$cast`)",
+      "summary": "Static cast compile time-এ check করে ও lossy conversion নীরবে করে দেয়; `$cast` runtime-এ validity যাচাই করে নিরাপদ conversion দেয়।",
+      "bullets": [
+        "**Static cast**: `int'(real_expr)` fractional অংশ **round** করে (`.5` away from zero; truncate চাইলে `$rtoi()`); wide-to-narrow vectorcast warning ছাড়াই MSB truncate করে; `int'(string)` শেষ ৪ character ASCII byte আকারে pack করে।",
+        "**`$cast` task form** (`$cast(dst, src);`): ব্যর্থ হলে runtime error (`INVCST`/`BCLCST`) দেয় ও `dst` অপরিবর্তিত রাখে।",
+        "**`$cast` function form** (`if ($cast(dst, src))`): সফল হলে `1`, ব্যর্থ হলে error ছাড়াই `0` রিটার্ন করে ও `dst` অপরিবর্তিত রাখে।",
+        "Enum assignment-এ plain `enum = int` simulator-ভেদে ভিন্ন আচরণ করে; `$cast` সব simulator-এ portable।"
+      ]
+    },
+    {
+      "heading": "16–17. Abstract Class (`virtual class`) & Parameterized Classes",
+      "summary": "`virtual class` + `pure virtual` দিয়ে compile-time interface contract enforce করা হয়, আর parameterized class দিয়ে reusable generic blueprint তৈরি হয়।",
+      "bullets": [
+        "**Abstract class**: `virtual class` সরাসরি `new()` বা `Base::new` দিয়ে instantiate করলে compile error (`CNIABC`); extend করলে (required arg না থাকলে) base constructor তবুও চলে।",
+        "**`pure virtual` method**: শুধু prototype ও `;` থাকে (body নেই)। Subclass সব `pure virtual` method implement না করলে নিজেও abstract থাকে।",
+        "**Parameterized class**: `class Name #(int W = 8, type T = int)` — positional `#(16)`, named `#(.W(16))`, ও `typedef` alias সমর্থিত; narrower parameterized type-এ বড় মান assign করলে warning ছাড়াই নীরবে **truncate** হয়।"
+      ]
+    }
+  ],
+  "differences": {
+    "title": "Core OOP & Casting Contrasts (Master Revision Table)",
+    "headers": ["Comparison", "Option A", "Option B", "Key Interview Trap"],
+    "rows": [
+      ["`struct` vs `class`", "Value type, synthesizable, copies fields", "Reference type, sim-only, shares handle", "`c1 == c2` compares identity, not data"],
+      ["Shallow vs Deep copy", "`p2 = new p1` (shares nested handles)", "Custom `copy()` (clones nested data)", "No built-in deep copy; allocate `p2` first"],
+      ["Non-virtual vs `virtual`", "Dispatch by handle declared type", "Dispatch by actual runtime object type", "`virtual` never exposes child-only properties"],
+      ["Global vs Instance `const`", "Init at declaration, can be `static`", "Init once in `new()`, cannot be `static`", "Outside write causes compile error (`CLSCON`)"],
+      ["Static cast vs `$cast`", "`type'(expr)` — compile check, silent loss", "`$cast(dst, src)` — runtime check, safe", "`int'(real)` rounds; `$rtoi()` truncates"],
+      ["Normal vs `virtual class`", "Directly instantiable with `new()`", "Cannot instantiate (`CNIABC`), extends only", "Missing 1 `pure virtual` keeps child abstract"]
+    ]
+  },
+  "commonMistakes": [
+    "**`null` handle বা handle array dereference করা**: `Packet p;` বা `Packet arr[4];` কেবল `null` handle তৈরি করে; প্রতিটি object-এর জন্য `new()` কল না করলে runtime null dereference error হয়।",
+    "**Shadowed constructor argument-এ `this.` ভুলে যাওয়া**: `addr = addr;` কোনো compile error বা warning ছাড়াই property unassigned রেখে দেয়।",
+    "**Shallow copy (`new p1`) বা handle assign (`p2 = p1`) দিয়ে nested object isolated মনে করা**: Nested handle share থাকায় এক object-এ mutation অন্য object-কেও নষ্ট করে।",
+    "**Base handle-এ `virtual` ভুলে যাওয়া বা সরাসরি downcast (`child = base`) লেখা**: `virtual` ছাড়া চুপচাপ base method চলে, আর direct downcast `TYCMPAT` compile error দেয়।",
+    "**`static` method-এ non-static member access করা বা `new()`/`static` method-কে `virtual` করা**: সবগুলোই compile-time error তৈরি করে।"
+  ],
+  "interviewNotes": [
+    "একই data-যুক্ত দুটি আলাদা `class` object-এ `c1 == c2` দিলে কী return করবে? — `false`, কারণ `class` equality handle identity চেক করে; তবে `c2 = c1;` করলে `c1 == c2` হবে `true`।",
+    "`static` method কি `virtual` বা non-static member access করতে পারে? — না, `static` method object ছাড়াই `Class::method()` দিয়ে কল করা যায়, তাই দুটোই compile-time error (`CLSNSU` ইত্যাদি)।",
+    "`$cast(child, base)` সফল হবে কি না তা কী দেখে নির্ধারিত হয়? — `base`-এর declared type নয়, runtime-এ `base` যে actual object point করছে তার type দেখে; ব্যর্থ হলে function form `0` return করে ও `child` অপরিবর্তিত রাখে।",
+    "`int'(6.57)` এবং `$rtoi(6.57)`-এর মধ্যে পার্থক্য কী? — Static cast `int'(6.57)` nearest integer-এ round করে `7` দেয়, আর `$rtoi(6.57)` fractional অংশ truncate করে `6` দেয়।",
+    "একটি abstract subclass-এ parent-এর ২টি `pure virtual` method-এর মধ্যে শুধু ১টি implement করলে কী হবে? — Subclass-টিও abstract হিসেবেই গণ্য হবে এবং সরাসরি instantiate করা যাবে না।"
+  ],
+  "practiceQuestion": {
+    "title": "Practice Question",
+    "question": "You are architecting a reusable, generic packet-verification infrastructure for a multi-protocol SoC testbench where packets carry a separate metadata header object, multiple protocol variants share a common execution contract, and tracker components reference each other for scoreboard lookups. Design the class hierarchy and object-lifecycle flow so transactions remain safely isolated across components and protocol variants dispatch cleanly through common handles.",
+    "tasks": [
+      "Define an abstract parameterized base packet contract supporting configurable payload width and data type, combining a shared class-wide constant, a constructor-assigned per-object constant, and required methods that derived classes must implement.",
+      "Model a plain packed metadata layout alongside a nested metadata class object, and guarantee independent duplication when forwarding packets to both a driver and a scoreboard without mutating shared nested state.",
+      "Build a multi-level inheritance hierarchy where derived constructors chain properly, overridden methods extend parent behavior without breaking intermediate levels, and runtime dispatch resolves correctly through base handles.",
+      "Maintain a class-wide transaction counter and reporting helper accessible without instantiating an object, while resolving any constructor argument shadowing and circular component handle references cleanly.",
+      "Store in-flight transactions inside a key-based container of handles, safely recover a specific derived packet handle (and validate an enum field conversion) at runtime while handling failures gracefully, and note how numeric conversions behave for real-to-integer and narrowing operations."
+    ]
+  },
+  "sources": [
+    {
+      "title": "SystemVerilog Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Class vs Struct",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class-vs-struct",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Class Handle",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class-handle-object",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog 'this' keyword",
+      "url": "https://chipverify.com/systemverilog/systemverilog-this-keyword",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Class Constructor",
+      "url": "https://chipverify.com/systemverilog/systemverilog-class-constructor",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Const",
+      "url": "https://chipverify.com/systemverilog/systemverilog-const",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Typedef Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-typedef-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Copying Objects",
+      "url": "https://chipverify.com/systemverilog/systemverilog-copying-objects",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Static Variables & Functions",
+      "url": "https://chipverify.com/systemverilog/systemverilog-static-variables-functions",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Inheritance",
+      "url": "https://chipverify.com/systemverilog/systemverilog-inheritance",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog super Keyword",
+      "url": "https://chipverify.com/systemverilog/systemverilog-super",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Virtual Methods",
+      "url": "https://chipverify.com/systemverilog/systemverilog-virtual-methods",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Polymorphism",
+      "url": "https://chipverify.com/systemverilog/systemverilog-polymorphism",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Cast Static",
+      "url": "https://chipverify.com/systemverilog/systemverilog-static-cast",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Cast Dynamic",
+      "url": "https://chipverify.com/systemverilog/systemverilog-dynamic-cast",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Abstract Class",
+      "url": "https://chipverify.com/systemverilog/systemverilog-abstract-class",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    },
+    {
+      "title": "SystemVerilog Parameterized Classes",
+      "url": "https://chipverify.com/systemverilog/systemverilog-parameterized-classes",
+      "site": "ChipVerify",
+      "accessedAt": "2026-12-29"
+    }
+  ]
+}
